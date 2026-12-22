@@ -1,4 +1,5 @@
 *
 !pom.xml
+!settings-docker.xml
 !src/
 !src/**

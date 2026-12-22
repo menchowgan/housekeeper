@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+  <mirrors>
+    <!--
+      Docker builds on this network cannot reliably reach Maven Central
+      (repo.maven.apache.org / repo1.maven.org): TLS handshakes and large
+      downloads fail. Use the Aliyun Central mirror for container builds only.
+      Remove this file and the -s flag in the Dockerfile if your build
+      environment can reach Maven Central directly.
+    -->
+    <mirror>
+      <id>maven-central-aliyun</id>
+      <name>Aliyun Maven Central mirror</name>
+      <mirrorOf>central</mirrorOf>
+      <url>https://maven.aliyun.com/repository/public</url>
+    </mirror>
+  </mirrors>
+</settings>

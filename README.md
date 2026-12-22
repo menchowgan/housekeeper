@@ -1,49 +1,49 @@
-# Housekeeper 家庭物品管理
+# Housekeeper — Home Inventory Management
 
-前端按 [HTML 原型](frontend/prototype.html) 实现，使用 Vue 3、TypeScript 和 Vue Router 4。分区和物品通过 Spring Boot 接口存入 MySQL。平面图和底图保存在 MySQL，模型设置只在当前页面会话内保留，请勿录入真实 API 密钥。
+The frontend follows the [HTML prototype](frontend/prototype.html) and uses Vue 3, TypeScript, and Vue Router 4. Rooms and items are persisted to MySQL through Spring Boot APIs. Floor plans and background images are stored in MySQL; model settings are kept only for the current page session, so do not enter real API keys.
 
-Vue 应用需要启动后端。若仅预览静态样式，可打开 frontend/prototype.html。路由使用 HTML5 History 模式，部署时需要将前端页面路径回退到 index.html，并单独代理 /api。
+The Vue app requires the backend to be running. To preview static styling only, open frontend/prototype.html. Routing uses HTML5 History mode, so deployments must fall back frontend page paths to index.html and proxy /api separately.
 
-页面在 src/views，路由在 src/router，共享组件在 src/components。src/api/client.ts 管理同源请求，src/stores/house.ts 管理库存状态，src/composables/usePlanDrag.ts 处理绘图坐标、拖动和碰撞检测。执行 npm run format 可统一格式。
+Pages are in src/views, routes in src/router, and shared components in src/components. src/api/client.ts handles same-origin requests, src/stores/house.ts manages inventory state, and src/composables/usePlanDrag.ts handles drawing coordinates, dragging, and collision detection. Run npm run format to unify formatting.
 
-## Docker 一键运行完整项目
+## Run the Full Project with One Docker Command
 
-在项目根目录执行下表中任意命令。需要已启动的 Docker Engine、Compose v2.20+、BuildKit 和 POSIX Shell。首次构建需要下载基础镜像和 Maven、npm 依赖，宿主机无需安装 Java、Node.js、MySQL 或 Redis。
+Run any command in the table below from the project root. This requires a running Docker Engine, Compose v2.20+, BuildKit, and a POSIX shell. The first build downloads base images and Maven and npm dependencies; the host does not need Java, Node.js, MySQL, or Redis installed.
 
-| 环境 | 启动或更新 | 网页地址 | 后端调试端口 |
+| Environment | Start or Update | Web URL | Backend Debug Port |
 | --- | --- | --- | --- |
-| 开发 | `./stack dev` | http://127.0.0.1:15173 | 18080 |
-| 测试 | `./stack test` | http://127.0.0.1:25173 | 28080 |
-| 生产 | `./stack prod` | http://127.0.0.1:35173 | 仅容器网络 |
+| Development | `./stack dev` | http://127.0.0.1:15173 | 18080 |
+| Test | `./stack test` | http://127.0.0.1:25173 | 28080 |
+| Production | `./stack prod` | http://127.0.0.1:35173 | Container network only |
 
-- 每套环境包含前端、Spring Boot、MySQL 8.4、Redis 7，各自使用独立网络和持久化卷。三套可并行运行，不会导入本机 3306 或原 Compose 的数据。首次启动为空库，后端执行 schema.sql 自动建表。
-- 开发前端使用 Vite，挂载 src 与 index.html，支持热更新。后端代码或依赖变更后重新执行启动命令。测试及生产前端使用 Nginx 托管构建产物，支持 Vue 路由刷新和 /api 反向代理。后端构建阶段执行 Maven verify，集成测试使用隔离的 H2 测试库。
-- 脚本根据环境合并 deploy/compose.yaml 和对应覆盖文件。首次运行时在 deploy/.dev.env、.test.env 或 .prod.env 中生成独立数据库密码，文件不提交 Git。请备份相应文件与数据卷。已有数据库卷时不要删除或重建密码文件，MySQL 只在初始化时设置账号。
-- 当前业务接口免登录，任何能访问网页的人都能增删数据。默认只绑定宿主机回环地址。绿联 NAS 部署可在 NAS 项目目录运行 `sh stack prod`，通过 SSH 隧道或带身份验证的反向代理访问 35173。请勿将免登录接口直接公开。生产仅提供部署配置，不会自动迁移历史数据、配置域名或签发证书。
-- 如有端口冲突，可在对应的 deploy/.环境名.env 追加 HK_WEB_PORT，开发和测试还可设置 HK_API_PORT。生产绑定地址由 HK_BIND 控制。启动脚本等待健康检查通过后打印地址。
+- Each environment includes the frontend, Spring Boot, MySQL 8.4, and Redis 7, with its own network and persistent volumes. All three can run concurrently and do not import data from the host's port 3306 or the original Compose setup. First startup creates an empty database; the backend runs schema.sql to create tables automatically.
+- The development frontend uses Vite and mounts src and index.html for hot reload. Rerun the start command after changing backend code or dependencies. Test and production frontends serve build artifacts with Nginx, supporting Vue route refreshes and /api reverse proxying. The backend build runs Maven verify, and integration tests use an isolated H2 test database.
+- The script merges deploy/compose.yaml with the matching override file for the environment. On first run it generates independent database passwords in deploy/.dev.env, .test.env, or .prod.env; these files are not committed to Git. Back up the corresponding files and data volumes. If a database volume already exists, do not delete or recreate the password file; MySQL sets account credentials only during initialization.
+- The current business APIs require no login, so anyone who can reach the web page can add or delete data. Services bind only to the host loopback address by default. For UGREEN NAS deployment, run `sh stack prod` in the project directory on the NAS and access port 35173 through an SSH tunnel or an authenticated reverse proxy. Do not expose the unauthenticated APIs directly to the public internet. Production provides deployment configuration only; it does not automatically migrate historical data, configure domains, or issue certificates.
+- If a port conflicts, append HK_WEB_PORT to the corresponding deploy/.<environment>.env file; development and test also support HK_API_PORT. The production bind address is controlled by HK_BIND. The startup script waits for health checks to pass, then prints the address.
 
-以下操作以开发环境为例，换成 test 或 prod 可管理对应环境。
+The following operations use the development environment as an example; replace dev with test or prod to manage the corresponding environment.
 
 ```sh
-./stack dev check  # 校验配置，不启动容器
-./stack dev ps     # 查看容器和健康状态
-./stack dev logs   # 跟踪日志，Ctrl+C 退出
-./stack dev down   # 停止并移除本环境容器，保留数据卷
+./stack dev check  # Validate configuration without starting containers
+./stack dev ps     # Show containers and health status
+./stack dev logs   # Follow logs; press Ctrl+C to exit
+./stack dev down   # Stop and remove containers in this environment, keeping data volumes
 ```
 
-直接执行根目录的 `docker compose up -d` 仍只运行原有本地依赖。完整项目请使用上面的 stack 脚本。
+Running `docker compose up -d` directly in the root directory still starts only the original local dependencies. Use the stack script above for the full project.
 
-## 使用本机 MySQL 启动
+## Start with a Local MySQL Instance
 
-在 backend 目录执行 `./run-local.sh`，按提示输入 MySQL 密码。默认使用本机 3306 端口的 housekeeper 库，登录数据库的账号默认是 root，可用 DB_USER 指定专用账号。脚本只监听 127.0.0.1。数据库密码通过进程环境传入。
+In the backend directory, run `./run-local.sh` and enter the MySQL password when prompted. By default it uses the housekeeper database on local port 3306; the database login defaults to root, and DB_USER can specify a dedicated account. The script listens only on 127.0.0.1. The database password is passed through the process environment.
 
-另开终端在 frontend 目录执行 `npm ci` 和 `npm run dev`。打开 Vite 提示的地址，直接进入库存页面。
+In another terminal, run `npm ci` and `npm run dev` in the frontend directory. Open the address printed by Vite to go directly to the inventory page.
 
-开发阶段已暂停应用登录和鉴权，能访问接口的客户端都能修改或删除库存。后端默认只监听 127.0.0.1，请勿对外暴露后端或 Vite 代理。图片字段保存 HTTP(S) 地址，不上传文件。
+During development, application login and authentication are disabled; any client that can access the API can modify or delete inventory. The backend listens only on 127.0.0.1 by default; do not expose the backend or the Vite proxy externally. Image fields store HTTP(S) URLs; no files are uploaded.
 
-## 使用 Docker 启动本地依赖（独立数据库）
+## Start Local Dependencies with Docker (Standalone Database)
 
-使用 Node.js 24、npm、JDK 21 或更高版本、Maven 3.9 和 Docker Compose v2。在项目根目录启动本地依赖和后端。
+Use Node.js 24, npm, JDK 21 or later, Maven 3.9, and Docker Compose v2. Start the local dependencies and backend from the project root.
 
 ```sh
 docker compose up -d
@@ -51,7 +51,7 @@ cd backend
 mvn spring-boot:run
 ```
 
-另开终端从根目录启动前端。
+In another terminal, start the frontend from the root directory.
 
 ```sh
 cd frontend
@@ -59,71 +59,71 @@ npm ci
 npm run dev
 ```
 
-打开 Vite 输出的地址（默认 http://localhost:5173）。开发服务器把 /api 转发到本机 8080 端口。
+Open the address printed by Vite (default http://localhost:5173). The development server proxies /api to local port 8080.
 
-- /api/health/liveness 检查 Spring Boot 是否运行。
-- /api/health 检查包括 MySQL 和 Redis 在内的整体状态。首次启动需等待 MySQL 初始化。
+- /api/health/liveness checks whether Spring Boot is running.
+- /api/health checks overall status, including MySQL and Redis. First startup must wait for MySQL initialization.
 
-Compose 仅用于本地开发。MySQL 和 Redis 分别绑定本机 13306 和 16379 端口。默认数据库账号和连接参数仅供本地使用，部署前需替换。可通过环境变量 DB_URL、DB_USER、DB_PASSWORD、REDIS_HOST、REDIS_PORT 配置后端。MySQL 用户和密码在空数据卷首次初始化时生效。
+Compose is for local development only. MySQL and Redis bind to local ports 13306 and 16379 respectively. The default database account and connection settings are for local use only and must be replaced before deployment. Configure the backend through the environment variables DB_URL, DB_USER, DB_PASSWORD, REDIS_HOST, and REDIS_PORT. MySQL users and passwords take effect only when an empty data volume is first initialized.
 
-## 构建与停止
+## Build and Stop
 
-在 frontend 执行 npm run build，在 backend 执行 mvn package。使用 Ctrl+C 停止前后端，在根目录执行 docker compose down 停止依赖并保留数据卷。
+Run npm run build in frontend and mvn package in backend. Press Ctrl+C to stop the frontend and backend; run docker compose down in the root directory to stop dependencies while keeping data volumes.
 
-## 库存后端
+## Inventory Backend
 
-启动前等待 MySQL 就绪。Spring Boot 默认执行 [schema.sql](backend/src/main/resources/schema.sql)，创建缺少的表，不会改写已有表结构。已由外部管理表结构时可设置 `DB_INIT_MODE=never`。接口面向同一家庭的共享库存，尚未实现多用户数据隔离。
+Wait for MySQL to be ready before starting. Spring Boot runs [schema.sql](backend/src/main/resources/schema.sql) by default, creating missing tables without altering existing table structures. Set `DB_INIT_MODE=never` if tables are managed externally. The APIs serve a shared inventory for a single household; multi-user data isolation is not implemented yet.
 
-| 路径 | 方法 | 用途 |
+| Path | Method | Purpose |
 | --- | --- | --- |
-| `/api/rooms` | GET、POST | 列出或创建分区，名称唯一 |
-| `/api/rooms/{id}` | GET、PUT、DELETE | 查询、替换、删除分区 |
-| `/api/items` | GET、POST | 列出或创建物品，列表可加 `?roomId=1` |
-| `/api/items/{id}` | GET、PUT、DELETE | 查询、替换、删除物品 |
-| `/api/items/{id}/room` | GET、DELETE | 查询或解除分区关联 |
-| `/api/items/{id}/room/{roomId}` | PUT | 建立或更换分区关联，无需请求体 |
+| `/api/rooms` | GET, POST | List or create rooms; names are unique |
+| `/api/rooms/{id}` | GET, PUT, DELETE | Get, replace, or delete a room |
+| `/api/items` | GET, POST | List or create items; the list supports `?roomId=1` |
+| `/api/items/{id}` | GET, PUT, DELETE | Get, replace, or delete an item |
+| `/api/items/{id}/room` | GET, DELETE | Get or remove the room association |
+| `/api/items/{id}/room/{roomId}` | PUT | Create or change the room association; no request body needed |
 
-请求使用 JSON。分区与物品共用必填字段 `name`，可选 `description`、`imageUrl`。物品还可传正整数 `quantity`（默认 1）、`expiresOn`、`roomId`。PUT 为全量替换，省略分区或到期日会清空对应字段。单件物品最多关联一个分区。删除分区只清除关联，保留物品。
+Requests use JSON. Rooms and items share the required field `name`, with optional `description` and `imageUrl`. Items also accept a positive integer `quantity` (default 1), `expiresOn`, and `roomId`. PUT performs a full replacement; omitting the room or expiration date clears the corresponding field. An item can belong to at most one room. Deleting a room removes only the association and keeps the items.
 
-创建物品的请求示例（省略 roomId 即可先不分区）
+Example item creation request (omit roomId to leave the item unassigned)
 
 ```json
-{"name":"鲜牛奶","quantity":2,"description":"冷藏","expiresOn":"2027-01-05","roomId":1}
+{"name":"Fresh milk","quantity":2,"description":"Keep refrigerated","expiresOn":"2027-01-05","roomId":1}
 ```
 
-物品列表和详情返回 `remainingDays`，按上海日历日计算。正数为剩余天数，0 表示今天到期，负数表示已过期，null 表示未设置。创建返回 201，删除返回 204，参数错误返回 400，资源不存在返回 404，名称冲突返回 409。
+Item lists and details return `remainingDays`, calculated by Shanghai calendar days. Positive values are days remaining; 0 means it expires today; negative values mean it has expired; null means it is not set. Creation returns 201, deletion returns 204, invalid parameters return 400, a missing resource returns 404, and a name conflict returns 409.
 
-本地接口无需认证、Cookie 或 CSRF 令牌。以下示例在同源页面的浏览器控制台执行。
+Local APIs require no authentication, cookie, or CSRF token. The following example runs in the browser console on a same-origin page.
 
 ```js
 const response = await fetch('/api/items', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ name: '鲜牛奶', quantity: 2 })
+  body: JSON.stringify({ name: 'Fresh milk', quantity: 2 })
 })
 console.log(response.status, await response.json())
 ```
 
-在 backend 目录运行 `mvn test` 可使用 H2 的 MySQL 兼容模式和随机 HTTP 端口执行集成测试，无需连接业务库。
+Run `mvn test` in the backend directory to execute integration tests with H2's MySQL compatibility mode and a random HTTP port, without connecting to the business database.
 
-## 房屋平面图
+## Floor Plans
 
-1. 先在「房屋分区」建立房间，再进入「房屋平面图」新建图纸。第一张自动成为首页默认图。创建时会先保存空图，取消编辑仅放弃本次布局修改。
-2. 选择房间工具，核对「绑定分区」再拖出矩形。也可选择多边形，逐点点击后闭合。允许先画未绑定图形，之后用选择工具绑定。只有绑定过的房间可以打开物品抽屉。
-3. 选中图形可拖动、用蓝色手柄缩放、按 90° 调整外框方向或选择颜色。走廊和房间不能重叠，多边形的重叠在保存时检查。门、窗、墙体、家具、文字可覆盖在房间上。支持 50 步撤销与重做。
-4. 可选用本地 JPG、PNG 或 WebP 作描图底图。文件上限 12 MiB，浏览器将其缩放为最长边不超过 1600 像素的 JPEG，编码后上限 150 万字符。底图与图形一起保存，不自动识别户型。
-5. 点击「保存布局」后，在查看模式点击房间，即可搜索、新增、编辑、删除物品。电脑显示右侧抽屉，手机显示底部抽屉。首页显示默认图，非默认图通过 /plan?plan=编号 定位。
+1. First create rooms in "Rooms", then open "Floor plan" to create a new plan. The first plan automatically becomes the default plan on the home page. Creation saves an empty plan first; canceling editing discards only the current layout changes.
+2. Select the room tool, check "Link room", and drag out a rectangle. You can also choose the polygon tool and click point by point to close the shape. Unbound shapes can be drawn first and linked later with the select tool. Only linked rooms can open the item drawer.
+3. Selected shapes can be dragged, resized with blue handles, rotated in 90° increments, or recolored. Corridors and rooms cannot overlap; polygon overlaps are checked when saving. Doors, windows, walls, furniture, and text can be layered over rooms. Supports up to 50 steps of undo and redo.
+4. Optionally use a local JPG, PNG, or WebP file as a tracing background. Files are limited to 12 MiB; the browser scales the image to a JPEG with a longest side of at most 1600 pixels, with an encoded limit of 1.5 million characters. The background is saved with the shapes and floor plans are not automatically recognized.
+5. After clicking "Save layout", click a room in view mode to search, add, edit, and delete items. On desktop the drawer appears on the right; on mobile it appears at the bottom. The home page shows the default plan; non-default plans are opened via /plan?plan=<id>.
 
-当前按免登录开发模式共享图纸。删除图纸仅级联删除图形。删除分区后图形保留并解除绑定，相关物品变为未分区。
+Floor plans are currently shared in unauthenticated development mode. Deleting a plan cascades only to its shapes. After deleting a room, shapes remain and are unlinked, and the related items become unassigned.
 
-| 接口 | 用途 |
+| API | Purpose |
 | --- | --- |
-| GET /api/floor-plans | 图纸列表，不含底图内容 |
-| POST /api/floor-plans | 创建，提交 name、可选 description 和 isDefault |
-| GET /api/floor-plans/default | 默认图详情，无图时返回 204 |
-| GET /api/floor-plans/{id} | 图纸与有序图形列表 |
-| PUT /api/floor-plans/{id} | 提交 version、name、description 和 isDefault，传 true 可设为默认 |
-| PUT /api/floor-plans/{id}/layout | 整体提交 version、canvasWidth、canvasHeight、backgroundColor、backgroundImage 和 elements |
-| DELETE /api/floor-plans/{id}?version=当前版本号 | 删除图纸，若删除默认图则自动选取剩余最早创建的图纸 |
+| GET /api/floor-plans | List plans, without background image content |
+| POST /api/floor-plans | Create with name, optional description, and isDefault |
+| GET /api/floor-plans/default | Default plan details; returns 204 when none exists |
+| GET /api/floor-plans/{id} | Plan and its ordered shapes |
+| PUT /api/floor-plans/{id} | Submit version, name, description, and isDefault; pass true to set it as default |
+| PUT /api/floor-plans/{id}/layout | Submit version, canvasWidth, canvasHeight, backgroundColor, backgroundImage, and elements as a whole |
+| DELETE /api/floor-plans/{id}?version=<current-version> | Delete a plan; if the default plan is deleted, automatically select the earliest remaining plan |
 
-布局每次最多 500 个元素，坐标为画布整数单位，元素数组顺序决定同类图层顺序。多边形 points 使用相对包围框 0 到 1000 的整数坐标，例如 `0,0 1000,0 0,1000`。保存失败会回滚整个事务。版本不匹配返回 409，需重新加载后再编辑。
+A layout can contain at most 500 elements; coordinates are integer canvas units, and the order of the elements array determines layer order within the same category. Polygon points use integer coordinates from 0 to 1000 relative to the bounding box, for example `0,0 1000,0 0,1000`. A failed save rolls back the entire transaction. A version mismatch returns 409; reload before editing again.
