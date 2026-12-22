@@ -1,6 +1,10 @@
 # Housekeeper 家庭物品管理
 
-按 [开发文档](development.md) 完成第一阶段初始化。当前首页仅显示后端连接状态。
+前端按 [HTML 原型](frontend/prototype.html) 实现，使用 Vue 3、TypeScript 和 Vue Router 4。页面使用内存模拟数据，刷新后恢复默认值。登录注册和模型配置仅供演示，请勿输入真实密码或密钥。
+
+单独预览前端时可直接进入 frontend 执行 npm ci 和 npm run dev，无需启动后端或 Docker。路由使用 HTML5 History 模式，部署时需要将前端页面路径回退到 index.html，并单独代理 /api。
+
+页面在 src/views，路由在 src/router，共享组件在 src/components。src/stores/house.ts 管理模拟数据，src/composables/usePlanDrag.ts 处理绘图坐标、拖动和碰撞检测。执行 npm run format 可统一格式。
 
 ## 本地启动
 

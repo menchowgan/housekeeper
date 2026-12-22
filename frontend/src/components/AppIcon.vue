@@ -1,0 +1,38 @@
+<script setup lang="ts">
+const paths = {
+  moon: 'M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z',
+  sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
+
+  overview: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  inventory: 'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
+  rooms: 'M3 21V10l9-8 9 8v11H3M9 21v-8h6v8',
+  expiry: 'M5 16V10a7 7 0 0 1 14 0v6l2 2H3zM10 21q2 2 4 0',
+  plan: 'M3 3h18v18H3zM12 3v11M12 18v3M12 11h4M20 11h1',
+  settings:
+    'M4 6h5m4 0h7M4 17h10m4 0h2M9 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M14 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  search: 'M17 10A7 7 0 1 1 3 10a7 7 0 1 1 14 0M15 15l6 6',
+  plus: 'M12 4v16M4 12h16',
+  right: 'M9 6l6 6-6 6',
+  down: 'M6 9l6 6 6-6',
+  close: 'M5 5l14 14M5 19L19 5',
+  edit: 'M4 16L17 3l4 4L8 20H4zM14 6l4 4',
+}
+withDefaults(defineProps<{ name: keyof typeof paths; size?: number }>(), {
+  size: 20,
+})
+</script>
+<template>
+  <svg
+    aria-hidden="true"
+    :width="size"
+    :height="size"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  >
+    <path :d="paths[name]" />
+  </svg>
+</template>
