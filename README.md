@@ -6,6 +6,33 @@ Vue 应用需要启动后端。若仅预览静态样式，可打开 frontend/pro
 
 页面在 src/views，路由在 src/router，共享组件在 src/components。src/api/client.ts 管理同源请求，src/stores/house.ts 管理库存状态，src/composables/usePlanDrag.ts 处理绘图坐标、拖动和碰撞检测。执行 npm run format 可统一格式。
 
+## Docker 一键运行完整项目
+
+在项目根目录执行下表中任意命令。需要已启动的 Docker Engine、Compose v2.20+、BuildKit 和 POSIX Shell。首次构建需要下载基础镜像和 Maven、npm 依赖，宿主机无需安装 Java、Node.js、MySQL 或 Redis。
+
+| 环境 | 启动或更新 | 网页地址 | 后端调试端口 |
+| --- | --- | --- | --- |
+| 开发 | `./stack dev` | http://127.0.0.1:15173 | 18080 |
+| 测试 | `./stack test` | http://127.0.0.1:25173 | 28080 |
+| 生产 | `./stack prod` | http://127.0.0.1:35173 | 仅容器网络 |
+
+- 每套环境包含前端、Spring Boot、MySQL 8.4、Redis 7，各自使用独立网络和持久化卷。三套可并行运行，不会导入本机 3306 或原 Compose 的数据。首次启动为空库，后端执行 schema.sql 自动建表。
+- 开发前端使用 Vite，挂载 src 与 index.html，支持热更新。后端代码或依赖变更后重新执行启动命令。测试及生产前端使用 Nginx 托管构建产物，支持 Vue 路由刷新和 /api 反向代理。后端构建阶段执行 Maven verify，集成测试使用隔离的 H2 测试库。
+- 脚本根据环境合并 deploy/compose.yaml 和对应覆盖文件。首次运行时在 deploy/.dev.env、.test.env 或 .prod.env 中生成独立数据库密码，文件不提交 Git。请备份相应文件与数据卷。已有数据库卷时不要删除或重建密码文件，MySQL 只在初始化时设置账号。
+- 当前业务接口免登录，任何能访问网页的人都能增删数据。默认只绑定宿主机回环地址。绿联 NAS 部署可在 NAS 项目目录运行 `sh stack prod`，通过 SSH 隧道或带身份验证的反向代理访问 35173。请勿将免登录接口直接公开。生产仅提供部署配置，不会自动迁移历史数据、配置域名或签发证书。
+- 如有端口冲突，可在对应的 deploy/.环境名.env 追加 HK_WEB_PORT，开发和测试还可设置 HK_API_PORT。生产绑定地址由 HK_BIND 控制。启动脚本等待健康检查通过后打印地址。
+
+以下操作以开发环境为例，换成 test 或 prod 可管理对应环境。
+
+```sh
+./stack dev check  # 校验配置，不启动容器
+./stack dev ps     # 查看容器和健康状态
+./stack dev logs   # 跟踪日志，Ctrl+C 退出
+./stack dev down   # 停止并移除本环境容器，保留数据卷
+```
+
+直接执行根目录的 `docker compose up -d` 仍只运行原有本地依赖。完整项目请使用上面的 stack 脚本。
+
 ## 使用本机 MySQL 启动
 
 在 backend 目录执行 `./run-local.sh`，按提示输入 MySQL 密码。默认使用本机 3306 端口的 housekeeper 库，登录数据库的账号默认是 root，可用 DB_USER 指定专用账号。脚本只监听 127.0.0.1。数据库密码通过进程环境传入。

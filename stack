@@ -1,0 +1,46 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+usage() {
+    echo "用法: ./stack dev|test|prod [up|down|ps|logs|check]" >&2
+    exit 2
+}
+case "${1:-}" in dev|test|prod) stage=$1 ;; *) usage ;; esac
+action=${2:-up}
+case "$action" in up|down|ps|logs|check) ;; *) usage ;; esac
+[ "$#" -le 2 ] || usage
+file="deploy/.$stage.env"
+# Never reuse credentials inherited from another deployment shell.
+unset HK_DB_PASSWORD HK_ROOT_PASSWORD
+if [ ! -f "$file" ]; then
+    umask 077
+    password() {
+        value=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+        [ "${#value}" = 64 ] || exit 1
+        printf '%s' "$value"
+    }
+    db=$(password)
+    root=$(password)
+    (set -C; printf 'HK_DB_PASSWORD=%s\nHK_ROOT_PASSWORD=%s\n' "$db" "$root" > "$file")
+fi
+compose() {
+    docker compose --project-name "housekeeper-$stage" --env-file "$file" \
+        -f deploy/compose.yaml -f "deploy/compose.$stage.yaml" "$@"
+}
+case "$action" in
+    up)
+        if ! docker info --format '{{.ServerVersion}}' >/dev/null; then
+            echo "Docker 引擎不可用，尚未启动 $stage 环境。请检查 docker context ls 和 docker info。" >&2
+            if [ "$(uname -s)" = Darwin ]; then
+                echo "请打开 Docker Desktop，等待引擎就绪后执行 ./stack ${stage}。" >&2
+            fi
+            exit 1
+        fi
+        compose up -d --build --wait --wait-timeout 240
+        case "$stage" in dev) port=5173 ;; *) port=80 ;; esac
+        echo "http://$(compose port frontend "$port")"
+        ;;
+    check) compose config -q ;;
+    logs) compose logs --tail 100 -f ;;
+    down|ps) compose "$action" ;;
+esac

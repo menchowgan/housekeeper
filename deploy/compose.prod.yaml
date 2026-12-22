@@ -1,0 +1,9 @@
+services:
+  backend:
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_ERROR_INCLUDE_MESSAGE: never
+      SERVER_ERROR_INCLUDE_STACKTRACE: never
+  frontend:
+    ports:
+      - "${HK_BIND:-127.0.0.1}:${HK_WEB_PORT:-35173}:80"

@@ -1,0 +1,9 @@
+services:
+  backend:
+    environment:
+      SPRING_PROFILES_ACTIVE: test
+    ports:
+      - "127.0.0.1:${HK_API_PORT:-28080}:8080"
+  frontend:
+    ports:
+      - "127.0.0.1:${HK_WEB_PORT:-25173}:80"

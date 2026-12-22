@@ -1,0 +1,85 @@
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  mysql:
+    <<: *service
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: housekeeper
+      MYSQL_USER: housekeeper
+      MYSQL_PASSWORD: ${HK_DB_PASSWORD:?Use ./stack to initialize the environment}
+      MYSQL_ROOT_PASSWORD: ${HK_ROOT_PASSWORD:?Use ./stack to initialize the environment}
+      TZ: Asia/Shanghai
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h 127.0.0.1 -u housekeeper -D housekeeper -e 'SELECT 1' >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  redis:
+    <<: *service
+    image: redis:7-alpine
+    command: ["redis-server","--appendonly","yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    <<: *service
+    build: ../backend
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      DB_URL: "jdbc:mysql://mysql:3306/housekeeper?allowPublicKeyRetrieval=true&sslMode=DISABLED"
+      DB_USER: housekeeper
+      DB_PASSWORD: ${HK_DB_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      TZ: Asia/Shanghai
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/8080
+          printf 'GET /api/health HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3
+          grep -q '^HTTP/1\.[01] 200' <&3
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+
+  frontend:
+    <<: *service
+    build:
+      context: ../frontend
+      target: web
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL","wget -qO- http://127.0.0.1/api/health/liveness | grep -q UP && wget -qO- http://127.0.0.1/plan | grep -q 'id=\"app\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+volumes:
+  mysql-data:
+  redis-data:
