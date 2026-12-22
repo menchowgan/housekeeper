@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: housekeeper
+  datasource:
+    url: ${DB_URL:jdbc:mysql://127.0.0.1:13306/housekeeper?allowPublicKeyRetrieval=true&sslMode=DISABLED}
+    username: ${DB_USER:housekeeper}
+    password: ${DB_PASSWORD:housekeeper_dev}
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:16379}
+management:
+  endpoints:
+    web:
+      base-path: /api
+  endpoint:
+    health:
+      probes:
+        enabled: true

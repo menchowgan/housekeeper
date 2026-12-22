@@ -1,0 +1,17 @@
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: housekeeper
+      MYSQL_USER: ${DB_USER:-housekeeper}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-housekeeper_dev}
+    ports: ["127.0.0.1:13306:3306"]
+    volumes: ["mysql-data:/var/lib/mysql"]
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1:16379:6379"]
+    volumes: ["redis-data:/data"]
+volumes:
+  mysql-data:
+  redis-data:
