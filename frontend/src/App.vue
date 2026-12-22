@@ -1,15 +1,18 @@
 <script setup lang="ts">
+import AppFeedback from './components/AppFeedback.vue'
+import AppSelect from './components/AppSelect.vue'
 import { t, locale, dark, type Message } from './i18n'
 
-import { ref, watchEffect } from 'vue'
+import { watchEffect } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { pages } from './router'
 import AppIcon from './components/AppIcon.vue'
-import AuthDialog from './components/AuthDialog.vue'
-import { user, due } from './stores/house'
+import { load, due } from './stores/house'
+import { useSubmit } from './composables/useSubmit'
+const { busy, error, run } = useSubmit()
+run(load)
 const router = useRouter(),
-  route = useRoute(),
-  auth = ref(false)
+  route = useRoute()
 function search(event: Event) {
   const q = (event.target as HTMLInputElement).value
   const target = { path: '/items', query: q ? { q } : {} }
@@ -41,15 +44,6 @@ watchEffect(() => {
         </RouterLink>
       </template>
     </nav>
-    <button class="account" @click="auth = true">
-      <span class="avatar">{{ user[0] }}</span>
-      <div>
-        {{ user }}
-        <br />
-        <small>{{ t('个人账户') }}</small>
-      </div>
-      <span class="push"><AppIcon name="right" :size="16" /></span>
-    </button>
   </aside>
   <header>
     <button @click="router.push('/rooms')">
@@ -66,14 +60,18 @@ watchEffect(() => {
         @input="search"
       />
     </div>
-    <select class="language" v-model="locale" :aria-label="t('语言')">
-      <option value="zh-CN">简体中文</option>
-      <option value="en">English</option>
-      <option value="fr">Français</option>
-    </select>
+    <AppSelect
+      class="language"
+      v-model="locale"
+      :label="t('语言')"
+      :options="[
+        { value: 'zh-CN', label: '简体中文' },
+        { value: 'en', label: 'English' },
+        { value: 'fr', label: 'Français' },
+      ]"
+    />
     <button
       class="theme"
-      :title="dark ? t('切换到浅色主题') : t('切换到暗色主题')"
       :aria-label="dark ? t('切换到浅色主题') : t('切换到暗色主题')"
       @click="dark = !dark"
     >
@@ -88,7 +86,14 @@ watchEffect(() => {
     </button>
   </header>
   <main>
-    <div class="wrap"><RouterView /></div>
+    <div class="wrap">
+      <p v-if="busy">{{ t('加载中') }}</p>
+      <div v-else-if="error" role="alert">
+        {{ error }}
+        <button @click="run(load)">{{ t('重试') }}</button>
+      </div>
+      <RouterView v-else />
+    </div>
   </main>
-  <AuthDialog v-if="auth" @close="auth = false" />
+  <AppFeedback />
 </template>

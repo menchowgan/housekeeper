@@ -1,110 +1,72 @@
-import { t, type Message } from '../i18n'
 import { ref, computed } from 'vue'
-export type Box = [number, number, number, number]
-export interface Item {
+import { request } from '../api/client'
+import { t } from '../i18n'
+export interface Room {
   id: number
   name: string
-  room: number
-  qty: number
-  end: string
+  description: string | null
+  imageUrl: string | null
 }
-export interface Layout {
-  rooms: (Box | null)[]
-  halls: Box[]
-  custom: boolean
+export interface Item extends Room {
+  roomId: number | null
+  quantity: number
+  expiresOn: string | null
+  remainingDays: number | null
 }
-export const user = ref('林小满')
-export const settings = ref({
-  key: '',
-  context: 8192,
-  temperature: 0.7,
-  rounds: 10,
-})
+export const settings = ref({ key: '', context: 8192, temperature: 0.7, rounds: 10 })
 export const colors = ['#e2ecff', '#ffeed6', '#e0f5ed', '#efe9ff', '#fce5e7', '#e2f3fa']
-export const rooms = ref<string[]>(['客厅', '厨房', '主卧', '次卧', '卫生间', '阳台'])
-export const layout = ref<Layout>({
-  rooms: [
-    [218, 12, 244, 245],
-    [12, 12, 206, 162],
-    [462, 12, 206, 215],
-    [12, 174, 206, 204],
-    [462, 227, 206, 151],
-    [218, 257, 244, 121],
-  ],
-  halls: [],
-  custom: false,
-})
-const date = (d: number) => {
-  let a = new Date()
-  a.setDate(a.getDate() + d)
-  return [
-    a.getFullYear(),
-    String(a.getMonth() + 1).padStart(2, '0'),
-    String(a.getDate()).padStart(2, '0'),
-  ].join('-')
-}
-export const days = (o: Item) =>
-  o.end ? Math.round((Date.parse(o.end) - Date.parse(date(0))) / 86400000) : Infinity
-const names = [
-  '全脂鲜牛奶',
-  '原味酸奶',
-  '维生素 C 片',
-  '全麦吐司',
-  '保湿精华液',
-  '橙汁',
-  '低脂奶酪',
-  '咖啡豆',
-  '鸡蛋',
-  '洗衣液',
-  '防晒霜',
-  '抽纸',
-  '蓝牙音箱',
-  '抱枕',
-  '床单',
-  '毛巾',
-  '绿植',
-  '书籍',
-  '台灯',
-  '收纳盒',
-  '洗发水',
-  '牙膏',
-  '矿泉水',
-  '浴巾',
-  '茶杯',
-  '充电线',
-  '香薰',
-  '面膜',
-  '燕麦片',
-  '饼干',
-]
-
-export const items = ref<Item[]>(
-  names.map((name, i) => ({
-    name,
-    room: [
-      1, 1, 0, 1, 2, 1, 1, 1, 1, 5, 2, 0, 0, 0, 2, 4, 5, 3, 3, 3, 4, 4, 0, 4, 0, 3, 2, 2, 1, 0,
-    ][i],
-    qty: [2, 4, 1, 1, 1, 2, 3, 1, 12][i] || (i % 6) + 1,
-    end: i < 9 ? date([-1, 0, 2, 3, 5, 6, 7, 30, 12][i]) : i > 26 ? date(65 + i) : '',
-    id: i,
-  })),
-)
-let nextId = items.value.length
-export function saveItem(item: Item) {
-  if (item.id < 0) items.value.push({ ...item, id: nextId++ })
-  else items.value = items.value.map((old) => (old.id === item.id ? { ...item } : old))
-}
-export const total = (list: Item[]) => list.reduce((sum, item) => sum + item.qty, 0)
-export const roomTotal = (index: number) => total(items.value.filter((item) => item.room === index))
+export const rooms = ref<Room[]>([])
+export const items = ref<Item[]>([])
+export const days = (item: Item) => item.remainingDays ?? Infinity
+export const total = (list: Item[]) => list.reduce((sum, item) => sum + item.quantity, 0)
+export const roomTotal = (index: number) =>
+  total(items.value.filter((item) => item.roomId === rooms.value[index]?.id))
 export const due = computed(() =>
   items.value.filter((item) => days(item) <= 7).sort((a, b) => days(a) - days(b)),
 )
-
-const seedRooms = rooms.value.slice()
-export function roomName(i: number) {
-  const name = rooms.value[i]
-  return name === seedRooms[i] && name ? t(name as Message) : name
+export const roomName = (index: number) => rooms.value[index]?.name ?? ''
+export const assignedName = (id: number | null) =>
+  rooms.value.find((r) => r.id === id)?.name ?? t('未分区')
+export async function load() {
+  const [list, stock] = await Promise.all([request<Room[]>('/rooms'), request<Item[]>('/items')])
+  rooms.value = list
+  items.value = stock
 }
-export function itemName(item: Item) {
-  return names[item.id] === item.name ? t(item.name as Message) : item.name
+async function save<T extends Room>(collection: string, record: T, body: object) {
+  return record.id < 0
+    ? request<T>(collection, 'POST', body)
+    : request<T>(collection + '/' + record.id, 'PUT', body)
+}
+function fields(r: Room) {
+  return { name: r.name, description: r.description || null, imageUrl: r.imageUrl || null }
+}
+export async function saveRoom(room: Room) {
+  const saved = await save('/rooms', room, fields(room))
+  const i = rooms.value.findIndex((r) => r.id === saved.id)
+  if (i < 0) {
+    rooms.value.unshift(saved)
+  } else rooms.value[i] = saved
+}
+export async function deleteRoom(id: number) {
+  await request('/rooms/' + id, 'DELETE')
+  const i = rooms.value.findIndex((r) => r.id === id)
+  if (i >= 0) {
+    rooms.value.splice(i, 1)
+  }
+  for (const item of items.value) if (item.roomId === id) item.roomId = null
+}
+export async function saveItem(item: Item) {
+  const saved = await save('/items', item, {
+    ...fields(item),
+    quantity: item.quantity,
+    roomId: item.roomId,
+    expiresOn: item.expiresOn || null,
+  })
+  const i = items.value.findIndex((o) => o.id === saved.id)
+  if (i < 0) items.value.unshift(saved)
+  else items.value[i] = saved
+}
+export async function deleteItem(id: number) {
+  await request('/items/' + id, 'DELETE')
+  items.value = items.value.filter((o) => o.id !== id)
 }

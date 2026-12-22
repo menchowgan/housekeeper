@@ -1,0 +1,64 @@
+package com.housekeeper.services;
+
+import static com.housekeeper.services.ResourceNotFoundException.required;
+
+import com.housekeeper.dto.ItemInput;
+import com.housekeeper.model.Item;
+import com.housekeeper.model.Assignment;
+import com.housekeeper.mappers.GeneratedKey;
+import com.housekeeper.mappers.ItemMapper;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional
+public class ItemService {
+    private final ItemMapper mapper;
+    private final RoomService rooms;
+
+    public ItemService(ItemMapper mapper, RoomService rooms) {
+        this.mapper = mapper;
+        this.rooms = rooms;
+    }
+
+    public List<Item> items(Long roomId) { return mapper.items(roomId); }
+    public Item item(long id) { return required(mapper.item(id)); }
+
+    public Item createItem(ItemInput input) {
+        GeneratedKey key = new GeneratedKey();
+        mapper.createItem(input, key);
+        if (input.roomId() != null) setRoom(key.id, input.roomId());
+        return item(key.id);
+    }
+
+    public Item updateItem(long id, ItemInput input) {
+        required(mapper.lockItem(id));
+        mapper.updateItem(id, input);
+        if (input.roomId() == null) mapper.unassign(id);
+        else setRoom(id, input.roomId());
+        return item(id);
+    }
+
+    public void deleteItem(long id) {
+        if (mapper.deleteItem(id) == 0) throw new ResourceNotFoundException();
+    }
+
+    public Assignment assignment(long id) { return required(mapper.assignment(id)); }
+
+    public Assignment assign(long id, long roomId) {
+        required(mapper.lockItem(id));
+        return setRoom(id, roomId);
+    }
+
+    private Assignment setRoom(long id, long roomId) {
+        rooms.room(roomId);
+        if (mapper.assignment(id) == null) mapper.assign(id, roomId);
+        else mapper.move(id, roomId);
+        return assignment(id);
+    }
+
+    public void unassign(long id) {
+        if (mapper.unassign(id) == 0) throw new ResourceNotFoundException();
+    }
+}

@@ -14,7 +14,21 @@ function edit(item: Item) {
 </script>
 <template>
   <PageHeader :subtitle="subtitle">
-    <button class="primary" @click="edit({ id: -1, name: '', room: room ?? 0, qty: 1, end: '' })">
+    <button
+      class="primary"
+      @click="
+        edit({
+          id: -1,
+          name: '',
+          roomId: room ?? null,
+          quantity: 1,
+          expiresOn: null,
+          remainingDays: null,
+          description: null,
+          imageUrl: null,
+        })
+      "
+    >
       <AppIcon name="plus" :size="18" />
       {{ t('添加物品') }}
     </button>

@@ -1,5 +1,8 @@
 <script setup lang="ts">
 const paths = {
+  check: 'M4 12l5 5L20 6',
+  warning: 'M12 8v5m0 3v.2M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0',
+  calendar: 'M3 6h18v15H3zM7 3v5M17 3v5M3 11h18M8 15h2M14 15h2',
   moon: 'M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z',
   sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
 

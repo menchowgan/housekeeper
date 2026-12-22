@@ -1,75 +1,100 @@
+import { ref, computed } from 'vue'
 import { t } from '../i18n'
-import { ref, computed, type Ref } from 'vue'
-import type { Box } from '../stores/house'
-const width = 940,
-  height = 580
-const clamp = (v: number, max: number) => Math.max(0, Math.min(max, Math.round(v)))
-function point(event: PointerEvent, svg: SVGSVGElement) {
-  const p = new DOMPoint(event.clientX, event.clientY).matrixTransform(
-    svg.getScreenCTM()!.inverse(),
-  )
-  return [clamp(p.x, width), clamp(p.y, height)]
+import type { Plan, Shape, Tool } from '../api/floorPlan'
+export type Point = [number, number]
+export interface EditorProps {
+  plan: Plan
+  tool?: Tool
+  selected?: number
+  snap?: boolean
 }
-export function usePlanDrag(boxes: Ref<(Box | null)[]>, roomCount: Ref<number>) {
+export const isSpace = (s: Shape) => s.elementType === 'ROOM' || s.elementType === 'CORRIDOR'
+export function vertices(s: Shape) {
+  return s.points
+    ?.split(' ')
+    .map((p) => {
+      const [x, y] = p.split(',').map(Number)
+      return [(x * s.width) / 1000, (y * s.height) / 1000].join(',')
+    })
+    .join(' ')
+}
+export function geometryError(plan: Plan, s: Shape, index: number) {
+  const { x, y, width: w, height: h } = s
+  if (
+    w < 6 ||
+    h < 6 ||
+    (s.elementType === 'ROOM' && (w < 90 || h < 60)) ||
+    (s.elementType === 'CORRIDOR' && Math.min(w, h) < 24)
+  )
+    return t('尺寸太小')
+  if (
+    isSpace(s) &&
+    !s.points &&
+    plan.elements.some(
+      (b, i) =>
+        i !== index &&
+        isSpace(b) &&
+        !b.points &&
+        x < b.x + b.width &&
+        x + w > b.x &&
+        y < b.y + b.height &&
+        y + h > b.y,
+    )
+  )
+    return t('模块重叠')
+  return ''
+}
+export function usePlanDrag(props: EditorProps) {
   const drag = ref<{
     pointer: number
-    start: number[]
+    start: Point
     index: number
-    original: Box | null
-    box: Box
+    resize: boolean
+    shape: Shape
   }>()
-  const error = computed(() => {
-    if (!drag.value) return ''
-    const {
-      index,
-      box: [x, y, w, h],
-    } = drag.value
-    const hall = index < 0 || index >= roomCount.value
-    if (hall ? Math.min(w, h) < 24 || Math.max(w, h) < 48 : w < 96 || h < 64) return t('尺寸太小')
-    const overlaps = boxes.value.some((box, i) => {
-      if (!box || i === index) return false
-      const [a, b, c, d] = box
-      return x < a + c && a < x + w && y < b + d && b < y + h
-    })
-    return overlaps ? t('模块重叠') : ''
-  })
-  function start(event: PointerEvent, selected: number) {
-    if (drag.value || event.button !== 0) return
-    const svg = event.currentTarget as SVGSVGElement
-    const id = (event.target as Element).closest('[data-id]')?.getAttribute('data-id')
-    const index = id == null ? selected : Number(id)
-    const original = id == null ? null : boxes.value[index]
-    const [x, y] = point(event, svg)
-    drag.value = {
-      pointer: event.pointerId,
-      start: [x, y],
-      index,
-      original,
-      box: original ?? [x, y, 0, 0],
-    }
-    svg.setPointerCapture(event.pointerId)
+  const error = computed(() =>
+    drag.value ? geometryError(props.plan, drag.value.shape, drag.value.index) : '',
+  )
+  function point(e: PointerEvent): Point {
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+      (e.currentTarget as SVGSVGElement).getScreenCTM()!.inverse(),
+    )
+    const step = props.snap ? 10 : 1
+    const limit = (v: number, max: number) =>
+      Math.min(max, Math.max(0, Math.round(v / step) * step))
+    return [limit(p.x, props.plan.canvasWidth), limit(p.y, props.plan.canvasHeight)]
   }
-  function move(event: PointerEvent) {
-    if (drag.value?.pointer !== event.pointerId) return
-    const [x, y] = point(event, event.currentTarget as SVGSVGElement)
+  function start(e: PointerEvent, index: number, resize: boolean, shape: Shape) {
+    drag.value = { pointer: e.pointerId, index, resize, start: point(e), shape: { ...shape } }
+    ;(e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId)
+  }
+  function move(e: PointerEvent) {
+    if (e.pointerId !== drag.value?.pointer) return
     const {
+      index,
       start: [sx, sy],
-      original,
+      resize,
+      shape,
     } = drag.value
-    if (original) {
-      const [a, b, w, h] = original
-      drag.value.box = [clamp(a + x - sx, width - w), clamp(b + y - sy, height - h), w, h]
-    } else drag.value.box = [Math.min(x, sx), Math.min(y, sy), Math.abs(x - sx), Math.abs(y - sy)]
+    const [x, y] = point(e)
+    const old = props.plan.elements[index]
+    if (!old)
+      Object.assign(shape, {
+        x: Math.min(x, sx),
+        y: Math.min(y, sy),
+        width: Math.abs(x - sx),
+        height: Math.abs(y - sy),
+      })
+    else if (resize) {
+      shape.width = Math.max(1, x - old.x)
+      shape.height = Math.max(1, y - old.y)
+    } else {
+      shape.x = Math.min(props.plan.canvasWidth - old.width, Math.max(0, old.x + x - sx))
+      shape.y = Math.min(props.plan.canvasHeight - old.height, Math.max(0, old.y + y - sy))
+    }
   }
-  function cancel(event: PointerEvent) {
-    if (drag.value?.pointer === event.pointerId) drag.value = undefined
+  function cancel(e: PointerEvent) {
+    if (drag.value?.pointer === e.pointerId) drag.value = undefined
   }
-  return {
-    drag,
-    error,
-    start,
-    move,
-    cancel,
-    editBounds: `-10 -10 ${width + 20} ${height + 20}`,
-  }
+  return { drag, error, point, start, move, cancel }
 }

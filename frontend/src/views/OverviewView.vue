@@ -1,12 +1,22 @@
 <script setup lang="ts">
 import { t, locale } from '../i18n'
 
-import { computed } from 'vue'
-import { items, due, rooms, total, days, colors, layout } from '../stores/house'
+import { plans, type Plan } from '../api/floorPlan'
+import { notify } from '../composables/feedback'
+import { computed, ref, onMounted } from 'vue'
+import { items, due, rooms, total, days, colors } from '../stores/house'
 import InventoryPage from '../components/InventoryPage.vue'
 import ItemList from '../components/ItemList.vue'
 import FloorPlan from '../components/FloorPlan.vue'
 import AppIcon from '../components/AppIcon.vue'
+const layout = ref<Plan>()
+onMounted(async () => {
+  try {
+    layout.value = await plans.current()
+  } catch (e) {
+    notify((e as Error).message, true)
+  }
+})
 const date = computed(() =>
   new Date().toLocaleDateString(locale.value, {
     year: 'numeric',
@@ -73,7 +83,8 @@ const stats = computed(() => [
             <AppIcon name="right" :size="15" />
           </button>
         </div>
-        <FloorPlan :layout="layout" />
+        <FloorPlan v-if="layout" :plan="layout" />
+        <RouterLink v-else class="empty-plan" to="/plan">{{ t('新建平面图') }}</RouterLink>
       </section>
       <section class="card">
         <div class="between">
@@ -94,7 +105,7 @@ const stats = computed(() => [
           <AppIcon name="right" :size="15" />
         </button>
       </div>
-      <ItemList :list="items.slice(-4).reverse()" @edit="edit" />
+      <ItemList :list="items.slice(0, 4)" @edit="edit" />
     </section>
   </InventoryPage>
 </template>

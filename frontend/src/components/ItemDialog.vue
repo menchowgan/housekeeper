@@ -1,52 +1,67 @@
 <script setup lang="ts">
+import { ask, notify, validate } from '../composables/feedback'
+import NumberField from '../components/NumberField.vue'
+import DatePicker from '../components/DatePicker.vue'
+import AppSelect from '../components/AppSelect.vue'
 import { t } from '../i18n'
 
 import { reactive } from 'vue'
-import { roomName, itemName, rooms, items, saveItem, type Item } from '../stores/house'
+import { rooms, deleteItem, saveItem, type Item } from '../stores/house'
 import BaseDialog from './BaseDialog.vue'
 const props = defineProps<{ item: Item }>()
 const emit = defineEmits<{ close: [] }>()
-const draft = reactive({ ...props.item, name: itemName(props.item) })
+import DetailsFields from './DetailsFields.vue'
+import { useSubmit } from '../composables/useSubmit'
+const draft = reactive({ ...props.item })
+const { busy, error, run } = useSubmit()
 function submit() {
-  if (draft.name) {
-    saveItem({ ...draft, name: draft.name === itemName(props.item) ? props.item.name : draft.name })
+  run(async () => {
+    await saveItem(draft)
+    notify(t('物品已保存'))
     emit('close')
-  }
+  })
 }
-function remove() {
-  if (confirm(t('确认删除该物品？'))) {
-    items.value = items.value.filter((i) => i.id !== draft.id)
-    emit('close')
-  }
+async function remove() {
+  if (await ask(t('删除物品'), props.item.name + ' · ' + t('确认删除该物品？')))
+    run(async () => {
+      await deleteItem(draft.id)
+      notify(t('物品已删除'))
+      emit('close')
+    })
 }
 </script>
 <template>
   <BaseDialog :title="draft.id < 0 ? t('添加物品') : t('编辑物品')" @close="emit('close')">
-    <form @submit.prevent="submit">
+    <form novalidate @submit.prevent="validate($event) && submit()">
       <label>
         {{ t('物品名称') }}
-        <input v-model.trim="draft.name" required maxlength="30" />
+        <input v-model.trim="draft.name" required maxlength="100" />
       </label>
-      <label>
+      <div class="field">
         {{ t('房屋分区') }}
-        <select v-model="draft.room">
-          <option v-for="(room, i) in rooms" :key="i" :value="i">
-            {{ roomName(i) }}
-          </option>
-        </select>
-      </label>
-      <label>
+        <AppSelect
+          v-model="draft.roomId"
+          :label="t('房屋分区')"
+          :options="[
+            { value: null, label: t('未分区') },
+            ...rooms.map((r) => ({ value: r.id, label: r.name })),
+          ]"
+        />
+      </div>
+      <div class="field">
         {{ t('数量') }}
-        <input type="number" required min="1" v-model.number="draft.qty" />
-      </label>
-      <label>
+        <NumberField :label="t('数量')" v-model="draft.quantity" :min="1" />
+      </div>
+      <div class="field">
         {{ t('到期日期（选填）') }}
-        <input type="date" v-model="draft.end" />
-      </label>
-      <button v-if="draft.id >= 0" type="button" class="danger" @click="remove">
+        <DatePicker v-model="draft.expiresOn" />
+      </div>
+      <DetailsFields v-model:description="draft.description" v-model:image-url="draft.imageUrl" />
+      <p class="danger" role="alert">{{ error }}</p>
+      <button :disabled="busy" v-if="draft.id >= 0" type="button" class="danger" @click="remove">
         {{ t('删除物品') }}
       </button>
-      <button class="primary" :disabled="!draft.name">{{ t('保存') }}</button>
+      <button class="primary" :disabled="!draft.name || busy">{{ t('保存') }}</button>
     </form>
   </BaseDialog>
 </template>

@@ -1,91 +1,278 @@
 <script setup lang="ts">
+import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { plans, type Shape, type Tool, type Plan, type Summary } from '../api/floorPlan'
+import { ask, notify } from '../composables/feedback'
+import { geometryError } from '../composables/usePlanDrag'
+import { usePlanHistory } from '../composables/usePlanHistory'
+import { useSubmit } from '../composables/useSubmit'
+import { rooms } from '../stores/house'
 import { t } from '../i18n'
-
-import { ref, toRaw, computed } from 'vue'
-import { roomName, rooms, layout, type Layout, type Box } from '../stores/house'
+import AppSelect from '../components/AppSelect.vue'
+import BaseDialog from '../components/BaseDialog.vue'
+import PlanProperties from '../components/floor-plan/PlanProperties.vue'
 import PageHeader from '../components/PageHeader.vue'
-import AppIcon from '../components/AppIcon.vue'
 import FloorPlan from '../components/FloorPlan.vue'
-const draft = ref<Layout>(),
-  selected = ref(0)
-const canRemove = computed(
-  () => draft.value && [...draft.value.rooms, ...draft.value.halls][selected.value],
-)
-function toggle() {
-  if (!draft.value) {
-    draft.value = structuredClone(toRaw(layout.value))
-    selected.value = Math.max(
-      0,
-      draft.value.rooms.findIndex((box) => !box),
-    )
-  } else {
-    layout.value = draft.value
-    draft.value = undefined
-  }
+const route = useRoute(),
+  router = useRouter()
+const { draft, selected, past, future, begin, change, step } = usePlanHistory()
+const { busy, error, run } = useSubmit()
+const list = ref<Summary[]>([]),
+  current = ref<Plan>(),
+  tool = ref<Tool>('SELECT')
+const snap = ref(true),
+  wide = ref(false),
+  binding = ref<number | null>(null)
+const form = ref<{ id: number; name: string; description: string }>()
+const shape = computed(() => draft.value?.elements[selected.value])
+const tools = computed(() => ({
+  SELECT: t('选择'),
+  ROOM: t('房间'),
+  POLYGON: t('多边形'),
+  CORRIDOR: t('走廊'),
+  DOOR: t('门'),
+  WINDOW: t('窗'),
+  FURNITURE: t('家具'),
+  WALL: t('墙体'),
+  TEXT: t('文字'),
+}))
+function chooseTool(key: Tool) {
+  tool.value = key
+  selected.value = -1
 }
-function place(index: number, box: Box, moving: boolean) {
-  if (!draft.value) return
-  const plan = draft.value
-  if (index === -1) plan.halls.push(box)
-  else if (index >= rooms.value.length) plan.halls[index - rooms.value.length] = box
-  else {
-    const old = plan.rooms[index]
-    if (!old || box.some((v, i) => v !== old[i])) plan.custom = true
-    plan.rooms[index] = box
-    if (!moving) selected.value = plan.rooms.findIndex((b) => !b)
+watch(tool, () => {
+  if (tool.value !== 'SELECT') selected.value = -1
+})
+watch(error, (e) => {
+  if (e) notify(e, true)
+})
+async function reload() {
+  const rows = await plans.list()
+  const target =
+    rows.find((r) => r.id === Number(route.query.plan)) ?? rows.find((r) => r.isDefault) ?? rows[0]
+  list.value = rows
+  current.value = target ? await plans.get(target.id) : undefined
+}
+watch(current, (plan) => {
+  if (route.name === 'plan')
+    void router.replace({
+      path: '/plan',
+      query: plan && !plan.isDefault ? { plan: String(plan.id) } : {},
+    })
+})
+onMounted(() => run(reload))
+function select(id: number) {
+  run(async () => {
+    current.value = await plans.get(id)
+  })
+}
+function metadata(plan?: Plan) {
+  error.value = ''
+  form.value = { id: plan?.id ?? 0, name: plan?.name ?? '', description: plan?.description ?? '' }
+}
+function edit() {
+  begin(current.value)
+  tool.value = current.value?.elements.length ? 'SELECT' : 'ROOM'
+  binding.value =
+    rooms.value.find((r) => !current.value?.elements.some((e) => e.roomId === r.id))?.id ?? null
+}
+function saveMeta() {
+  const input = form.value
+  if (!input?.name) return
+  run(async () => {
+    const plan = input.id
+      ? await plans.update({ ...current.value!, ...input })
+      : await plans.create(input.name, input.description)
+    current.value = plan
+    form.value = undefined
+    list.value = await plans.list()
+    if (!input.id) edit()
+  })
+}
+function makeDefault() {
+  run(async () => {
+    current.value = await plans.update({ ...current.value!, isDefault: true })
+    list.value = await plans.list()
+    notify(t('已设为默认'))
+  })
+}
+async function removePlan() {
+  const plan = current.value
+  if (!plan || !(await ask(t('删除平面图'), plan.name + ' · ' + t('分区和物品将保留')))) return
+  run(async () => {
+    await plans.remove(plan)
+    await reload()
+    notify(t('平面图已删除'))
+  })
+}
+function save() {
+  const data = draft.value
+  if (!data) return
+  run(async () => {
+    current.value = await plans.save(data)
+    begin()
+    notify(t('布局已更新'))
+  })
+}
+function place(index: number, s: Shape) {
+  const elements = draft.value!.elements.slice()
+  if (index < 0) index = elements.length
+  elements[index] = s
+  change({ elements })
+  selected.value = index
+  tool.value = 'SELECT'
+  if (s.roomId)
+    binding.value = rooms.value.find((r) => !elements.some((e) => e.roomId === r.id))?.id ?? null
+}
+function patch(data: Partial<Shape>) {
+  if (shape.value) place(selected.value, { ...shape.value, ...data })
+}
+function rotate() {
+  const s = shape.value,
+    plan = draft.value
+  if (!s || !plan) return
+  const next = {
+    ...s,
+    width: s.height,
+    height: s.width,
+    points:
+      s.points
+        ?.split(' ')
+        .map((pair) => {
+          const [x, y] = pair.split(',').map(Number)
+          return 1000 - y + ',' + x
+        })
+        .join(' ') ?? null,
   }
+  next.x = Math.max(0, Math.min(next.x, plan.canvasWidth - next.width))
+  next.y = Math.max(0, Math.min(next.y, plan.canvasHeight - next.height))
+  if (next.width > plan.canvasWidth || next.height > plan.canvasHeight)
+    return notify(t('请检查分区、图形边界及重叠'), true)
+  const error = geometryError(plan, next, selected.value)
+  if (error) return notify(error, true)
+  place(selected.value, next)
 }
 function remove() {
-  if (!draft.value || !canRemove.value) return
-  if (selected.value < rooms.value.length) {
-    draft.value.rooms[selected.value] = null
-    draft.value.custom = true
-  } else {
-    draft.value.halls.splice(selected.value - rooms.value.length, 1)
+  change({ elements: draft.value!.elements.filter((_, i) => i !== selected.value) })
+  selected.value = -1
+}
+async function clear() {
+  if (await ask(t('清空画布'), t('清空当前布局？分区和物品会保留。'))) {
+    change({ elements: [], backgroundImage: null })
     selected.value = -1
+    tool.value = 'SELECT'
   }
 }
-function clear() {
-  if (!confirm(t('清空当前布局？分区和物品会保留。'))) return
-  draft.value = { rooms: rooms.value.map(() => null), halls: [], custom: true }
-  selected.value = 0
+function keyboard(e: KeyboardEvent) {
+  if (e.key === 'Escape' && !document.querySelector('.modal-layer')) wide.value = false
+  if (
+    !draft.value ||
+    busy.value ||
+    document.querySelector('.modal-layer') ||
+    e.target instanceof HTMLInputElement
+  )
+    return
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+    e.preventDefault()
+    step(e.shiftKey ? 1 : -1)
+  }
 }
+onMounted(() => window.addEventListener('keydown', keyboard))
+onBeforeUnmount(() => window.removeEventListener('keydown', keyboard))
+onBeforeRouteLeave(() => !busy.value && (!past.value || ask(t('放弃修改'), t('布局尚未保存'))))
 </script>
 <template>
-  <PageHeader
-    :subtitle="
-      draft ? t('拖动已有模块调整位置，在空白处拖出新模块') : t('点击房间查看物品，或编辑布局')
-    "
-  >
-    <button class="primary" @click="toggle">
-      <AppIcon name="edit" :size="16" />
-      {{ draft ? t('完成绘制') : t('编辑布局') }}
+  <PageHeader :subtitle="t('点击房间查看物品，或编辑布局')">
+    <button class="primary" :disabled="busy || !!draft" @click="metadata()">
+      {{ t('新建平面图') }}
     </button>
   </PageHeader>
-  <section class="card section">
-    <div v-if="draft" class="filters">
-      <select v-model="selected" :aria-label="t('绘制模块')">
-        <option v-for="(room, i) in rooms" :key="i" :value="i">
-          {{ roomName(i) }}
-        </option>
-        <option :value="-1">{{ t('新走廊') }}</option>
-        <option v-for="(_, j) in draft.halls" :key="'hall' + j" :value="rooms.length + j">
-          {{ t('走廊') }} {{ j + 1 }}
-        </option>
-      </select>
-      <button :class="selected === -1 ? 'active' : 'link'" @click="selected = -1">
-        <AppIcon name="plus" :size="16" />
-        {{ t('绘制走廊') }}
-      </button>
-      <button :disabled="!canRemove" @click="remove">{{ t('移除所选') }}</button>
-      <button class="danger" @click="clear">{{ t('清空画布') }}</button>
-      <button class="push" @click="draft = undefined">{{ t('取消编辑') }}</button>
+  <section class="card section plan-page" :class="{ wide }" :aria-busy="busy">
+    <div class="filters" v-if="current && !draft">
+      <AppSelect
+        :label="t('房屋平面图')"
+        :model-value="current.id"
+        :options="list.map((p) => ({ value: p.id, label: (p.isDefault ? '★ ' : '') + p.name }))"
+        @update:model-value="select"
+      />
+      <button @click="metadata(current)">{{ t('编辑') }}</button>
+      <button v-if="!current.isDefault" @click="makeDefault">{{ t('设为默认') }}</button>
+      <button class="danger" @click="removePlan">{{ t('删除平面图') }}</button>
+      <button class="push" @click="wide = !wide">{{ wide ? t('退出全屏') : t('全屏') }}</button>
+      <button class="primary" @click="edit">{{ t('编辑布局') }}</button>
     </div>
+    <p v-if="current?.description && !draft" class="muted description">{{ current.description }}</p>
+    <template v-if="draft">
+      <div class="filters">
+        <strong>{{ draft.name }}</strong>
+        <button :disabled="!past" @click="step(-1)">{{ t('撤销') }}</button>
+        <button :disabled="!future" @click="step(1)">{{ t('重做') }}</button>
+        <button :class="{ active: snap }" :aria-pressed="snap" @click="snap = !snap">
+          {{ t('网格吸附') }}
+        </button>
+        <button @click="wide = !wide">{{ wide ? t('退出全屏') : t('全屏') }}</button>
+        <button class="push" @click="begin()">{{ t('取消编辑') }}</button>
+        <button class="primary" @click="save">{{ t('保存布局') }}</button>
+      </div>
+      <div class="filters toolset">
+        <button
+          v-for="(text, key) in tools"
+          :key="key"
+          :class="{ active: tool === key }"
+          :aria-pressed="tool === key"
+          @click="chooseTool(key)"
+        >
+          {{ text }}
+        </button>
+        <button :disabled="!shape" @click="rotate">{{ t('旋转') }} 90°</button>
+        <button class="danger" :disabled="!shape" @click="remove">{{ t('移除所选') }}</button>
+        <button class="danger" @click="clear">{{ t('清空画布') }}</button>
+      </div>
+      <PlanProperties
+        :shape="shape"
+        :plan="draft"
+        :room-tool="tool === 'ROOM' || tool === 'POLYGON'"
+        :binding="binding"
+        @bind="binding = $event"
+        @patch="patch"
+        @background="change"
+      />
+    </template>
+    <p v-if="error" class="danger">
+      {{ error }}
+      <button v-if="!draft" @click="run(reload)">{{ t('重试') }}</button>
+    </p>
     <FloorPlan
-      :layout="draft ?? layout"
+      v-if="current"
+      :key="current.id"
+      :plan="draft ?? current"
+      :tool="draft ? tool : undefined"
       :selected="draft ? selected : undefined"
+      :binding="binding"
+      :snap="snap"
       @select="selected = $event"
       @place="place"
     />
+    <div v-else-if="!busy && !error" class="empty-plan">
+      <h2>{{ t('请先创建分区并绘制布局') }}</h2>
+      <RouterLink to="/rooms">{{ t('房屋分区') }}</RouterLink>
+    </div>
   </section>
+  <BaseDialog
+    v-if="form"
+    :title="form.id ? t('编辑布局') : t('新建平面图')"
+    @close="form = undefined"
+  >
+    <form novalidate @submit.prevent="saveMeta">
+      <label>
+        {{ t('平面图名称') }}
+        <input v-model.trim="form.name" maxlength="100" :placeholder="t('我的家')" />
+      </label>
+      <label>
+        {{ t('描述') }}
+        <input v-model.trim="form.description" maxlength="500" />
+      </label>
+      <button class="primary" :disabled="!form.name || busy">{{ t('保存') }}</button>
+    </form>
+  </BaseDialog>
 </template>

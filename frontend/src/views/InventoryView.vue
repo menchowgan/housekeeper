@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import AppSelect from '../components/AppSelect.vue'
 import { t, summary } from '../i18n'
 
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { roomName, itemName, items, rooms, due, days, total } from '../stores/house'
+import { items, rooms, due, days, total } from '../stores/house'
 import InventoryPage from '../components/InventoryPage.vue'
 import ItemList from '../components/ItemList.vue'
 const route = useRoute(),
@@ -23,8 +24,9 @@ const filtered = computed(() => {
     .trim()
     .toLowerCase()
   return (expiry.value ? due.value : items.value).filter((item) => {
-    if (room.value && item.room !== Number(room.value)) return false
-    if (!itemName(item).toLowerCase().includes(q)) return false
+    if (room.value && item.roomId !== (room.value === 'none' ? null : Number(room.value)))
+      return false
+    if (!item.name.toLowerCase().includes(q)) return false
     const d = days(item)
     return status.value === 'soon' ? d >= 0 && d <= 7 : status.value === 'late' ? d < 0 : true
   })
@@ -33,22 +35,29 @@ const filtered = computed(() => {
 <template>
   <InventoryPage
     :subtitle="expiry ? t('已过期及未来 7 天内到期的物品') : summary(items.length, total(items))"
-    :room="rooms[Number(room)] ? Number(room) : 0"
+    :room="rooms.find((r) => r.id === Number(room))?.id"
     v-slot="{ edit }"
   >
     <section class="card section">
       <div class="filters">
-        <select v-model="room" :aria-label="t('分区')">
-          <option value="">{{ t('全部分区') }}</option>
-          <option v-for="(name, i) in rooms" :key="i" :value="String(i)">
-            {{ roomName(i) }}
-          </option>
-        </select>
-        <select v-model="status" :aria-label="t('状态')">
-          <option value="">{{ t('全部状态') }}</option>
-          <option value="soon">{{ t('即将到期') }}</option>
-          <option value="late">{{ t('已过期') }}</option>
-        </select>
+        <AppSelect
+          v-model="room"
+          :label="t('分区')"
+          :options="[
+            { value: '', label: t('全部分区') },
+            { value: 'none', label: t('未分区') },
+            ...rooms.map((r) => ({ value: String(r.id), label: r.name })),
+          ]"
+        />
+        <AppSelect
+          v-model="status"
+          :label="t('状态')"
+          :options="[
+            { value: '', label: t('全部状态') },
+            { value: 'soon', label: t('即将到期') },
+            { value: 'late', label: t('已过期') },
+          ]"
+        />
         <button class="link" @click="router.replace(route.path)">{{ t('重置') }}</button>
       </div>
       <ItemList :list="filtered" @edit="edit" />
