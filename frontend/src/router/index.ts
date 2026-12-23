@@ -1,3 +1,4 @@
+import { account, restored, resetSession } from '../stores/session'
 import { createRouter, createWebHistory } from 'vue-router'
 const inventory = () => import('../views/InventoryView.vue')
 export const pages = [
@@ -32,16 +33,57 @@ export const pages = [
     component: () => import('../views/PlanView.vue'),
   },
   {
+    path: '/assistant',
+    name: 'assistant',
+    meta: { title: 'AI助手' },
+    component: () => import('../views/AssistantView.vue'),
+  },
+  {
     path: '/settings',
     name: 'settings',
     meta: { title: '模型设置' },
     component: () => import('../views/SettingsView.vue'),
   },
+  {
+    path: '/admin/users',
+    name: 'users',
+    meta: { title: '用户管理' },
+    component: () => import('../views/UsersView.vue'),
+  },
 ] as const
 export const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
-  routes: [...pages, { path: '/:pathMatch(.*)*', redirect: '/' }],
+  routes: [
+    ...pages,
+    {
+      path: '/login',
+      name: 'login',
+      component: () => import('../views/AuthView.vue'),
+      meta: { title: '账户登录' },
+    },
+    {
+      path: '/register',
+      name: 'register',
+      component: () => import('../views/AuthView.vue'),
+      meta: { title: '注册账户' },
+    },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ],
   scrollBehavior(to, from, saved) {
     return saved ?? (to.path !== from.path ? { top: 0 } : false)
   },
+})
+
+router.beforeEach(async (to) => {
+  await restored
+  if (to.name === 'login' || to.name === 'register') return account.value ? '/' : true
+  if (!account.value) return { path: '/login', query: { next: to.fullPath } }
+  if (to.name === 'users' && account.value.role !== 'ADMIN') return '/'
+})
+window.addEventListener('session-expired', () => {
+  resetSession()
+  router.replace({
+    path: '/login',
+    query: { next: router.currentRoute.value.path, expired: '1' },
+  })
 })

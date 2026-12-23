@@ -1,7 +1,87 @@
 export const messages = {
+  修改密码: { en: 'Change password', fr: 'Modifier le mot de passe' },
+  当前密码: { en: 'Current password', fr: 'Mot de passe actuel' },
+  新密码: { en: 'New password', fr: 'Nouveau mot de passe' },
+  确认新密码: { en: 'Confirm new password', fr: 'Confirmer le nouveau mot de passe' },
+  两次输入的新密码不一致: {
+    en: 'The new passwords do not match',
+    fr: 'Les nouveaux mots de passe ne correspondent pas',
+  },
+  新密码不能与当前密码相同: {
+    en: 'Choose a different password',
+    fr: 'Choisissez un autre mot de passe',
+  },
+  修改后需在所有设备上重新登录: {
+    en: 'You will need to sign in again on all devices.',
+    fr: 'Vous devrez vous reconnecter sur tous vos appareils.',
+  },
+  '密码已修改，请重新登录': {
+    en: 'Password changed. Sign in again.',
+    fr: 'Mot de passe modifié. Reconnectez-vous.',
+  },
+  请检查当前密码和新密码: {
+    en: 'Check your current and new passwords',
+    fr: 'Vérifiez votre mot de passe actuel et le nouveau',
+  },
+  确认修改角色: { en: 'Confirm role change', fr: 'Confirmer le changement de rôle' },
+  用户管理: { en: 'Users', fr: 'Comptes' },
+  角色: { en: 'Role', fr: 'Rôle' },
+  创建时间: { en: 'Created', fr: 'Création' },
+  普通用户: { en: 'User', fr: 'Utilisateur' },
+  会员用户: { en: 'Member', fr: 'Membre' },
+  管理员: { en: 'Administrator', fr: 'Administrateur' },
+  正常使用: { en: 'Active', fr: 'Actif' },
+  已禁用: { en: 'Disabled', fr: 'Désactivé' },
+  没有操作权限: { en: 'Access denied', fr: 'Accès refusé' },
+  角色已更新: { en: 'Role updated', fr: 'Rôle modifié' },
+  '管理账号角色，家庭数据仅本人可见': {
+    en: 'Manage roles. Household data stays private.',
+    fr: 'Gérez les rôles. Les données du foyer restent privées.',
+  },
+  用户名已被使用: { en: 'Username taken', fr: 'Identifiant déjà utilisé' },
+  '请先在模型设置中填写 API Key': {
+    en: 'Add your API key in model settings first',
+    fr: 'Ajoutez votre clé API dans les réglages IA',
+  },
+  '内容过长，请缩短问题或增大上下文': {
+    en: 'Shorten your question or increase the context limit',
+    fr: 'Réduisez la question ou augmentez le contexte',
+  },
+  '模型请求失败，请检查密钥、额度和服务状态': {
+    en: 'Check your API key, quota and provider status',
+    fr: 'Vérifiez la clé, le quota et le service IA',
+  },
+  '8 至 128 个字符': { en: '8 to 128 characters', fr: '8 à 128 caractères' },
+  已保存设置: { en: 'Settings saved', fr: 'Réglages enregistrés' },
+  '已配置，留空保留原密钥': {
+    en: 'Configured. Leave blank to keep it',
+    fr: 'Clé configurée. Laissez vide pour la conserver',
+  },
+  移除已保存的密钥: {
+    en: 'Remove saved key',
+    fr: 'Supprimer la clé enregistrée',
+  },
+  附带库存: { en: 'Include inventory', fr: 'Joindre le stock' },
+  '将向模型发送物品名称、数量、分区和到期信息': {
+    en: 'Item names, quantities, rooms and expiry data will be shared with the model',
+    fr: 'Noms, quantités, pièces et dates seront transmis au modèle',
+  },
+  '正在回复…': { en: 'Thinking…', fr: 'Réponse en cours…' },
+  '今天想了解什么？': {
+    en: 'What would you like to know?',
+    fr: 'Que souhaitez-vous savoir ?',
+  },
+  清空对话: { en: 'Clear chat', fr: 'Effacer la discussion' },
+  仅当前账号可用: {
+    en: 'Available to your account only',
+    fr: 'Réservé à votre compte',
+  },
   透明: { en: 'Transparent', fr: 'Transparent' },
   旋转: { en: 'Rotate', fr: 'Pivoter' },
-  在画布上拖动绘制: { en: 'Drag across the canvas to draw.', fr: 'Faites glisser pour dessiner.' },
+  在画布上拖动绘制: {
+    en: 'Drag across the canvas to draw.',
+    fr: 'Faites glisser pour dessiner.',
+  },
   '拖动图形移动，拖动蓝点缩放': {
     en: 'Drag to move. Drag the blue handle to resize.',
     fr: 'Déplacez la forme ou tirez le point bleu pour la redimensionner.',
@@ -19,7 +99,10 @@ export const messages = {
   填充颜色: { en: 'Fill color', fr: 'Couleur de remplissage' },
   画布颜色: { en: 'Canvas color', fr: 'Couleur du fond' },
   移除底图: { en: 'Remove image', fr: 'Retirer l’image' },
-  导入户型底图: { en: 'Import reference image', fr: 'Importer une image de fond' },
+  导入户型底图: {
+    en: 'Import reference image',
+    fr: 'Importer une image de fond',
+  },
   未绑定: { en: 'Unlinked', fr: 'Sans lien' },
   绑定分区: { en: 'Link room', fr: 'Associer une pièce' },
   布局尚未保存: {
@@ -74,7 +157,10 @@ export const messages = {
   分区已保存: { en: 'Room saved', fr: 'Pièce enregistrée' },
   分区已删除: { en: 'Room deleted', fr: 'Pièce supprimée' },
   取消: { en: 'Cancel', fr: 'Annuler' },
-  请输入有效的图片地址: { en: 'Enter a valid image URL', fr: 'Saisissez une URL d’image valide' },
+  请输入有效的图片地址: {
+    en: 'Enter a valid image URL',
+    fr: 'Saisissez une URL d’image valide',
+  },
   请先创建分区并绘制布局: {
     en: 'Create rooms and draw your floor plan.',
     fr: 'Créez des pièces et dessinez votre plan.',
@@ -92,7 +178,10 @@ export const messages = {
   重试: { en: 'Retry', fr: 'Réessayer' },
   退出登录: { en: 'Sign out', fr: 'Déconnexion' },
   用户名: { en: 'Username', fr: 'Identifiant' },
-  请检查账号和密码: { en: 'Check your username and password', fr: 'Vérifiez vos identifiants' },
+  请检查账号和密码: {
+    en: 'Check your username and password',
+    fr: 'Vérifiez vos identifiants',
+  },
   '会话已过期，请重新登录': {
     en: 'Session expired. Sign in again.',
     fr: 'Session expirée. Reconnectez-vous.',
@@ -101,7 +190,10 @@ export const messages = {
     en: 'Service unavailable. Try again.',
     fr: 'Service indisponible. Réessayez.',
   },
-  请检查填写内容: { en: 'Check the entered values', fr: 'Vérifiez les données saisies' },
+  请检查填写内容: {
+    en: 'Check the entered values',
+    fr: 'Vérifiez les données saisies',
+  },
   '记录不存在，请刷新': {
     en: 'Record not found. Refresh the page.',
     fr: 'Donnée introuvable. Actualisez la page.',
@@ -112,6 +204,12 @@ export const messages = {
   房屋分区: { en: 'Rooms', fr: 'Pièces' },
   到期提醒: { en: 'Expiry alerts', fr: 'Échéances' },
   房屋平面图: { en: 'Floor plan', fr: 'Plan du logement' },
+  '问问家里的物品…': {
+    en: 'Ask about items at home…',
+    fr: 'Posez une question sur vos objets…',
+  },
+  发送: { en: 'Send', fr: 'Envoyer' },
+  AI助手: { en: 'AI assistant', fr: 'Assistant IA' },
   模型设置: { en: 'Model settings', fr: 'Réglages IA' },
   工作台: { en: 'Workspace', fr: 'Espace personnel' },
   工具与设置: { en: 'Tools & settings', fr: 'Outils et réglages' },
@@ -138,16 +236,19 @@ export const messages = {
   分区名称: { en: 'Room name', fr: 'Nom de la pièce' },
   分区名称已存在: { en: 'Room name already in use', fr: 'Ce nom existe déjà' },
   保存: { en: 'Save', fr: 'Enregistrer' },
-  '仅作界面演示，请勿填写真实密钥': {
-    en: 'Demo only. Do not enter a real API key.',
-    fr: 'Démonstration uniquement. Ne saisissez pas de vraie clé API.',
+  '最大上下文（tokens）': {
+    en: 'Context limit (tokens)',
+    fr: 'Contexte maximal (jetons)',
   },
-  仅输入模拟值: { en: 'Use a dummy value', fr: 'Valeur fictive uniquement' },
-  '最大上下文（tokens）': { en: 'Context limit (tokens)', fr: 'Contexte maximal (jetons)' },
-  对话压缩轮数: { en: 'Turns before compression', fr: 'Nombre de tours avant compression' },
-  已保存到本次预览: { en: 'Saved for this session', fr: 'Enregistré pour cette session' },
+  对话压缩轮数: {
+    en: 'Turns before compression',
+    fr: 'Nombre de tours avant compression',
+  },
   保存设置: { en: 'Save settings', fr: 'Enregistrer les réglages' },
-  '账户登录 / 注册': { en: 'Sign in / Register', fr: 'Connexion / Inscription' },
+  '账户登录 / 注册': {
+    en: 'Sign in / Register',
+    fr: 'Connexion / Inscription',
+  },
   '清空当前布局？分区和物品会保留。': {
     en: 'Clear the plan? Rooms and items will be kept.',
     fr: 'Effacer le plan ? Les pièces et les objets seront conservés.',
@@ -187,13 +288,19 @@ export const messages = {
   },
   昵称: { en: 'Nickname', fr: 'Pseudo' },
   密码: { en: 'Password', fr: 'Mot de passe' },
-  '已有账户，去登录': { en: 'Already registered? Sign in', fr: 'Déjà inscrit ? Se connecter' },
+  '已有账户，去登录': {
+    en: 'Already registered? Sign in',
+    fr: 'Déjà inscrit ? Se connecter',
+  },
   创建新账户: { en: 'Create an account', fr: 'Créer un compte' },
   注册: { en: 'Register', fr: 'S’inscrire' },
   登录: { en: 'Sign in', fr: 'Se connecter' },
   今天到期: { en: 'Expires today', fr: 'Expire aujourd’hui' },
   长期有效: { en: 'No expiry', fr: 'Sans échéance' },
-  暂无符合条件的物品: { en: 'No matching items', fr: 'Aucun objet correspondant' },
+  暂无符合条件的物品: {
+    en: 'No matching items',
+    fr: 'Aucun objet correspondant',
+  },
   关闭: { en: 'Close', fr: 'Fermer' },
   松开确认位置: { en: 'Release to place', fr: 'Relâchez pour placer' },
   '可连续绘制横向或纵向走廊，最小 48 × 24': {
@@ -208,7 +315,10 @@ export const messages = {
   编辑物品: { en: 'Edit item', fr: 'Modifier l’objet' },
   物品名称: { en: 'Item name', fr: 'Nom de l’objet' },
   数量: { en: 'Quantity', fr: 'Quantité' },
-  '到期日期（选填）': { en: 'Expiry date (optional)', fr: 'Date d’expiration (facultative)' },
+  '到期日期（选填）': {
+    en: 'Expiry date (optional)',
+    fr: 'Date d’expiration (facultative)',
+  },
   删除物品: { en: 'Delete item', fr: 'Supprimer l’objet' },
   语言: { en: 'Language', fr: 'Langue' },
   切换到暗色主题: { en: 'Switch to dark mode', fr: 'Activer le thème sombre' },

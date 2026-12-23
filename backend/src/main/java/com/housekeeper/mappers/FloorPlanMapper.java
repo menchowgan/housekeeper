@@ -11,41 +11,41 @@ public interface FloorPlanMapper {
     String FIELDS = "id, name, description, canvas_width, canvas_height, background_color, "
         + "COALESCE(default_flag,0) AS is_default, version";
 
-    @Select("SELECT " + FIELDS + " FROM floor_plans ORDER BY id")
-    List<FloorPlan> list();
+    @Select("SELECT " + FIELDS + " FROM floor_plans WHERE owner_id=#{owner} ORDER BY id")
+    List<FloorPlan> list(@Param("owner") long owner);
 
-    @Select("SELECT " + FIELDS + ", background_image FROM floor_plans WHERE id=#{id}")
-    FloorPlan get(long id);
+    @Select("SELECT " + FIELDS + ", background_image FROM floor_plans WHERE owner_id=#{owner} AND id=#{id}")
+    FloorPlan get(@Param("owner") long owner, @Param("id") long id);
 
-    @Select("SELECT id FROM floor_plans WHERE default_flag=1")
-    Long defaultId();
+    @Select("SELECT id FROM floor_plans WHERE owner_id=#{owner} AND default_flag=1")
+    Long defaultId(@Param("owner") long owner);
 
-    @Select("SELECT id FROM floor_plans ORDER BY id FOR UPDATE")
-    List<Long> lockIds();
+    @Select("SELECT id FROM floor_plans WHERE owner_id=#{owner} ORDER BY id FOR UPDATE")
+    List<Long> lockIds(@Param("owner") long owner);
 
-    @Insert("INSERT INTO floor_plans(name,description) VALUES(#{input.name},#{input.description})")
+    @Insert("INSERT INTO floor_plans(owner_id,name,description) VALUES(#{owner},#{input.name},#{input.description})")
     @Options(useGeneratedKeys=true, keyProperty="key.id")
-    void create(@Param("input") FloorPlanInput input, @Param("key") GeneratedKey key);
+    void create(@Param("owner") long owner, @Param("input") FloorPlanInput input, @Param("key") GeneratedKey key);
 
     @Update("""
         UPDATE floor_plans SET name=#{input.name}, description=#{input.description}, version=version+1
-        WHERE id=#{id} AND version=#{input.version}
+        WHERE owner_id=#{owner} AND id=#{id} AND version=#{input.version}
         """)
-    int update(@Param("id") long id, @Param("input") FloorPlanInput input);
+    int update(@Param("owner") long owner, @Param("id") long id, @Param("input") FloorPlanInput input);
 
-    @Update("UPDATE floor_plans SET default_flag=NULL,version=version+1 WHERE default_flag=1 AND id<>#{id}")
-    void unsetOthers(long id);
+    @Update("UPDATE floor_plans SET default_flag=NULL,version=version+1 WHERE owner_id=#{owner} AND default_flag=1 AND id<>#{id}")
+    void unsetOthers(@Param("owner") long owner, @Param("id") long id);
 
-    @Update("UPDATE floor_plans SET default_flag=1 WHERE id=#{id}")
-    void makeDefault(long id);
+    @Update("UPDATE floor_plans SET default_flag=1 WHERE owner_id=#{owner} AND id=#{id}")
+    void makeDefault(@Param("owner") long owner, @Param("id") long id);
 
     @Update("""
         UPDATE floor_plans SET canvas_width=#{p.canvasWidth}, canvas_height=#{p.canvasHeight},
           background_color=#{p.backgroundColor}, background_image=#{p.backgroundImage}, version=version+1
-        WHERE id=#{id} AND version=#{p.version}
+        WHERE owner_id=#{owner} AND id=#{id} AND version=#{p.version}
         """)
-    int save(@Param("id") long id, @Param("p") FloorPlanLayoutInput input);
+    int save(@Param("owner") long owner, @Param("id") long id, @Param("p") FloorPlanLayoutInput input);
 
-    @Delete("DELETE FROM floor_plans WHERE id=#{id} AND version=#{version}")
-    int delete(@Param("id") long id, @Param("version") int version);
+    @Delete("DELETE FROM floor_plans WHERE owner_id=#{owner} AND id=#{id} AND version=#{version}")
+    int delete(@Param("owner") long owner, @Param("id") long id, @Param("version") int version);
 }

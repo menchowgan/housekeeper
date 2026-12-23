@@ -9,19 +9,19 @@ import org.apache.ibatis.annotations.*;
 public interface RoomMapper {
     String ROOM = "SELECT id, name, description, image_url, created_at, updated_at FROM rooms";
 
-    @Select(ROOM + " ORDER BY id DESC")
-    List<Room> rooms();
+    @Select(ROOM + " WHERE owner_id=#{owner} ORDER BY id DESC")
+    List<Room> rooms(@Param("owner") long owner);
 
-    @Select(ROOM + " WHERE id=#{id}")
-    Room room(long id);
+    @Select(ROOM + " WHERE owner_id=#{owner} AND id=#{id}")
+    Room room(@Param("owner") long owner, @Param("id") long id);
 
-    @Insert("INSERT INTO rooms(name, description, image_url) VALUES(#{r.name}, #{r.description}, #{r.imageUrl})")
+    @Insert("INSERT INTO rooms(owner_id,name, description, image_url) VALUES(#{owner},#{r.name}, #{r.description}, #{r.imageUrl})")
     @Options(useGeneratedKeys = true, keyProperty = "key.id")
-    void createRoom(@Param("r") RoomInput room, @Param("key") GeneratedKey key);
+    void createRoom(@Param("owner") long owner, @Param("r") RoomInput room, @Param("key") GeneratedKey key);
 
-    @Update("UPDATE rooms SET name=#{r.name}, description=#{r.description}, image_url=#{r.imageUrl} WHERE id=#{id}")
-    int updateRoom(@Param("id") long id, @Param("r") RoomInput room);
+    @Update("UPDATE rooms SET name=#{r.name}, description=#{r.description}, image_url=#{r.imageUrl} WHERE owner_id=#{owner} AND id=#{id}")
+    int updateRoom(@Param("owner") long owner, @Param("id") long id, @Param("r") RoomInput room);
 
-    @Delete("DELETE FROM rooms WHERE id=#{id}")
-    int deleteRoom(long id);
+    @Delete("DELETE FROM rooms WHERE owner_id=#{owner} AND id=#{id}")
+    int deleteRoom(@Param("owner") long owner, @Param("id") long id);
 }

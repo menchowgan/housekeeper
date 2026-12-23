@@ -14,20 +14,80 @@ import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
     "spring.datasource.url=jdbc:h2:mem:inventory;MODE=MySQL;DB_CLOSE_DELAY=-1",
-    "spring.sql.init.mode=always"
+    "HK_INITIAL_ADMIN_PASSWORD=admin", "USER_ADMIN_TOKEN=test-admin", "spring.sql.init.mode=always"
 })
 class InventoryTest {
     @Value("${local.server.port}") int port;
-    private final HttpClient client = HttpClient.newHttpClient();
+    private final HttpClient client = HttpClient.newBuilder().cookieHandler(new java.net.CookieManager(null, java.net.CookiePolicy.ACCEPT_ALL)).build();
     private final ObjectMapper json = new ObjectMapper();
 
     private JsonNode request(String method, String path, String body, int status) throws Exception {
         var builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/" + path))
             .header("Accept", "application/json").header("Content-Type", "application/json");
+        if (path.startsWith("users")) builder.header("Authorization", "Bearer test-admin");
         var response = client.send(builder.method(method, HttpRequest.BodyPublishers.ofString(body)).build(),
             HttpResponse.BodyHandlers.ofString());
         assertEquals(status, response.statusCode(), method + " " + path + " " + response.body());
         return json.readTree(response.body());
+    }
+
+    private static final String admin = "{\"username\":\"admin\",\"password\":\"admin\"}";
+
+    @BeforeEach void signIn(TestInfo info) throws Exception {
+        if (!info.getTestMethod().orElseThrow().getName().equals("isolation"))
+            request("POST","auth/login",admin,200);
+    }
+
+    @Test void passwordChange() throws Exception {
+        String login = "{\"username\":\"password-test\",\"password\":\"old-password\"}";
+        String change = "{\"currentPassword\":\"old-password\",\"newPassword\":\"new-password\"}";
+        String path = "auth/password";
+        request("POST","auth/logout","{}",204);
+        request("PUT",path,change,401);
+        request("POST","auth/register",login,201);
+        request("PUT",path,change.replace("old-password","wrong"),400);
+        request("PUT",path,change.replace("new-password","old-password"),400);
+        request("PUT",path,change.replace("new-password","short"),400);
+        request("PUT",path,change,204);
+        request("GET","auth/me","",401);
+        request("POST","auth/login",login,401);
+        var user = request("POST","auth/login",login.replace("old-password","new-password"),200);
+        assertFalse(user.toString().contains("passwordVersion"));
+    }
+
+    @Test void isolation() throws Exception {
+        for (String path : new String[]{"rooms","items","floor-plans","admin/users"})
+            request("GET",path,"",401);
+        String login = "{\"username\":\"private-user\",\"password\":\"test-pass\"}";
+        long uid = request("POST","auth/register",login,201).get("id").asLong();
+        String rolePath = "admin/users/"+uid+"/role";
+        String member = "{\"role\":\"MEMBER\"}";
+        request("GET","admin/users","",403);
+        request("PUT",rolePath,member,403);
+        String roomBody = "{\"name\":\"private-room\"}";
+        long room = request("POST","rooms",roomBody,201).get("id").asLong();
+        long item = request("POST","items","{\"name\":\"tea\",\"roomId\":"+room+"}",201).get("id").asLong();
+        long plan = request("POST","floor-plans",roomBody,201).get("id").asLong();
+        long aid = request("POST","auth/login",admin,200).get("id").asLong();
+        for (var entry : request("GET","admin/users","",200)) {
+            assertEquals(java.util.Set.of("id", "username", "status", "role", "createdAt", "updatedAt"),
+                    entry.propertyNames());
+        }
+        request("PUT","admin/users/"+aid+"/role",member,403);
+        request("PUT",rolePath,"{\"role\":\"UNKNOWN\"}",400);
+        request("PUT",rolePath,member,200);
+        request("GET","rooms/"+room,"",404);
+        request("DELETE","rooms/"+room,"",404);
+        request("GET","items/"+item,"",404);
+        request("DELETE","items/"+item+"/room","",404);
+        request("GET","floor-plans/"+plan,"",404);
+        request("POST","items","{\"name\":\"x\",\"roomId\":"+room+"}",404);
+        long own = request("POST","rooms",roomBody,201).get("id").asLong();
+        request("DELETE","rooms/"+own,"",204);
+        assertEquals("MEMBER",request("POST","auth/login",login,200).get("role").asString());
+        request("GET","admin/users","",403);
+        assertEquals(room,request("GET","items/"+item,"",200).get("roomId").asLong());
+        assertEquals(plan,request("GET","floor-plans/default","",200).get("id").asLong());
     }
 
     @Test void assignments() throws Exception {
@@ -100,5 +160,32 @@ class InventoryTest {
         var current = request("GET",api+"/default","",200);
         assertEquals("Home",current.get("name").asString());
         request("DELETE",path+"?version="+current.get("version").asInt(),"",204);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    org.springframework.jdbc.core.JdbcTemplate db;
+
+    @Test void users() throws Exception {
+        var anonymous = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/users")).build();
+        assertEquals(403, client.send(anonymous, HttpResponse.BodyHandlers.discarding()).statusCode());
+        request("POST", "users", "{\"username\":\"amy\"}", 400);
+        String body = "{\"username\":\"amy\",\"password\":\"test-pass\"}";
+        var user = request("POST", "users", body, 201);
+        long id = user.get("id").asLong();
+        String path = "users/" + id;
+        assertEquals("USER", user.get("role").asString());
+        assertFalse(user.toString().contains("password"));
+        String query = "SELECT password_hash FROM users WHERE id=?";
+        String hash = db.queryForObject(query, String.class, id);
+        assertNotEquals("test-pass", hash);
+        assertEquals(8192, db.queryForObject("SELECT max_context FROM user_configs WHERE user_id=?", Integer.class, id));
+        request("POST", "users", body, 409);
+        assertTrue(request("GET", "users", "", 200).size() >= 2);
+        request("PUT", path, "{\"username\":\"ann\",\"status\":\"DISABLED\",\"role\":\"ADMIN\"}", 200);
+        assertEquals("DISABLED", request("GET", path, "", 200).get("status").asString());
+        assertEquals(hash, db.queryForObject(query, String.class, id));
+        request("DELETE", path, "", 204);
+        request("GET", path, "", 404);
+        assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM user_configs WHERE user_id=?", Integer.class, id));
     }
 }

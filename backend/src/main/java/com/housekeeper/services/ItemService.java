@@ -14,40 +14,45 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class ItemService {
+    private final CurrentAccount account;
     private final ItemMapper mapper;
     private final RoomService rooms;
 
-    public ItemService(ItemMapper mapper, RoomService rooms) {
+    public ItemService(CurrentAccount account, ItemMapper mapper, RoomService rooms) {
+        this.account = account;
         this.mapper = mapper;
         this.rooms = rooms;
     }
 
-    public List<Item> items(Long roomId) { return mapper.items(roomId); }
-    public Item item(long id) { return required(mapper.item(id)); }
+    public List<Item> items(Long roomId) { return mapper.items(account.id(), roomId); }
+    public Item item(long id) { return required(mapper.item(account.id(), id)); }
 
     public Item createItem(ItemInput input) {
         GeneratedKey key = new GeneratedKey();
-        mapper.createItem(input, key);
+        mapper.createItem(account.id(), input, key);
         if (input.roomId() != null) setRoom(key.id, input.roomId());
         return item(key.id);
     }
 
     public Item updateItem(long id, ItemInput input) {
-        required(mapper.lockItem(id));
-        mapper.updateItem(id, input);
+        required(mapper.lockItem(account.id(), id));
+        mapper.updateItem(account.id(), id, input);
         if (input.roomId() == null) mapper.unassign(id);
         else setRoom(id, input.roomId());
         return item(id);
     }
 
     public void deleteItem(long id) {
-        if (mapper.deleteItem(id) == 0) throw new ResourceNotFoundException();
+        if (mapper.deleteItem(account.id(), id) == 0) throw new ResourceNotFoundException();
     }
 
-    public Assignment assignment(long id) { return required(mapper.assignment(id)); }
+    public Assignment assignment(long id) {
+        item(id);
+        return required(mapper.assignment(id));
+    }
 
     public Assignment assign(long id, long roomId) {
-        required(mapper.lockItem(id));
+        required(mapper.lockItem(account.id(), id));
         return setRoom(id, roomId);
     }
 
@@ -59,6 +64,7 @@ public class ItemService {
     }
 
     public void unassign(long id) {
+        required(mapper.lockItem(account.id(), id));
         if (mapper.unassign(id) == 0) throw new ResourceNotFoundException();
     }
 }

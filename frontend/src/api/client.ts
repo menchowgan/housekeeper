@@ -1,18 +1,44 @@
+import { account } from '../stores/account'
 import { t } from '../i18n'
 
-export async function request<T = void>(path: string, method = 'GET', data?: object): Promise<T> {
+export async function request<T = void>(
+  path: string,
+  method = 'GET',
+  data?: object,
+  accountId = account.value?.id,
+): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' })
+  if (accountId != null) headers.set('X-Account-Id', String(accountId))
   if (data) headers.set('Content-Type', 'application/json')
   const res = await fetch('/api' + path, {
     method,
     headers,
     body: JSON.stringify(data),
-    credentials: 'omit',
+    credentials: 'same-origin',
     cache: 'no-store',
   }).catch(() => {
     throw new Error(t('无法连接服务，请重试'))
   })
+  if (!path.startsWith('/auth/') && accountId !== account.value?.id)
+    throw new Error(t('会话已过期，请重新登录'))
   if (!res.ok) {
+    if (
+      res.status === 401 &&
+      (!path.startsWith('/auth/') ||
+        path === '/auth/password' ||
+        (path === '/auth/me' && accountId != null))
+    ) {
+      window.dispatchEvent(new Event('session-expired'))
+      throw new Error(t('会话已过期，请重新登录'))
+    }
+    if (res.status === 401) throw new Error(t('请检查账号和密码'))
+    if (res.status === 400 && path === '/auth/password')
+      throw new Error(t('请检查当前密码和新密码'))
+    if (res.status === 403) throw new Error(t('没有操作权限'))
+    if (res.status === 409 && path === '/auth/register') throw new Error(t('用户名已被使用'))
+    if (res.status === 422) throw new Error(t('请先在模型设置中填写 API Key'))
+    if (res.status === 413) throw new Error(t('内容过长，请缩短问题或增大上下文'))
+    if (res.status === 502) throw new Error(t('模型请求失败，请检查密钥、额度和服务状态'))
     if (path.startsWith('/floor-plans') && res.status === 409)
       throw new Error(t('平面图已更新，请重新加载'))
     if (path.endsWith('/layout') && res.status === 400)

@@ -11,17 +11,21 @@ case "$action" in up|down|ps|logs|check) ;; *) usage ;; esac
 [ "$#" -le 2 ] || usage
 file="deploy/.$stage.env"
 # Never reuse credentials inherited from another deployment shell.
-unset HK_DB_PASSWORD HK_ROOT_PASSWORD
+unset HK_DB_PASSWORD HK_ROOT_PASSWORD HK_CONFIG_KEY
+umask 077
+password() {
+    value=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+    [ "${#value}" = 64 ] || exit 1
+    printf '%s' "$value"
+}
 if [ ! -f "$file" ]; then
-    umask 077
-    password() {
-        value=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
-        [ "${#value}" = 64 ] || exit 1
-        printf '%s' "$value"
-    }
     db=$(password)
     root=$(password)
     (set -C; printf 'HK_DB_PASSWORD=%s\nHK_ROOT_PASSWORD=%s\n' "$db" "$root" > "$file")
+fi
+if ! grep -q '^HK_CONFIG_KEY=' "$file"; then
+    key=$(password)
+    printf '\nHK_CONFIG_KEY=%s\n' "$key" >> "$file"
 fi
 compose() {
     docker compose --project-name "housekeeper-$stage" --env-file "$file" \

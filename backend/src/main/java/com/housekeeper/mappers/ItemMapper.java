@@ -14,30 +14,30 @@ public interface ItemMapper {
         FROM items i LEFT JOIN room_items r ON i.id = r.item_id
         """;
 
-    @Select(ITEM + " WHERE (#{roomId} IS NULL OR r.room_id=#{roomId}) ORDER BY i.id DESC")
-    List<Item> items(Long roomId);
+    @Select(ITEM + " WHERE i.owner_id=#{owner} AND (#{roomId} IS NULL OR r.room_id=#{roomId}) ORDER BY i.id DESC")
+    List<Item> items(@Param("owner") long owner, @Param("roomId") Long roomId);
 
-    @Select(ITEM + " WHERE i.id=#{id}")
-    Item item(long id);
+    @Select(ITEM + " WHERE i.owner_id=#{owner} AND i.id=#{id}")
+    Item item(@Param("owner") long owner, @Param("id") long id);
 
-    @Select("SELECT id FROM items WHERE id=#{id} FOR UPDATE")
-    Long lockItem(long id);
+    @Select("SELECT id FROM items WHERE owner_id=#{owner} AND id=#{id} FOR UPDATE")
+    Long lockItem(@Param("owner") long owner, @Param("id") long id);
 
     @Insert("""
-        INSERT INTO items(name, description, image_url, quantity, expires_on)
-        VALUES(#{i.name}, #{i.description}, #{i.imageUrl}, #{i.quantity}, #{i.expiresOn})
+        INSERT INTO items(owner_id,name, description, image_url, quantity, expires_on)
+        VALUES(#{owner},#{i.name}, #{i.description}, #{i.imageUrl}, #{i.quantity}, #{i.expiresOn})
         """)
     @Options(useGeneratedKeys = true, keyProperty = "key.id")
-    void createItem(@Param("i") ItemInput item, @Param("key") GeneratedKey key);
+    void createItem(@Param("owner") long owner, @Param("i") ItemInput item, @Param("key") GeneratedKey key);
 
     @Update("""
         UPDATE items SET name=#{i.name}, description=#{i.description}, image_url=#{i.imageUrl},
-            quantity=#{i.quantity}, expires_on=#{i.expiresOn} WHERE id=#{id}
+            quantity=#{i.quantity}, expires_on=#{i.expiresOn} WHERE owner_id=#{owner} AND id=#{id}
         """)
-    int updateItem(@Param("id") long id, @Param("i") ItemInput item);
+    int updateItem(@Param("owner") long owner, @Param("id") long id, @Param("i") ItemInput item);
 
-    @Delete("DELETE FROM items WHERE id=#{id}")
-    int deleteItem(long id);
+    @Delete("DELETE FROM items WHERE owner_id=#{owner} AND id=#{id}")
+    int deleteItem(@Param("owner") long owner, @Param("id") long id);
 
     @Select("SELECT item_id, room_id, created_at, updated_at FROM room_items WHERE item_id=#{id}")
     Assignment assignment(long id);

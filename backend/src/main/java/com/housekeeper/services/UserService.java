@@ -1,0 +1,80 @@
+package com.housekeeper.services;
+
+import com.housekeeper.dto.UserInput;
+import com.housekeeper.mappers.GeneratedKey;
+import com.housekeeper.mappers.UserMapper;
+import com.housekeeper.model.User;
+import java.util.List;
+import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class UserService {
+    private final UserMapper users;
+    private final Pbkdf2PasswordEncoder passwords = Pbkdf2PasswordEncoder.defaultsForSpringSecurity_v5_8();
+
+    public UserService(UserMapper users) {
+        this.users = users;
+    }
+
+    public User login(String name, String password) {
+        User user = users.active(name.strip());
+        return user != null && passwords.matches(password, users.hash(user.id())) ? user : null;
+    }
+
+    public static class InvalidPassword extends RuntimeException {}
+
+    @Transactional
+    public void changePassword(long id, String current, String replacement) {
+        String hash = users.hash(id);
+        if (hash == null || current.equals(replacement) || !passwords.matches(current, hash)
+                || users.changePassword(id, hash, passwords.encode(replacement)) != 1)
+            throw new InvalidPassword();
+    }
+
+    public User active(long id) {
+        User user = users.find(id);
+        return user != null && "ACTIVE".equals(user.status()) ? user : null;
+    }
+
+    public List<User> list() {
+        return users.list();
+    }
+
+    public User find(long id) {
+        return ResourceNotFoundException.required(users.find(id));
+    }
+
+    @Transactional
+    public User create(UserInput input) {
+        var key = new GeneratedKey();
+        users.insert(input, passwords.encode(input.password()), key);
+        users.createRole(key.id);
+        users.createConfig(key.id);
+        return find(key.id);
+    }
+
+    @Transactional
+    public User update(long id, UserInput input) {
+        users.update(id, input, input.password() == null ? null : passwords.encode(input.password()));
+        if (input.role() != null) users.setRole(id, input.role());
+        return find(id);
+    }
+
+    @Transactional
+    public User assignRole(long actor, long id, String role) {
+        User target = find(id);
+        if (id == actor || "admin".equalsIgnoreCase(target.username())) throw new ProtectedAccount();
+        users.updateRole(id, role);
+        users.setRole(id, role);
+        return find(id);
+    }
+
+    public static class ProtectedAccount extends RuntimeException {}
+
+    @Transactional
+    public void delete(long id) {
+        if (users.delete(id) == 0) throw new ResourceNotFoundException();
+    }
+}

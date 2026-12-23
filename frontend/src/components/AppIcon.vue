@@ -1,16 +1,22 @@
 <script setup lang="ts">
 const paths = {
+  lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
   check: 'M4 12l5 5L20 6',
   warning: 'M12 8v5m0 3v.2M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0',
   calendar: 'M3 6h18v15H3zM7 3v5M17 3v5M3 11h18M8 15h2M14 15h2',
   moon: 'M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z',
   sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
 
+  users:
+    'M3 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M14 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 4a4 4 0 0 1 0 7M21 20v-2a5 5 0 0 0-3-4',
   overview: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   inventory: 'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
   rooms: 'M3 21V10l9-8 9 8v11H3M9 21v-8h6v8',
   expiry: 'M5 16V10a7 7 0 0 1 14 0v6l2 2H3zM10 21q2 2 4 0',
   plan: 'M3 3h18v18H3zM12 3v11M12 18v3M12 11h4M20 11h1',
+  send: 'M12 20V4m-7 7 7-7 7 7',
+  assistant:
+    'M7 18l-4 3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H7ZM12 6l1.3 3.2L17 10.5l-3.7 1.3L12 15l-1.3-3.2L7 10.5l3.7-1.3Z',
   settings:
     'M4 6h5m4 0h7M4 17h10m4 0h2M9 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M14 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
   search: 'M17 10A7 7 0 1 1 3 10a7 7 0 1 1 14 0M15 15l6 6',

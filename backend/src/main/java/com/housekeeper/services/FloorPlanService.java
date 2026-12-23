@@ -16,66 +16,68 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class FloorPlanService {
+    private final CurrentAccount account;
     private final FloorPlanMapper plans;
     private final FloorPlanElementMapper elements;
     private final RoomMapper rooms;
 
-    public FloorPlanService(FloorPlanMapper plans, FloorPlanElementMapper elements, RoomMapper rooms) {
+    public FloorPlanService(CurrentAccount account, FloorPlanMapper plans, FloorPlanElementMapper elements, RoomMapper rooms) {
+        this.account = account;
         this.plans = plans;
         this.elements = elements;
         this.rooms = rooms;
     }
 
-    public List<FloorPlan> list() { return plans.list(); }
+    public List<FloorPlan> list() { return plans.list(account.id()); }
 
     public FloorPlan get(long id) {
-        FloorPlan plan = required(plans.get(id));
+        FloorPlan plan = required(plans.get(account.id(), id));
         plan.elements = elements.list(id);
         return plan;
     }
 
     public FloorPlan current() {
-        Long id = plans.defaultId();
+        Long id = plans.defaultId(account.id());
         return id == null ? null : get(id);
     }
 
     private void check(long id, int changed) {
         if (changed == 0) {
-            required(plans.get(id));
+            required(plans.get(account.id(), id));
             throw new OptimisticLockingFailureException("Stale floor plan");
         }
     }
 
     private void setDefault(long id) {
-        plans.unsetOthers(id);
-        plans.makeDefault(id);
+        plans.unsetOthers(account.id(), id);
+        plans.makeDefault(account.id(), id);
     }
 
     public FloorPlan create(FloorPlanInput input) {
-        boolean first = plans.lockIds().isEmpty();
+        boolean first = plans.lockIds(account.id()).isEmpty();
         GeneratedKey key = new GeneratedKey();
-        plans.create(input, key);
+        plans.create(account.id(), input, key);
         if (first || Boolean.TRUE.equals(input.isDefault())) setDefault(key.id);
         return get(key.id);
     }
 
     public FloorPlan update(long id, FloorPlanInput input) {
-        plans.lockIds();
-        check(id, plans.update(id, input));
+        plans.lockIds(account.id());
+        check(id, plans.update(account.id(), id, input));
         if (Boolean.TRUE.equals(input.isDefault())) setDefault(id);
         return get(id);
     }
 
     public void delete(long id, int version) {
-        List<Long> ids = plans.lockIds();
-        check(id, plans.delete(id, version));
-        if (plans.defaultId() == null) {
-            ids.stream().filter(other -> other != id).findFirst().ifPresent(plans::makeDefault);
+        List<Long> ids = plans.lockIds(account.id());
+        check(id, plans.delete(account.id(), id, version));
+        if (plans.defaultId(account.id()) == null) {
+            ids.stream().filter(other -> other != id).findFirst().ifPresent(other -> plans.makeDefault(account.id(), other));
         }
     }
 
     public FloorPlan save(long id, FloorPlanLayoutInput p) {
-        check(id, plans.save(id, p));
+        check(id, plans.save(account.id(), id, p));
         validate(p);
         elements.clear(id);
         if (!p.elements().isEmpty()) elements.insert(id, p.elements());
@@ -89,7 +91,7 @@ public class FloorPlanService {
         if (image != null && !image.startsWith("data:image/jpeg;base64,")
                 && !image.startsWith("data:image/png;base64,")) throw new InvalidLayout();
         Set<Long> available = new HashSet<>();
-        rooms.rooms().forEach(room -> available.add(room.id()));
+        rooms.rooms(account.id()).forEach(room -> available.add(room.id()));
         List<Area> occupied = new ArrayList<>();
         for (FloorPlanElement e : p.elements()) {
             boolean room = e.elementType().equals("ROOM");

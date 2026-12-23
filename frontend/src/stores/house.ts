@@ -13,7 +13,6 @@ export interface Item extends Room {
   expiresOn: string | null
   remainingDays: number | null
 }
-export const settings = ref({ key: '', context: 8192, temperature: 0.7, rounds: 10 })
 export const colors = ['#e2ecff', '#ffeed6', '#e0f5ed', '#efe9ff', '#fce5e7', '#e2f3fa']
 export const rooms = ref<Room[]>([])
 export const items = ref<Item[]>([])

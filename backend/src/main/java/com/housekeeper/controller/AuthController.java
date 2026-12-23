@@ -1,0 +1,65 @@
+package com.housekeeper.controller;
+
+import com.housekeeper.dto.*;
+import com.housekeeper.model.User;
+import com.housekeeper.services.UserService;
+import com.housekeeper.services.CurrentAccount;
+import jakarta.servlet.http.*;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+@RequestMapping("/api/auth")
+public class AuthController {
+    private final UserService users;
+
+    private final CurrentAccount account;
+
+    public AuthController(UserService users, CurrentAccount account) {
+        this.account = account;
+        this.users = users;
+    }
+
+    private User establish(HttpServletRequest request, User user) {
+        if (user == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        HttpSession previous = request.getSession(false);
+        if (previous != null) previous.invalidate();
+        request.getSession().setAttribute("userId", user.id());
+        request.getSession().setAttribute("passwordVersion", user.passwordVersion());
+        return user;
+    }
+
+    @PostMapping("/register")
+    @ResponseStatus(HttpStatus.CREATED)
+    User register(@Valid @RequestBody Credentials input, HttpServletRequest request) {
+        if (input.password().length() < 8 || "admin".equalsIgnoreCase(input.username().strip()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        return establish(request, users.create(new UserInput(input.username(), "ACTIVE", "USER", input.password())));
+    }
+
+    @PostMapping("/login")
+    User login(@Valid @RequestBody Credentials input, HttpServletRequest request) {
+        return establish(request, users.login(input.username(), input.password()));
+    }
+
+    @GetMapping("/me")
+    User me() {
+        return account.user();
+    }
+
+    @PutMapping("/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void changePassword(@Valid @RequestBody PasswordChange input, HttpSession session) {
+        users.changePassword(account.id(), input.currentPassword(), input.newPassword());
+        session.invalidate();
+    }
+
+    @PostMapping(value="/logout", consumes="application/json")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void logout(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        if (session != null) session.invalidate();
+    }
+}

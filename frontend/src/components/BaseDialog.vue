@@ -26,7 +26,7 @@ onMounted(() => {
   const layers = document.querySelectorAll<HTMLElement>('.modal-layer')
   background = layers[layers.length - 2] ?? document.querySelector('#app')
   if (background) background.inert = true
-  const target = panel.value!.querySelector<HTMLElement>('[data-initial],input') ?? focusable()[0]
+  const target = panel.value!.querySelector<HTMLElement>('[data-initial],input:not([type=hidden])') ?? focusable()[0]
   target?.focus({ preventScroll: true })
 })
 onBeforeUnmount(() => {
