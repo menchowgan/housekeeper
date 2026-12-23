@@ -1,4 +1,33 @@
 export const messages = {
+  '请核对服务商、密钥和模型权限': {
+    en: 'Check your provider, API key and model access.',
+    fr: 'Vérifiez le fournisseur, la clé et les droits d’accès au modèle.',
+  },
+  请检查服务商额度或稍后重试: {
+    en: 'Check your provider quota or try later.',
+    fr: 'Vérifiez votre quota ou réessayez plus tard.',
+  },
+  '该模型不可用，请选择其他模型': {
+    en: 'Model unavailable. Select a different model.',
+    fr: 'Modèle indisponible. Choisissez un autre modèle.',
+  },
+  模型服务商: { en: 'Provider', fr: 'Fournisseur' },
+  模型: { en: 'Model', fr: 'Modèle' },
+  '千问 · 百炼北京': { en: 'Qwen · Beijing', fr: 'Qwen · Pékin' },
+  部署自定义服务: { en: 'Deployment provider', fr: 'Fournisseur du déploiement' },
+  已配置密钥: { en: 'Key saved', fr: 'Clé enregistrée' },
+  '切换服务商将开启新对话，密钥分别保存': {
+    en: 'Switching providers starts a new chat. Keys are stored separately.',
+    fr: 'Changer de fournisseur ouvre une nouvelle discussion. Les clés sont enregistrées séparément.',
+  },
+  该模型使用默认温度: {
+    en: 'This model uses its default temperature.',
+    fr: 'Ce modèle utilise sa température par défaut.',
+  },
+  '模型选择已变化，请刷新后重试': {
+    en: 'Model changed. Reload and retry.',
+    fr: 'Modèle modifié. Actualisez la page.',
+  },
   修改密码: { en: 'Change password', fr: 'Modifier le mot de passe' },
   当前密码: { en: 'Current password', fr: 'Mot de passe actuel' },
   新密码: { en: 'New password', fr: 'Nouveau mot de passe' },

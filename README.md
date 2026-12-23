@@ -143,7 +143,10 @@ A layout can contain at most 500 elements; coordinates are integer canvas units,
 
 运行 `./stack dev` 后打开 [注册页](http://127.0.0.1:15173/register)。注册成功即登录，进入 [模型设置](http://127.0.0.1:15173/settings) 保存个人 API Key，再打开 [AI 助手](http://127.0.0.1:15173/assistant)。从受保护页面进入登录时会返回原页面。会话保存在后端内存中，重启后需重新登录。
 
-- 默认使用 `https://api.openai.com/v1/chat/completions` 和 `gpt-4o-mini`。可在 `deploy/.dev.env` 中设置 `AI_ENDPOINT`（完整的 Chat Completions 地址）和 `AI_MODEL` 后重新执行 `./stack dev`。所有账号共用服务地址。仅配置可信的 HTTPS 服务，保存密钥前核对页面显示的服务域名。
+- 在设置页或对话工具栏选择服务商，再选择模型，填写该服务商的 API Key 并保存。支持 [DeepSeek](https://api-docs.deepseek.com/)、[千问（阿里云百炼北京）](https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope)、[OpenAI GPT](https://developers.openai.com/api/docs/models/gpt-5-mini) 与 [Google Gemini](https://ai.google.dev/gemini-api/docs/openai)。千问密钥需匹配北京地域。预设模型由服务端 ModelCatalog 提供，实际可用性取决于服务商和密钥权限。
+- 新用户默认选择 OpenAI 的 `gpt-5-mini`。部署者可通过 `AI_ENDPOINT` 和 `AI_MODEL` 提供自定义兼容服务。普通用户只能选择后端列出的模型和服务商，不能指定请求地址。自定义服务请使用可信的 HTTPS 地址。
+- 每个用户在 `user_ai_profiles` 中按服务商保存加密密钥和最近选择的模型。切换服务商将清空当前对话并关闭附带库存。上下文和历史轮数按账号共用。GPT-5 系列和 Gemini 使用默认温度。旧版密钥仅用于原部署的默认服务，重新保存该服务的设置后迁移到新表。
+- 配置接口返回 `providers` 和当前 `provider`、`model`。保存配置时一并提交这两个字段，对话请求也带上所选服务商和模型，避免其他标签页切换模型后误发对话。密钥状态只表示已保存，不代表认证成功。
 - `./stack` 自动在每个环境的密码文件中生成 `HK_CONFIG_KEY`。请和数据卷一起安全备份，丢失后原密钥无法解密。个人密钥以 AES-GCM 密文保存在 MySQL，接口仅返回是否已配置。留空保存会保留密钥，勾选移除可删除密钥。
 - 发送问题会将问题和近期对话发给所选服务，可能产生费用。勾选“附带库存”会额外发送当前用户物品的名称、数量、分区、到期日期和剩余天数。取消勾选后如需排除先前回答中的库存信息，请清空对话。
 - 对话只保留在当前页面。压缩轮数采用滚动窗口，最多携带最近 50 轮，超出时丢弃较早对话。输入预算按 UTF-8 字节保守估算，未使用特定模型的分词器。

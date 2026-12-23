@@ -114,3 +114,17 @@ INSERT INTO roles(id,code,name) SELECT 3,'MEMBER','会员用户' WHERE NOT EXIST
 INSERT INTO user_roles(user_id,role_id)
 SELECT u.id,r.id FROM users u JOIN roles r ON r.code=u.role
 WHERE NOT EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id=u.id);
+
+CREATE TABLE IF NOT EXISTS user_ai_profiles (
+    user_id BIGINT NOT NULL,
+    provider VARCHAR(32) NOT NULL,
+    model VARCHAR(128) NOT NULL,
+    api_key VARCHAR(2048),
+    selected INT DEFAULT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY(user_id, provider),
+    UNIQUE (user_id, selected),
+    CHECK (selected IS NULL OR selected=1),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

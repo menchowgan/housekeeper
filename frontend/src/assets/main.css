@@ -438,6 +438,9 @@ form .primary {
     display: flex;
     justify-content: space-around;
   }
+  nav .tools-heading ~ a {
+    display: none;
+  }
   nav a {
     font-size: 11px;
     flex-direction: column;

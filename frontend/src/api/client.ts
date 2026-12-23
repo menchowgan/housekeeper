@@ -34,7 +34,14 @@ export async function request<T = void>(
     if (res.status === 401) throw new Error(t('请检查账号和密码'))
     if (res.status === 400 && path === '/auth/password')
       throw new Error(t('请检查当前密码和新密码'))
+    if (path === '/assistant/chat') {
+      if (res.status === 403) throw new Error(t('请核对服务商、密钥和模型权限'))
+      if (res.status === 429) throw new Error(t('请检查服务商额度或稍后重试'))
+      if (res.status === 404) throw new Error(t('该模型不可用，请选择其他模型'))
+    }
     if (res.status === 403) throw new Error(t('没有操作权限'))
+    if (res.status === 409 && path === '/assistant/chat')
+      throw new Error(t('模型选择已变化，请刷新后重试'))
     if (res.status === 409 && path === '/auth/register') throw new Error(t('用户名已被使用'))
     if (res.status === 422) throw new Error(t('请先在模型设置中填写 API Key'))
     if (res.status === 413) throw new Error(t('内容过长，请缩短问题或增大上下文'))

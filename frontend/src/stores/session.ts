@@ -1,4 +1,5 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { t } from '../i18n'
 import { request } from '../api/client'
 
 import { account, type Account } from './account'
@@ -7,7 +8,33 @@ const changes =
   typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('housekeeper-session') : null
 if (changes) changes.onmessage = () => location.reload()
 
+interface Provider {
+  id: string
+  host: string
+  models: string[]
+  model: string
+  hasKey: boolean
+  fixedTemperature: string[]
+}
+
+export function providerName(id: string) {
+  switch (id) {
+    case 'openai':
+      return 'OpenAI · ChatGPT'
+    case 'deepseek':
+      return 'DeepSeek'
+    case 'gemini':
+      return 'Google · Gemini'
+    case 'qwen':
+      return t('千问 · 百炼北京')
+    default:
+      return t('部署自定义服务')
+  }
+}
+
 interface Settings {
+  providers: Provider[]
+  provider: string
   context: number
   temperature: number
   rounds: number
@@ -17,6 +44,9 @@ interface Settings {
 }
 
 export const settings = ref<Settings>()
+export const activeProvider = computed(() =>
+  settings.value?.providers.find((p) => p.id === settings.value?.provider),
+)
 export const restored = request<Account>('/auth/me')
   .then((user) => {
     account.value = user

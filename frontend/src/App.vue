@@ -90,7 +90,7 @@ watchEffect(() => {
       <nav>
         <template v-for="page in visiblePages" :key="page.name">
           <p v-if="page.name === 'overview'">{{ t('工作台') }}</p>
-          <p v-if="page.name === 'plan'">{{ t('工具与设置') }}</p>
+          <p v-if="page.name === 'plan'" class="tools-heading">{{ t('工具与设置') }}</p>
           <RouterLink :to="page.path" exact-active-class="active" :aria-label="t(page.meta.title)">
             <AppIcon :name="page.name" />
             <span>{{ t(page.meta.title) }}</span>

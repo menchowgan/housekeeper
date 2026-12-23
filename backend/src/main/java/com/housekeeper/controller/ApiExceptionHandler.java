@@ -21,9 +21,14 @@ public class ApiExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Protected account");
     }
     // Avoid logging rejected passwords or API keys in validation exceptions.
-    @ExceptionHandler(MethodArgumentNotValidException.class)
+    @ExceptionHandler({MethodArgumentNotValidException.class, com.housekeeper.services.ModelCatalog.InvalidModel.class})
     ProblemDetail invalidInput() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid input");
+    }
+
+    @ExceptionHandler(AssistantService.SelectionChanged.class)
+    ProblemDetail changed() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Model selection changed");
     }
 
     @ExceptionHandler(AssistantService.MissingKey.class)
@@ -34,6 +39,21 @@ public class ApiExceptionHandler {
     @ExceptionHandler(AssistantService.ContextOverflow.class)
     ProblemDetail overflow() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.PAYLOAD_TOO_LARGE, "Context limit exceeded");
+    }
+
+    @ExceptionHandler(AssistantService.KeyRejected.class)
+    ProblemDetail keyRejected() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Provider rejected key or model access");
+    }
+
+    @ExceptionHandler(AssistantService.ProviderLimit.class)
+    ProblemDetail providerLimit() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, "Provider quota or rate limit reached");
+    }
+
+    @ExceptionHandler(AssistantService.ModelUnavailable.class)
+    ProblemDetail unavailable() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Provider model unavailable");
     }
 
     @ExceptionHandler(AssistantService.ProviderFailure.class)

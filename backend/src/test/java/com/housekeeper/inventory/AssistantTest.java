@@ -1,6 +1,9 @@
 package com.housekeeper.inventory;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import com.housekeeper.services.ModelCatalog;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import com.sun.net.httpserver.HttpServer;
 import java.net.*;
@@ -26,6 +29,7 @@ class AssistantTest {
     private static final AtomicReference<JsonNode> sent = new AtomicReference<>();
     private static HttpServer provider;
     @Autowired JdbcTemplate db;
+    @MockitoSpyBean ModelCatalog catalog;
     @Value("${local.server.port}") int port;
     private final CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
     private final HttpClient client = HttpClient.newBuilder().cookieHandler(cookies).build();
@@ -36,7 +40,9 @@ class AssistantTest {
         provider.createContext("/chat", exchange -> {
             try (exchange) {
                 sent.set(json.readTree(exchange.getRequestBody()));
-                boolean valid = "Bearer test-secret".equals(exchange.getRequestHeaders().getFirst("Authorization"));
+                String path = exchange.getRequestURI().getPath();
+                String expected = path.equals("/chat") ? "test-secret" : path.substring(6) + "-key";
+                boolean valid = ("Bearer " + expected).equals(exchange.getRequestHeaders().getFirst("Authorization"));
                 byte[] response = """
                     {"choices":[{"message":{"content":"厨房"}}]}
                     """.getBytes(StandardCharsets.UTF_8);
@@ -81,7 +87,7 @@ class AssistantTest {
         var saved = call("PUT","assistant/settings",config,200);
         assertTrue(saved.get("hasKey").asBoolean());
         assertFalse(saved.toString().contains("test-secret"));
-        assertNotEquals("test-secret",db.queryForObject("SELECT api_key FROM user_configs",String.class));
+        assertNotEquals("test-secret",db.queryForObject("SELECT api_key FROM user_ai_profiles WHERE user_id=?",String.class,user.get("id").asLong()));
         call("POST","auth/logout","{}",204);
         call("GET","auth/me","",401);
         call("POST","auth/login",first.replace("test-pass","wrong-password"),401);
@@ -99,11 +105,46 @@ class AssistantTest {
         call("POST","assistant/chat",chat.replace("true","false"),200);
         assertFalse(sent.get().toString().contains("milk"));
         call("PUT","assistant/settings",config.replace("test-secret","invalid"),200);
-        call("POST","assistant/chat",chat,502);
+        call("POST","assistant/chat",chat,403);
         call("PUT","assistant/settings",config.replace("\"key\":\"test-secret\"","\"clearKey\":true"),200);
         call("POST","assistant/chat",chat,422);
         db.update("UPDATE users SET status='DISABLED' WHERE username='alice'");
         call("GET","assistant/settings","",401);
         call("POST","auth/login",first,401);
+    }
+
+    @Test void providerSelection() throws Exception {
+        call("POST","auth/register",first.replace("alice","multi"),201);
+        doAnswer(invocation -> {
+            var real = (ModelCatalog.Provider)invocation.callRealMethod();
+            var uri = URI.create("http://127.0.0.1:" + provider.getAddress().getPort() + "/chat/" + real.id());
+            return new ModelCatalog.Provider(real.id(), uri, real.models());
+        }).when(catalog).require(anyString(),anyString());
+        var choices = java.util.Map.of("openai","gpt-5-mini","deepseek","deepseek-flash",
+                "qwen","qwen-plus","gemini","gemini-helium");
+        for (var entry : choices.entrySet()) {
+            String name = entry.getKey();
+            String data = json.writeValueAsString(java.util.Map.of("provider",name,"model",entry.getValue(),
+                    "key",name+"-key","context",4096,"temperature",0.6,"rounds",3));
+            var saved = call("PUT","assistant/settings",data,200);
+            assertEquals(name,saved.get("provider").asString());
+            assertFalse(saved.toString().contains("-key"));
+            call("POST","assistant/chat",chat,200);
+            assertEquals(entry.getValue(),sent.get().get("model").asString());
+            assertEquals(name.equals("qwen") || name.equals("deepseek"),sent.get().has("temperature"));
+        }
+        String back = """
+            {"provider":"deepseek","model":"deepseek-v4-pro","key":"","context":4096,"temperature":0.5,"rounds":3}
+            """;
+        assertTrue(call("PUT","assistant/settings",back,200).get("hasKey").asBoolean());
+        call("POST","assistant/chat",chat,200);
+        assertEquals("deepseek-v4-pro",sent.get().get("model").asString());
+        call("PUT","assistant/settings",back.replace("deepseek-v4-pro","qwen-plus"),400);
+        call("PUT","assistant/settings",back.replace("\"model\"","\"unknown\""),400);
+        call("POST","assistant/chat",chat.replace("\"inventory\"","\"provider\":\"qwen\",\"inventory\""),409);
+        call("PUT","assistant/settings",back.replace("\"key\":\"\"","\"clearKey\":true"),200);
+        call("POST","assistant/chat",chat,422);
+        call("PUT","assistant/settings",back.replace("deepseek-v4-pro","qwen-plus").replace("deepseek","qwen"),200);
+        call("POST","assistant/chat",chat,200);
     }
 }

@@ -44,7 +44,7 @@ services:
       SERVER_ADDRESS: 0.0.0.0
       HK_CONFIG_KEY: ${HK_CONFIG_KEY:?Use ./stack}
       AI_ENDPOINT: ${AI_ENDPOINT:-https://api.openai.com/v1/chat/completions}
-      AI_MODEL: ${AI_MODEL:-gpt-4o-mini}
+      AI_MODEL: ${AI_MODEL:-gpt-5-mini}
       SERVER_SERVLET_SESSION_COOKIE_NAME: HK${COMPOSE_PROJECT_NAME}
       USER_ADMIN_TOKEN: ${USER_ADMIN_TOKEN:-}
       DB_URL: "jdbc:mysql://mysql:3306/housekeeper?allowPublicKeyRetrieval=true&sslMode=DISABLED"

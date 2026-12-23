@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onBeforeUnmount, ref } from 'vue'
+import { nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import BaseDialog from '../components/BaseDialog.vue'
 import ModelSettingsForm from '../components/ModelSettingsForm.vue'
-import { account, settings } from '../stores/session'
+import { account, settings, activeProvider, providerName } from '../stores/session'
 import { request } from '../api/client'
 import { useSubmit } from '../composables/useSubmit'
 import PageHeader from '../components/PageHeader.vue'
@@ -32,6 +32,14 @@ function clearChat() {
   turns.value = []
   error.value = ''
 }
+
+watch(
+  () => settings.value?.provider,
+  () => {
+    clearChat()
+    inventory.value = false
+  },
+)
 
 function handleEnter(event: KeyboardEvent) {
   if (event.isComposing) return
@@ -63,6 +71,8 @@ async function send() {
       'POST',
       {
         question,
+        provider: settings.value!.provider,
+        model: settings.value!.model,
         inventory: inventory.value,
         history: turns.value.slice(-Math.min(50, settings.value!.rounds)),
       },
@@ -82,7 +92,9 @@ async function send() {
 
 <template>
   <div class="assistant-page">
-    <PageHeader :subtitle="settings?.model ?? ''">
+    <PageHeader
+      :subtitle="settings ? providerName(settings.provider) + ' · ' + settings.model : ''"
+    >
       <button v-if="turns.length" :disabled="busy" @click="clearChat">
         {{ t('清空对话') }}
       </button>
@@ -124,7 +136,7 @@ async function send() {
         @keydown.enter.exact="handleEnter"
       />
       <div class="toolbar">
-        <button type="button" aria-haspopup="dialog" @click="configuring = true">
+        <button type="button" aria-haspopup="dialog" :disabled="busy" @click="configuring = true">
           <AppIcon name="settings" :size="18" />
           {{ t('模型设置') }}
         </button>
@@ -132,7 +144,12 @@ async function send() {
           <input type="checkbox" v-model="inventory" :disabled="busy" />
           {{ t('附带库存') }}
         </label>
-        <span class="muted">{{ settings?.context }} tokens · T {{ settings?.temperature }}</span>
+        <span class="muted">
+          {{ settings?.context }} tokens
+          <template v-if="settings && !activeProvider?.fixedTemperature.includes(settings.model)">
+            · T {{ settings.temperature }}
+          </template>
+        </span>
         <button
           class="primary"
           :aria-label="t('发送')"
