@@ -55,11 +55,11 @@ export function usePlanDrag(props: EditorProps) {
   const error = computed(() =>
     drag.value ? geometryError(props.plan, drag.value.shape, drag.value.index) : '',
   )
-  function point(e: PointerEvent): Point {
+  function point(e: PointerEvent, grid = props.snap): Point {
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(
       (e.currentTarget as SVGSVGElement).getScreenCTM()!.inverse(),
     )
-    const step = props.snap ? 10 : 1
+    const step = grid ? 10 : 1
     const limit = (v: number, max: number) =>
       Math.min(max, Math.max(0, Math.round(v / step) * step))
     return [limit(p.x, props.plan.canvasWidth), limit(p.y, props.plan.canvasHeight)]

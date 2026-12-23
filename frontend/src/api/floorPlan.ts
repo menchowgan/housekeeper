@@ -13,8 +13,11 @@ export const types = {
   TEXT: '文字',
 } as const
 export type Kind = keyof typeof types
-export type Tool = Kind | 'SELECT' | 'POLYGON'
+export type Tool = Kind | 'SELECT' | 'POLYGON' | 'PERIMETER'
 export interface Shape {
+  furnitureStyle?: import('../components/floor-plan/furniture').FurnitureStyle | null
+  quarterTurns?: number | null
+  furnitureId?: number | null
   x: number
   y: number
   width: number

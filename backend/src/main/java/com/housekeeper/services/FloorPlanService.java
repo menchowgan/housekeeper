@@ -20,12 +20,14 @@ public class FloorPlanService {
     private final FloorPlanMapper plans;
     private final FloorPlanElementMapper elements;
     private final RoomMapper rooms;
+    private final ItemMapper items;
 
-    public FloorPlanService(CurrentAccount account, FloorPlanMapper plans, FloorPlanElementMapper elements, RoomMapper rooms) {
+    public FloorPlanService(CurrentAccount account, FloorPlanMapper plans, FloorPlanElementMapper elements, RoomMapper rooms, ItemMapper items) {
         this.account = account;
         this.plans = plans;
         this.elements = elements;
         this.rooms = rooms;
+        this.items = items;
     }
 
     public List<FloorPlan> list() { return plans.list(account.id()); }
@@ -79,9 +81,83 @@ public class FloorPlanService {
     public FloorPlan save(long id, FloorPlanLayoutInput p) {
         check(id, plans.save(account.id(), id, p));
         validate(p);
-        elements.clear(id);
-        if (!p.elements().isEmpty()) elements.insert(id, p.elements());
+        replaceElements(id, p.elements());
         return get(id);
+    }
+
+    private boolean named(FloorPlanElement e) {
+        return "FURNITURE".equals(e.elementType()) && e.label() != null && !e.label().isBlank();
+    }
+
+    private Map<Long, Area> roomAreas(List<FloorPlanElement> shapes) {
+        Map<Long, Area> result = new LinkedHashMap<>();
+        for (var e : shapes) {
+            if (e.roomId() != null)
+                result.computeIfAbsent(e.roomId(), key -> new Area()).add(area(e));
+        }
+        return result;
+    }
+
+    private Long containingRoom(FloorPlanElement e, Map<Long, Area> areas) {
+        for (var room : areas.entrySet()) {
+            if (room.getValue().contains(e.x() + e.width()/2.0, e.y() + e.height()/2.0))
+                return room.getKey();
+        }
+        return null;
+    }
+
+    public List<Furniture> furniture() {
+        List<Furniture> result = new ArrayList<>();
+        for (var plan : list()) {
+            var shapes = elements.list(plan.id);
+            var areas = roomAreas(shapes);
+            for (var e : shapes) {
+                if (named(e)) result.add(new Furniture(e.furnitureId(), e.label().strip(),
+                        plan.id, plan.name, containingRoom(e, areas)));
+            }
+        }
+        return result;
+    }
+
+    public Long furnitureRoom(long furnitureId) {
+        long plan = required(elements.lockPlan(account.id(), furnitureId));
+        var shapes = elements.list(plan);
+        var target = shapes.stream().filter(e -> named(e) && Objects.equals(e.furnitureId(), furnitureId))
+                .findFirst().orElseThrow(ResourceNotFoundException::new);
+        return containingRoom(target, roomAreas(shapes));
+    }
+
+    // Keep furniture rows stable across reorder, rename, resize and move.
+    private void replaceElements(long id, List<FloorPlanElement> shapes) {
+        var previous = elements.list(id);
+        Map<Long, FloorPlanElement> existing = new HashMap<>();
+        for (var e : previous) if (e.furnitureId()!=null) existing.put(e.furnitureId(), e);
+        Set<Long> retained = new HashSet<>();
+        List<FloorPlanElementMapper.Placement> added = new ArrayList<>();
+        var before = roomAreas(previous);
+        var after = roomAreas(shapes);
+        for (int i=0; i<shapes.size(); i++) {
+            var e = shapes.get(i);
+            Long key = e.furnitureId();
+            if (key == null) {
+                added.add(new FloorPlanElementMapper.Placement(e, i));
+                continue;
+            }
+            if (!"FURNITURE".equals(e.elementType()) || !existing.containsKey(key) || !retained.add(key))
+                throw new InvalidLayout();
+            elements.updateFurniture(id, e, i);
+            if (!named(e)) {
+                items.emptyFurniture(key);
+                continue;
+            }
+            var room = containingRoom(e, after);
+            if (!Objects.equals(room, containingRoom(existing.get(key), before))) {
+                items.clearFurnitureRoom(key);
+                if (room != null) items.setFurnitureRoom(key, room);
+            }
+        }
+        elements.clearExcept(id, retained);
+        if (!added.isEmpty()) elements.insert(id, added);
     }
 
     public static class InvalidLayout extends RuntimeException {}
@@ -95,9 +171,17 @@ public class FloorPlanService {
         List<Area> occupied = new ArrayList<>();
         for (FloorPlanElement e : p.elements()) {
             boolean room = e.elementType().equals("ROOM");
+            boolean perimeter = e.elementType().equals("WALL") && e.points() != null;
+            if ((e.furnitureStyle()!=null || e.quarterTurns()!=null) && !"FURNITURE".equals(e.elementType()))
+                throw new InvalidLayout();
             if (e.x()+e.width()>p.canvasWidth() || e.y()+e.height()>p.canvasHeight()
                     || (e.roomId()!=null && (!room || !available.contains(e.roomId())))
-                    || (e.points()!=null && !room)) throw new InvalidLayout();
+                    || (e.points()!=null && !room && !perimeter)) throw new InvalidLayout();
+            // An outline encloses rooms without occupying its interior.
+            if (perimeter) {
+                if (area(e).isEmpty()) throw new InvalidLayout();
+                continue;
+            }
             if (!room && !e.elementType().equals("CORRIDOR")) continue;
             Area shape = area(e);
             if (shape.isEmpty()) throw new InvalidLayout();

@@ -17,29 +17,44 @@ public class ItemService {
     private final CurrentAccount account;
     private final ItemMapper mapper;
     private final RoomService rooms;
+    private final FloorPlanService plans;
 
-    public ItemService(CurrentAccount account, ItemMapper mapper, RoomService rooms) {
+    public ItemService(CurrentAccount account, ItemMapper mapper, RoomService rooms, FloorPlanService plans) {
         this.account = account;
         this.mapper = mapper;
         this.rooms = rooms;
+        this.plans = plans;
     }
 
-    public List<Item> items(Long roomId) { return mapper.items(account.id(), roomId); }
+    public List<Item> items(Long roomId, Long furnitureId) {
+        return mapper.items(account.id(), roomId, furnitureId);
+    }
     public Item item(long id) { return required(mapper.item(account.id(), id)); }
 
     public Item createItem(ItemInput input) {
         GeneratedKey key = new GeneratedKey();
         mapper.createItem(account.id(), input, key);
-        if (input.roomId() != null) setRoom(key.id, input.roomId());
+        locate(key.id, input);
         return item(key.id);
     }
 
     public Item updateItem(long id, ItemInput input) {
         required(mapper.lockItem(account.id(), id));
         mapper.updateItem(account.id(), id, input);
-        if (input.roomId() == null) mapper.unassign(id);
-        else setRoom(id, input.roomId());
+        mapper.releaseItem(id);
+        locate(id, input);
         return item(id);
+    }
+
+    private void locate(long id, ItemInput input) {
+        Long room = input.roomId();
+        if (input.furnitureId() != null) {
+            Long parent = plans.furnitureRoom(input.furnitureId());
+            if (parent != null) room = parent;
+            mapper.storeIn(id, input.furnitureId());
+        }
+        if (room == null) mapper.unassign(id);
+        else setRoom(id, room);
     }
 
     public void deleteItem(long id) {
@@ -53,6 +68,7 @@ public class ItemService {
 
     public Assignment assign(long id, long roomId) {
         required(mapper.lockItem(account.id(), id));
+        if (!java.util.Objects.equals(item(id).roomId(), roomId)) mapper.releaseItem(id);
         return setRoom(id, roomId);
     }
 
@@ -65,6 +81,7 @@ public class ItemService {
 
     public void unassign(long id) {
         required(mapper.lockItem(account.id(), id));
+        mapper.releaseItem(id);
         if (mapper.unassign(id) == 0) throw new ResourceNotFoundException();
     }
 }

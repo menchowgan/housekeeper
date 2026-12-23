@@ -160,7 +160,7 @@ async function send() {
         </button>
       </div>
       <small v-if="inventory" class="muted">
-        {{ t('将向模型发送物品名称、数量、分区和到期信息') }}
+        {{ t('将向模型发送物品名称、数量、分区、家具名称和到期信息') }}
       </small>
     </form>
   </div>

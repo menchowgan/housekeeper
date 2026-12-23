@@ -2,6 +2,7 @@ package com.housekeeper.controller;
 
 import com.housekeeper.dto.*;
 import com.housekeeper.model.FloorPlan;
+import com.housekeeper.model.Furniture;
 import com.housekeeper.services.FloorPlanService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -18,6 +19,9 @@ public class FloorPlanController {
 
     @GetMapping
     public List<FloorPlan> list() { return service.list(); }
+
+    @GetMapping("/furniture")
+    public List<Furniture> furniture() { return service.furniture(); }
 
     @GetMapping("/default")
     public ResponseEntity<FloorPlan> current() {

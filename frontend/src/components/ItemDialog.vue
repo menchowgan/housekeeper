@@ -5,8 +5,8 @@ import DatePicker from '../components/DatePicker.vue'
 import AppSelect from '../components/AppSelect.vue'
 import { t } from '../i18n'
 
-import { reactive } from 'vue'
-import { rooms, deleteItem, saveItem, type Item } from '../stores/house'
+import { reactive, computed } from 'vue'
+import { rooms, furniture, assignedName, deleteItem, saveItem, type Item } from '../stores/house'
 import BaseDialog from './BaseDialog.vue'
 const props = defineProps<{ item: Item }>()
 const emit = defineEmits<{ close: [] }>()
@@ -14,6 +14,25 @@ import DetailsFields from './DetailsFields.vue'
 import { useSubmit } from '../composables/useSubmit'
 const draft = reactive({ ...props.item })
 const { busy, error, run } = useSubmit()
+const places = computed(() => [
+  { value: null, label: t('不指定家具') },
+  ...furniture.value.map((f) => ({
+    value: f.id,
+    label: [f.name, f.roomId ? assignedName(f.roomId) : '', f.planName, '#' + f.id]
+      .filter(Boolean)
+      .join(' · '),
+  })),
+])
+function chooseFurniture(id: number | null) {
+  draft.furnitureId = id
+  const room = furniture.value.find((f) => f.id === id)?.roomId
+  if (room != null) draft.roomId = room
+}
+function chooseRoom(id: number | null) {
+  const parent = furniture.value.find((f) => f.id === draft.furnitureId)?.roomId
+  if (parent != null && parent !== id) draft.furnitureId = null
+  draft.roomId = id
+}
 function submit() {
   run(async () => {
     await saveItem(draft)
@@ -40,12 +59,22 @@ async function remove() {
       <div class="field">
         {{ t('房屋分区') }}
         <AppSelect
-          v-model="draft.roomId"
+          :model-value="draft.roomId"
+          @update:model-value="chooseRoom"
           :label="t('房屋分区')"
           :options="[
             { value: null, label: t('未分区') },
             ...rooms.map((r) => ({ value: r.id, label: r.name })),
           ]"
+        />
+      </div>
+      <div v-if="furniture.length" class="field">
+        {{ t('家具') }}
+        <AppSelect
+          :model-value="draft.furnitureId"
+          :label="t('家具')"
+          :options="places"
+          @update:model-value="chooseFurniture"
         />
       </div>
       <div class="field">

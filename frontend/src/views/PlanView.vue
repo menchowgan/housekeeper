@@ -6,12 +6,14 @@ import { ask, notify } from '../composables/feedback'
 import { geometryError } from '../composables/usePlanDrag'
 import { usePlanHistory } from '../composables/usePlanHistory'
 import { useSubmit } from '../composables/useSubmit'
-import { rooms } from '../stores/house'
+import { rooms, load } from '../stores/house'
 import { t } from '../i18n'
 import AppSelect from '../components/AppSelect.vue'
 import BaseDialog from '../components/BaseDialog.vue'
 import PlanProperties from '../components/floor-plan/PlanProperties.vue'
 import PageHeader from '../components/PageHeader.vue'
+import FurniturePalette from '../components/floor-plan/FurniturePalette.vue'
+import { furnitureStyles, type FurnitureStyle } from '../components/floor-plan/furniture'
 import FloorPlan from '../components/FloorPlan.vue'
 const route = useRoute(),
   router = useRouter()
@@ -25,8 +27,25 @@ const snap = ref(true),
   binding = ref<number | null>(null)
 const form = ref<{ id: number; name: string; description: string }>()
 const shape = computed(() => draft.value?.elements[selected.value])
+const preset = ref<FurnitureStyle | null>('SOFA')
+function chooseStyle(value: FurnitureStyle | null) {
+  preset.value = value
+  const s = shape.value
+  if (s?.elementType !== 'FURNITURE' || (s.furnitureStyle ?? null) === value) return
+  const old = s.furnitureStyle && furnitureStyles[s.furnitureStyle]
+  const next = value && furnitureStyles[value]
+  const customName = s.label?.trim() && (!old || s.label !== t(old.name))
+  patch({
+    furnitureStyle: value,
+    quarterTurns: 0,
+    fillColor: next?.color ?? s.fillColor,
+    label: customName ? s.label : next ? t(next.name) : s.label,
+  })
+}
+const canvas = ref<InstanceType<typeof FloorPlan>>()
 const tools = computed(() => ({
   SELECT: t('选择'),
+  PERIMETER: t('一笔围墙'),
   ROOM: t('房间'),
   POLYGON: t('多边形'),
   CORRIDOR: t('走廊'),
@@ -72,7 +91,7 @@ function metadata(plan?: Plan) {
 }
 function edit() {
   begin(current.value)
-  tool.value = current.value?.elements.length ? 'SELECT' : 'ROOM'
+  tool.value = current.value?.elements.length ? 'SELECT' : 'PERIMETER'
   binding.value =
     rooms.value.find((r) => !current.value?.elements.some((e) => e.roomId === r.id))?.id ?? null
 }
@@ -87,6 +106,7 @@ function saveMeta() {
     form.value = undefined
     list.value = await plans.list()
     if (!input.id) edit()
+    else await load()
   })
 }
 function makeDefault() {
@@ -101,16 +121,19 @@ async function removePlan() {
   if (!plan || !(await ask(t('删除平面图'), plan.name + ' · ' + t('分区和物品将保留')))) return
   run(async () => {
     await plans.remove(plan)
+    await load()
     await reload()
     notify(t('平面图已删除'))
   })
 }
 function save() {
+  if (canvas.value?.drawing && !canvas.value.finishWall()) return
   const data = draft.value
   if (!data) return
   run(async () => {
     current.value = await plans.save(data)
     begin()
+    await load()
     notify(t('布局已更新'))
   })
 }
@@ -133,6 +156,7 @@ function rotate() {
   if (!s || !plan) return
   const next = {
     ...s,
+    quarterTurns: s.furnitureStyle ? ((s.quarterTurns ?? 0) + 1) % 4 : undefined,
     width: s.height,
     height: s.width,
     points:
@@ -164,6 +188,20 @@ async function clear() {
   }
 }
 function keyboard(e: KeyboardEvent) {
+  if (
+    canvas.value?.drawing &&
+    !document.querySelector('.modal-layer') &&
+    !(e.target instanceof HTMLInputElement)
+  ) {
+    if (e.key === 'Escape') canvas.value.cancelWall()
+    else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement))
+      canvas.value.finishWall()
+    else if (e.key === 'Backspace' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z'))
+      canvas.value.undoWall()
+    else return
+    e.preventDefault()
+    return
+  }
   if (e.key === 'Escape' && !document.querySelector('.modal-layer')) wide.value = false
   if (
     !draft.value ||
@@ -179,10 +217,14 @@ function keyboard(e: KeyboardEvent) {
 }
 onMounted(() => window.addEventListener('keydown', keyboard))
 onBeforeUnmount(() => window.removeEventListener('keydown', keyboard))
-onBeforeRouteLeave(() => !busy.value && (!past.value || ask(t('放弃修改'), t('布局尚未保存'))))
+onBeforeRouteLeave(
+  () =>
+    !busy.value &&
+    ((!past.value && !canvas.value?.drawing) || ask(t('放弃修改'), t('布局尚未保存'))),
+)
 </script>
 <template>
-  <PageHeader :subtitle="t('点击房间查看物品，或编辑布局')">
+  <PageHeader :subtitle="t('点击房间或已命名的家具查看物品')">
     <button class="primary" :disabled="busy || !!draft" @click="metadata()">
       {{ t('新建平面图') }}
     </button>
@@ -205,8 +247,13 @@ onBeforeRouteLeave(() => !busy.value && (!past.value || ask(t('放弃修改'), t
     <template v-if="draft">
       <div class="filters">
         <strong>{{ draft.name }}</strong>
-        <button :disabled="!past" @click="step(-1)">{{ t('撤销') }}</button>
-        <button :disabled="!future" @click="step(1)">{{ t('重做') }}</button>
+        <button
+          :disabled="!past && !canvas?.drawing"
+          @click="canvas?.drawing ? canvas.undoWall() : step(-1)"
+        >
+          {{ t('撤销') }}
+        </button>
+        <button :disabled="!future || canvas?.drawing" @click="step(1)">{{ t('重做') }}</button>
         <button :class="{ active: snap }" :aria-pressed="snap" @click="snap = !snap">
           {{ t('网格吸附') }}
         </button>
@@ -228,6 +275,12 @@ onBeforeRouteLeave(() => !busy.value && (!past.value || ask(t('放弃修改'), t
         <button class="danger" :disabled="!shape" @click="remove">{{ t('移除所选') }}</button>
         <button class="danger" @click="clear">{{ t('清空画布') }}</button>
       </div>
+      <FurniturePalette
+        v-if="tool === 'FURNITURE' || shape?.elementType === 'FURNITURE'"
+        :value="shape ? (shape.furnitureStyle ?? null) : preset"
+        :editing="!!shape"
+        @choose="chooseStyle"
+      />
       <PlanProperties
         :shape="shape"
         :plan="draft"
@@ -243,10 +296,12 @@ onBeforeRouteLeave(() => !busy.value && (!past.value || ask(t('放弃修改'), t
       <button v-if="!draft" @click="run(reload)">{{ t('重试') }}</button>
     </p>
     <FloorPlan
+      ref="canvas"
       v-if="current"
       :key="current.id"
       :plan="draft ?? current"
       :tool="draft ? tool : undefined"
+      :preset="preset"
       :selected="draft ? selected : undefined"
       :binding="binding"
       :snap="snap"

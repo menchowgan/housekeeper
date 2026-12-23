@@ -54,6 +54,8 @@ CREATE TABLE IF NOT EXISTS floor_plan_elements (
     floor_plan_id BIGINT NOT NULL,
     room_id BIGINT,
     element_type VARCHAR(20) NOT NULL,
+    furniture_style VARCHAR(20),
+    quarter_turns INT,
     x INT NOT NULL,
     y INT NOT NULL,
     width INT NOT NULL,
@@ -127,4 +129,12 @@ CREATE TABLE IF NOT EXISTS user_ai_profiles (
     UNIQUE (user_id, selected),
     CHECK (selected IS NULL OR selected=1),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS furniture_items (
+    item_id BIGINT PRIMARY KEY,
+    furniture_id BIGINT NOT NULL,
+    INDEX idx_furniture_items (furniture_id),
+    FOREIGN KEY (item_id) REFERENCES items(id) ON DELETE CASCADE,
+    FOREIGN KEY (furniture_id) REFERENCES floor_plan_elements(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

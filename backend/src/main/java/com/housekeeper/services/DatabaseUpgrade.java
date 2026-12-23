@@ -27,6 +27,10 @@ public class DatabaseUpgrade {
         upgradeTable("rooms", "DROP INDEX uq_rooms_name, ADD UNIQUE uq_rooms_name(owner_id,name)");
         upgradeTable("items", "DROP INDEX idx_items_expiry, ADD INDEX idx_items_expiry(owner_id,expires_on)");
         upgradeTable("floor_plans", "DROP INDEX uq_plan_default, ADD UNIQUE uq_plan_default(owner_id,default_flag)");
+        if (!hasColumn("floor_plan_elements", "furniture_style"))
+            db.execute("ALTER TABLE floor_plan_elements ADD COLUMN furniture_style VARCHAR(20)");
+        if (!hasColumn("floor_plan_elements", "quarter_turns"))
+            db.execute("ALTER TABLE floor_plan_elements ADD COLUMN quarter_turns INT");
         if (!hasColumn("users", "password_version"))
             db.execute("ALTER TABLE users ADD COLUMN password_version BIGINT NOT NULL DEFAULT 0");
         if (!password.isBlank() && db.queryForObject(

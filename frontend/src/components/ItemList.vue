@@ -23,7 +23,7 @@ defineEmits<{ edit: [item: Item] }>()
     <span>
       <b>{{ item.name }}</b>
       <small>
-        {{ assignedName(item.roomId)
+        {{ [assignedName(item.roomId), item.furnitureName].filter(Boolean).join(' · ')
         }}{{ item.expiresOn ? ' · ' + expiryDate(item.expiresOn) : '' }}
       </small>
     </span>

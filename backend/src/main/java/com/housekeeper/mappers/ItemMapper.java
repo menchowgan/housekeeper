@@ -10,12 +10,31 @@ import org.apache.ibatis.annotations.*;
 public interface ItemMapper {
     String ITEM = """
         SELECT i.id, i.name, i.description, i.image_url, i.quantity, i.expires_on,
-               r.room_id, i.created_at, i.updated_at
+               r.room_id, f.furniture_id, e.label AS furniture_name, i.created_at, i.updated_at
         FROM items i LEFT JOIN room_items r ON i.id = r.item_id
+        LEFT JOIN furniture_items f ON f.item_id=i.id
+        LEFT JOIN floor_plan_elements e ON e.id=f.furniture_id
         """;
 
-    @Select(ITEM + " WHERE i.owner_id=#{owner} AND (#{roomId} IS NULL OR r.room_id=#{roomId}) ORDER BY i.id DESC")
-    List<Item> items(@Param("owner") long owner, @Param("roomId") Long roomId);
+    @Select(ITEM + " WHERE i.owner_id=#{owner} AND (#{roomId} IS NULL OR r.room_id=#{roomId}) "
+            + "AND (#{furnitureId} IS NULL OR f.furniture_id=#{furnitureId}) ORDER BY i.id DESC")
+    List<Item> items(@Param("owner") long owner, @Param("roomId") Long roomId,
+                     @Param("furnitureId") Long furnitureId);
+
+    @Insert("INSERT INTO furniture_items(item_id, furniture_id) VALUES(#{item}, #{furniture})")
+    void storeIn(@Param("item") long item, @Param("furniture") long furniture);
+
+    @Delete("DELETE FROM furniture_items WHERE item_id=#{id}")
+    void releaseItem(long id);
+
+    @Delete("DELETE FROM furniture_items WHERE furniture_id=#{id}")
+    void emptyFurniture(long id);
+
+    @Delete("DELETE FROM room_items WHERE item_id IN (SELECT item_id FROM furniture_items WHERE furniture_id=#{id})")
+    void clearFurnitureRoom(long id);
+
+    @Insert("INSERT INTO room_items(item_id,room_id) SELECT item_id,#{room} FROM furniture_items WHERE furniture_id=#{id}")
+    void setFurnitureRoom(@Param("id") long id,@Param("room") long room);
 
     @Select(ITEM + " WHERE i.owner_id=#{owner} AND i.id=#{id}")
     Item item(@Param("owner") long owner, @Param("id") long id);

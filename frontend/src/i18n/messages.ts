@@ -1,4 +1,40 @@
 export const messages = {
+  家具样式: { en: 'Furniture style', fr: 'Style de meuble' },
+  更换样式: { en: 'Change style', fr: 'Changer de style' },
+  基础矩形: { en: 'Plain', fr: 'Rectangle' },
+  沙发: { en: 'Sofa', fr: 'Canapé' },
+  双人床: { en: 'Double bed', fr: 'Lit double' },
+  餐桌椅: { en: 'Dining set', fr: 'Table et chaises' },
+  书桌: { en: 'Desk', fr: 'Bureau' },
+  衣柜: { en: 'Wardrobe', fr: 'Armoire' },
+  茶几: { en: 'Coffee table', fr: 'Table basse' },
+  落地灯: { en: 'Floor lamp', fr: 'Lampadaire' },
+  '点击画布放置家具，或拖动自定大小': {
+    en: 'Click to place furniture or drag to set its size.',
+    fr: 'Cliquez pour placer le meuble ou faites glisser pour ajuster sa taille.',
+  },
+  移入已有物品: { en: 'Move an existing item here', fr: 'Déplacer un objet ici' },
+  家具名称: { en: 'Furniture name', fr: 'Nom du meuble' },
+  不指定家具: { en: 'No furniture', fr: 'Aucun meuble' },
+  点击房间或已命名的家具查看物品: {
+    en: 'Select a room or named furniture to see its items.',
+    fr: 'Sélectionnez une pièce ou un meuble nommé pour voir son contenu.',
+  },
+  '命名并保存布局后，点击家具管理物品': {
+    en: 'Name the furniture, save the layout, then select it to manage items.',
+    fr: 'Nommez le meuble et enregistrez le plan, puis sélectionnez le meuble pour gérer son contenu.',
+  },
+  一笔围墙: { en: 'Trace walls', fr: 'Tracer les murs' },
+  闭合围墙: { en: 'Close walls', fr: 'Fermer les murs' },
+  墙体颜色: { en: 'Wall color', fr: 'Couleur du mur' },
+  '按住描边，松开闭合；也可逐点点击，双击或回到起点闭合': {
+    en: 'Drag to trace and release to close. Or click corners, then double-click or return to the start.',
+    fr: 'Tracez en glissant, puis relâchez pour fermer. Ou cliquez aux angles, puis double-cliquez ou revenez au départ.',
+  },
+  围墙需至少三个拐角且不能交叉: {
+    en: 'Use at least three corners without crossing walls.',
+    fr: 'Placez au moins trois angles sans croiser les murs.',
+  },
   '请核对服务商、密钥和模型权限': {
     en: 'Check your provider, API key and model access.',
     fr: 'Vérifiez le fournisseur, la clé et les droits d’accès au modèle.',
@@ -91,9 +127,9 @@ export const messages = {
     fr: 'Supprimer la clé enregistrée',
   },
   附带库存: { en: 'Include inventory', fr: 'Joindre le stock' },
-  '将向模型发送物品名称、数量、分区和到期信息': {
-    en: 'Item names, quantities, rooms and expiry data will be shared with the model',
-    fr: 'Noms, quantités, pièces et dates seront transmis au modèle',
+  '将向模型发送物品名称、数量、分区、家具名称和到期信息': {
+    en: 'Item names, quantities, rooms, furniture names and expiry data will be shared with the model',
+    fr: 'Noms, quantités, pièces, meubles et dates seront transmis au modèle',
   },
   '正在回复…': { en: 'Thinking…', fr: 'Réponse en cours…' },
   '今天想了解什么？': {

@@ -7,7 +7,16 @@ export interface Room {
   description: string | null
   imageUrl: string | null
 }
+export interface Furniture {
+  id: number
+  name: string
+  planId: number
+  planName: string
+  roomId: number | null
+}
 export interface Item extends Room {
+  furnitureId: number | null
+  furnitureName?: string | null
   roomId: number | null
   quantity: number
   expiresOn: string | null
@@ -15,6 +24,7 @@ export interface Item extends Room {
 }
 export const colors = ['#e2ecff', '#ffeed6', '#e0f5ed', '#efe9ff', '#fce5e7', '#e2f3fa']
 export const rooms = ref<Room[]>([])
+export const furniture = ref<Furniture[]>([])
 export const items = ref<Item[]>([])
 export const days = (item: Item) => item.remainingDays ?? Infinity
 export const total = (list: Item[]) => list.reduce((sum, item) => sum + item.quantity, 0)
@@ -27,7 +37,12 @@ export const roomName = (index: number) => rooms.value[index]?.name ?? ''
 export const assignedName = (id: number | null) =>
   rooms.value.find((r) => r.id === id)?.name ?? t('未分区')
 export async function load() {
-  const [list, stock] = await Promise.all([request<Room[]>('/rooms'), request<Item[]>('/items')])
+  const [list, stock, places] = await Promise.all([
+    request<Room[]>('/rooms'),
+    request<Item[]>('/items'),
+    request<Furniture[]>('/floor-plans/furniture'),
+  ])
+  furniture.value = places
   rooms.value = list
   items.value = stock
 }
@@ -52,6 +67,7 @@ export async function deleteRoom(id: number) {
   if (i >= 0) {
     rooms.value.splice(i, 1)
   }
+  for (const f of furniture.value) if (f.roomId === id) f.roomId = null
   for (const item of items.value) if (item.roomId === id) item.roomId = null
 }
 export async function saveItem(item: Item) {
@@ -59,6 +75,7 @@ export async function saveItem(item: Item) {
     ...fields(item),
     quantity: item.quantity,
     roomId: item.roomId,
+    furnitureId: item.furnitureId,
     expiresOn: item.expiresOn || null,
   })
   const i = items.value.findIndex((o) => o.id === saved.id)

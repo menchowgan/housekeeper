@@ -26,7 +26,8 @@ const filtered = computed(() => {
   return (expiry.value ? due.value : items.value).filter((item) => {
     if (room.value && item.roomId !== (room.value === 'none' ? null : Number(room.value)))
       return false
-    if (!item.name.toLowerCase().includes(q)) return false
+    if (!item.name.toLowerCase().includes(q) && !item.furnitureName?.toLowerCase().includes(q))
+      return false
     const d = days(item)
     return status.value === 'soon' ? d >= 0 && d <= 7 : status.value === 'late' ? d < 0 : true
   })

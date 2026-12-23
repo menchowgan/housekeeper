@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, useId } from 'vue'
 import { t } from '../i18n'
-import { rooms, colors } from '../stores/house'
+import { rooms, colors, furniture } from '../stores/house'
 import { notify } from '../composables/feedback'
 import { canvasFill, type Shape } from '../api/floorPlan'
 import {
@@ -11,15 +11,39 @@ import {
   type EditorProps,
   type Point,
 } from '../composables/usePlanDrag'
+import { usePerimeter } from '../composables/usePerimeter'
+import { furnitureStyles, type FurnitureStyle } from './floor-plan/furniture'
 import PlanShape from './floor-plan/PlanShape.vue'
 import RoomItemsDrawer from './floor-plan/RoomItemsDrawer.vue'
-const props = defineProps<EditorProps & { binding?: number | null }>()
+const props = defineProps<
+  EditorProps & { binding?: number | null; preset?: FurnitureStyle | null }
+>()
 const emit = defineEmits<{ select: [index: number]; place: [index: number, s: Shape] }>()
 const grid = useId()
 const { drag, error, start, move, point, cancel } = usePlanDrag(props)
-const active = ref<number | null>(null)
-const room = computed(() => rooms.value.find((r) => r.id === active.value))
+const active = ref<Shape>()
+const location = computed(() => {
+  const shape = active.value
+  if (!shape) return
+  if (shape.furnitureId) {
+    const f = furniture.value.find((f) => f.id === shape.furnitureId)
+    return { name: shape.label, roomId: f?.roomId ?? null, furnitureId: shape.furnitureId }
+  }
+  const room = rooms.value.find((r) => r.id === shape.roomId)
+  if (room) return { name: room.name, roomId: room.id, furnitureId: null }
+})
+function interactive(shape: Shape) {
+  return !props.tool && !!(shape.roomId || (shape.furnitureId && shape.label?.trim()))
+}
 const polygon = ref<Point[]>([])
+const wall = usePerimeter(props, (event) => point(event, false), placeOutline)
+const { corners, drawing, preview, closing } = wall
+const tracing = computed(() => props.tool === 'PERIMETER')
+defineExpose({ drawing, finishWall: wall.complete, cancelWall: wall.reset, undoWall: wall.undo })
+function layer(shape: Shape) {
+  if (isSpace(shape)) return 0
+  return shape.elementType === 'WALL' && shape.points ? 1 : 2
+}
 watch(
   () => props.tool,
   () => {
@@ -30,14 +54,19 @@ watch(
 const sorted = computed(() =>
   props.plan.elements
     .map((shape, i) => ({ shape, i }))
-    .sort((a, b) => Number(isSpace(b.shape)) - Number(isSpace(a.shape))),
+    .sort((a, b) => layer(a.shape) - layer(b.shape)),
 )
 function create(x: number, y: number): Shape {
   const tool = props.tool
-  const elementType = !tool || tool === 'SELECT' || tool === 'POLYGON' ? 'ROOM' : tool
+  const elementType =
+    tool === 'PERIMETER' ? 'WALL' : !tool || tool === 'SELECT' || tool === 'POLYGON' ? 'ROOM' : tool
+  const preset = elementType === 'FURNITURE' ? props.preset : null
+  const style = preset && furnitureStyles[preset]
   const fillColor =
     elementType === 'WALL'
-      ? '#617491'
+      ? tool === 'PERIMETER'
+        ? '#40546b'
+        : '#617491'
       : elementType === 'CORRIDOR'
         ? '#f3eee4'
         : elementType === 'WINDOW'
@@ -50,14 +79,19 @@ function create(x: number, y: number): Shape {
     width: 0,
     height: 0,
     roomId: elementType === 'ROOM' ? (props.binding ?? null) : null,
-    label: '',
+    furnitureStyle: preset,
+    label: style ? t(style.name) : '',
     points: null,
-    fillColor,
-    borderColor: '#617491',
+    fillColor: style?.color ?? fillColor,
+    borderColor: tool === 'PERIMETER' ? '#21354b' : '#617491',
   }
 }
 function down(e: PointerEvent) {
   if (!props.tool || e.button !== 0 || drag.value) return
+  if (tracing.value) {
+    ;(e.currentTarget as SVGSVGElement).focus({ preventScroll: true })
+    return wall.down(e)
+  }
   const [x, y] = point(e)
   const target = e.target as Element
   const index = Number(target.closest('[data-id]')?.getAttribute('data-id') ?? -1)
@@ -76,9 +110,18 @@ function down(e: PointerEvent) {
   } else start(e, -1, false, create(x, y))
 }
 function finish(e: PointerEvent) {
+  if (tracing.value) return wall.finish(e)
   if (!drag.value || drag.value.pointer !== e.pointerId) return
   move(e)
   const { shape, index } = drag.value
+  if (index < 0 && shape.furnitureStyle && Math.max(shape.width, shape.height) <= 10) {
+    const { width, height } = furnitureStyles[shape.furnitureStyle]
+    const [x, y] = drag.value.start
+    shape.x = Math.max(0, Math.min(props.plan.canvasWidth - width, Math.round(x - width / 2)))
+    shape.y = Math.max(0, Math.min(props.plan.canvasHeight - height, Math.round(y - height / 2)))
+    shape.width = width
+    shape.height = height
+  }
   const old = props.plan.elements[index]
   if (error.value) notify(error.value, true)
   else if (
@@ -92,13 +135,19 @@ function finish(e: PointerEvent) {
   cancel(e)
 }
 function complete() {
-  const xs = polygon.value.map((p) => p[0]),
-    ys = polygon.value.map((p) => p[1])
+  if (placeOutline(polygon.value)) polygon.value = []
+}
+function placeOutline(points: Point[]) {
+  const xs = points.map((p) => p[0]),
+    ys = points.map((p) => p[1])
   const s = create(Math.min(...xs), Math.min(...ys))
   s.width = Math.max(...xs) - s.x
   s.height = Math.max(...ys) - s.y
-  if (!s.width || !s.height) return notify(t('尺寸太小'), true)
-  s.points = polygon.value
+  if (!s.width || !s.height) {
+    notify(t('尺寸太小'), true)
+    return false
+  }
+  s.points = points
     .map(([x, y]) =>
       [Math.round(((x - s.x) * 1000) / s.width), Math.round(((y - s.y) * 1000) / s.height)].join(
         ',',
@@ -106,15 +155,25 @@ function complete() {
     )
     .join(' ')
   const msg = geometryError(props.plan, s, -1)
-  if (msg) return notify(msg, true)
+  if (msg) {
+    notify(msg, true)
+    return false
+  }
   emit('place', -1, s)
-  polygon.value = []
+  return true
 }
 function inspect(s: Shape) {
-  if (!props.tool && s.roomId) active.value = s.roomId
+  if (interactive(s)) active.value = s
 }
 </script>
 <template>
+  <div v-if="tracing" class="filters wall-actions">
+    <button class="link" :disabled="corners.length < 3" @click="wall.complete">
+      {{ t('闭合围墙') }}
+    </button>
+    <button :disabled="!corners.length" @click="wall.undo">{{ t('撤回顶点') }}</button>
+    <button :disabled="!drawing" @click="wall.reset">{{ t('取消') }}</button>
+  </div>
   <div v-if="tool === 'POLYGON'" class="filters">
     <button :disabled="polygon.length < 3" class="link" @click="complete">
       {{ t('闭合轮廓') }} ({{ polygon.length }})
@@ -125,11 +184,15 @@ function inspect(s: Shape) {
     {{
       drag
         ? drag.shape.width + ' × ' + drag.shape.height + ' · ' + (error || t('松开确认位置'))
-        : tool === 'POLYGON'
-          ? t('依次点击顶点，再闭合轮廓')
-          : tool === 'SELECT'
-            ? t('拖动图形移动，拖动蓝点缩放')
-            : t('在画布上拖动绘制')
+        : tracing
+          ? t('按住描边，松开闭合；也可逐点点击，双击或回到起点闭合')
+          : tool === 'POLYGON'
+            ? t('依次点击顶点，再闭合轮廓')
+            : tool === 'SELECT'
+              ? t('拖动图形移动，拖动蓝点缩放')
+              : tool === 'FURNITURE' && preset
+                ? t('点击画布放置家具，或拖动自定大小')
+                : t('在画布上拖动绘制')
     }}
   </p>
   <div class="plan" :class="{ edit: tool }">
@@ -137,10 +200,14 @@ function inspect(s: Shape) {
       id="map"
       :viewBox="`0 0 ${plan.canvasWidth} ${plan.canvasHeight}`"
       @pointerdown="down"
-      @pointermove="move"
+      :class="{ tracing }"
+      :tabindex="tracing ? -1 : undefined"
+      @pointermove="tracing ? wall.move($event) : move($event)"
+      @pointerleave="wall.leave"
+      @dblclick.prevent="tracing && corners.length >= 3 && wall.complete()"
       @pointerup="finish"
-      @lostpointercapture="cancel"
-      @pointercancel="cancel"
+      @lostpointercapture="tracing ? wall.cancel($event) : cancel($event)"
+      @pointercancel="tracing ? wall.cancel($event) : cancel($event)"
     >
       <defs>
         <pattern :id="grid" width="10" height="10" patternUnits="userSpaceOnUse">
@@ -171,15 +238,16 @@ function inspect(s: Shape) {
         :key="i"
         :shape="shape"
         :data-id="i"
-        :pointer-events="!tool && !shape.roomId ? 'none' : undefined"
-        :class="{ zone: !tool && shape.roomId }"
+        :pointer-events="!tool && !interactive(shape) ? 'none' : undefined"
+        :class="{ zone: interactive(shape) }"
         :opacity="drag?.index === i ? 0.35 : 1"
-        :highlight="selected === i || (!!active && active === shape.roomId)"
+        :highlight="selected === i || active === shape"
         :handles="selected === i && tool === 'SELECT'"
-        :tabindex="!tool && shape.roomId ? 0 : undefined"
-        :role="!tool && shape.roomId ? 'button' : undefined"
+        :tabindex="interactive(shape) ? 0 : undefined"
+        :role="interactive(shape) ? 'button' : undefined"
         @click="inspect(shape)"
         @keydown.enter="inspect(shape)"
+        @keydown.space.prevent="inspect(shape)"
       />
       <PlanShape
         v-if="drag"
@@ -187,6 +255,49 @@ function inspect(s: Shape) {
         opacity=".78"
         pointer-events="none"
       />
+      <g v-if="tracing && drawing" pointer-events="none">
+        <polygon
+          v-if="preview.length >= 3"
+          :points="preview.join(' ')"
+          fill="#147eaa12"
+          stroke="#1684a8"
+          stroke-width="2.5"
+          stroke-dasharray="8 6"
+        />
+        <polyline
+          :points="preview.join(' ')"
+          stroke="#28516b"
+          stroke-width="12"
+          fill="none"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+        />
+        <polyline
+          :points="preview.join(' ')"
+          stroke="#68c9e9"
+          stroke-width="3"
+          fill="none"
+          stroke-linejoin="round"
+        />
+        <circle
+          v-for="([x, y], i) in corners"
+          :key="i"
+          :cx="x"
+          :cy="y"
+          r="5"
+          fill="white"
+          stroke="#28516b"
+          stroke-width="2"
+        />
+        <circle
+          :cx="preview[0][0]"
+          :cy="preview[0][1]"
+          :r="closing ? 16 : 10"
+          fill="#0aa58b"
+          stroke="white"
+          stroke-width="3"
+        />
+      </g>
       <polyline
         v-if="polygon.length"
         :points="polygon.map((p) => p.join(',')).join(' ')"
@@ -204,9 +315,16 @@ function inspect(s: Shape) {
       />
     </svg>
   </div>
-  <RoomItemsDrawer v-if="room" :room="room" @close="active = null" />
+  <RoomItemsDrawer v-if="location" :location="location" @close="active = undefined" />
 </template>
 <style scoped>
+.tracing {
+  cursor: crosshair;
+  user-select: none;
+}
+.wall-actions button {
+  padding: 5px 10px;
+}
 .plan:not(.edit) svg {
   touch-action: pan-y;
 }

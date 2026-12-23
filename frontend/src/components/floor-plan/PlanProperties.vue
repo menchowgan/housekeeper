@@ -16,7 +16,17 @@ const emit = defineEmits<{
   background: [p: Partial<Plan>]
   bind: [id: number | null]
 }>()
-const palette = [...colors, '#f8fafd', '#f3eee4', '#bcdedb', '#ffcfb8']
+const palette = [
+  '#40546b',
+  '#2c3845',
+  '#6e827e',
+  '#a38668',
+  ...colors,
+  '#f8fafd',
+  '#f3eee4',
+  '#bcdedb',
+  '#ffcfb8',
+]
 const file = ref<HTMLInputElement>()
 const options = computed(() => [
   { value: null, label: t('未绑定') },
@@ -61,15 +71,20 @@ async function upload() {
       <RouterLink v-if="!rooms.length" to="/rooms">{{ t('新增分区') }}</RouterLink>
     </template>
     <input
-      v-if="shape && !shape.roomId"
+      v-if="shape && !shape.roomId && shape.elementType !== 'WALL'"
       :value="shape.label"
-      :placeholder="t('文字')"
-      :aria-label="t('文字')"
+      :placeholder="shape.elementType === 'FURNITURE' ? t('家具名称') : t('文字')"
+      :aria-label="shape.elementType === 'FURNITURE' ? t('家具名称') : t('文字')"
       maxlength="100"
       @input="emit('patch', { label: ($event.target as HTMLInputElement).value })"
     />
+    <small v-if="shape?.elementType === 'FURNITURE'">
+      {{ t('命名并保存布局后，点击家具管理物品') }}
+    </small>
     <template v-if="shape || !roomTool">
-      <span>{{ shape ? t('填充颜色') : t('画布颜色') }}</span>
+      <span>
+        {{ shape?.elementType === 'WALL' ? t('墙体颜色') : shape ? t('填充颜色') : t('画布颜色') }}
+      </span>
       <div class="swatches">
         <button
           v-if="!shape"

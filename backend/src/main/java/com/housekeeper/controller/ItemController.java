@@ -20,7 +20,10 @@ public class ItemController {
     }
 
     @GetMapping("/items")
-    public List<Item> items(@RequestParam(required = false) Long roomId) { return service.items(roomId); }
+    public List<Item> items(@RequestParam(required = false) Long roomId,
+                            @RequestParam(required = false) Long furnitureId) {
+        return service.items(roomId, furnitureId);
+    }
 
     @GetMapping("/items/{id}")
     public Item item(@PathVariable long id) { return service.item(id); }

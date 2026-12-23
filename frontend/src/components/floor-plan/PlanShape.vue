@@ -1,14 +1,62 @@
 <script setup lang="ts">
+import FurnitureSymbol from './FurnitureSymbol.vue'
+import { furnitureStyles } from './furniture'
 import { computed } from 'vue'
 import { types, type Shape } from '../../api/floorPlan'
 import { vertices } from '../../composables/usePlanDrag'
-import { rooms, roomTotal } from '../../stores/house'
+import { rooms, roomTotal, items, total } from '../../stores/house'
 import { t, quantity } from '../../i18n'
 const props = defineProps<{ shape: Shape; highlight?: boolean; handles?: boolean }>()
 const room = computed(() => rooms.value.findIndex((r) => r.id === props.shape.roomId))
+const count = computed(() => {
+  const s = props.shape
+  if (room.value >= 0) return roomTotal(room.value)
+  if (
+    s.furnitureId &&
+    s.label?.trim() &&
+    Math.min(s.width, s.height) >= 56 &&
+    Math.max(s.width, s.height) >= 72
+  )
+    return total(items.value.filter((item) => item.furnitureId === s.furnitureId))
+  return null
+})
 const name = computed(
   () => rooms.value[room.value]?.name || props.shape.label || t(types[props.shape.elementType]),
 )
+const preset = computed(
+  () => props.shape.furnitureStyle && furnitureStyles[props.shape.furnitureStyle],
+)
+const symbolTransform = computed(() => {
+  const p = preset.value
+  if (!p) return ''
+  const { width, height, quarterTurns } = props.shape
+  const turns = quarterTurns ?? 0
+  const sx = (turns % 2 ? height : width) / p.width
+  const sy = (turns % 2 ? width : height) / p.height
+  return (
+    'translate(' +
+    width / 2 +
+    ' ' +
+    height / 2 +
+    ') rotate(' +
+    turns * 90 +
+    ') scale(' +
+    sx +
+    ' ' +
+    sy +
+    ') translate(' +
+    -p.width / 2 +
+    ' ' +
+    -p.height / 2 +
+    ')'
+  )
+})
+const caption = computed(() => {
+  if (!preset.value || props.shape.width < 46 || props.shape.height < 34) return ''
+  const label = name.value === t(preset.value.name) ? '' : name.value
+  return [label, count.value ? quantity(count.value) : ''].filter(Boolean).join(' · ')
+})
+const badgeWidth = computed(() => Math.min(props.shape.width - 4, caption.value.length * 14 + 16))
 const vertical = computed(
   () => props.shape.height > props.shape.width && props.shape.elementType !== 'ROOM',
 )
@@ -17,6 +65,67 @@ const length = computed(() => (vertical.value ? props.shape.height : props.shape
 <template>
   <g :transform="`translate(${shape.x} ${shape.y})`">
     <g
+      v-if="shape.elementType === 'WALL' && shape.points"
+      fill="none"
+      stroke-linejoin="miter"
+      stroke-miterlimit="3"
+      pointer-events="stroke"
+    >
+      <polygon
+        v-if="highlight"
+        :points="vertices(shape)"
+        stroke="#3867eb"
+        stroke-width="20"
+        opacity=".48"
+      />
+      <polygon :points="vertices(shape)" :stroke="shape.borderColor" stroke-width="14" />
+      <polygon :points="vertices(shape)" :stroke="shape.fillColor" stroke-width="10" />
+      <polygon :points="vertices(shape)" stroke="white" stroke-width="2" opacity=".22" />
+    </g>
+    <g v-else-if="shape.furnitureStyle && preset">
+      <title>{{ name }}{{ count != null ? ' · ' + quantity(count) : '' }}</title>
+      <rect :width="shape.width" :height="shape.height" fill="transparent" />
+      <g :transform="symbolTransform">
+        <FurnitureSymbol :kind="shape.furnitureStyle" :color="shape.fillColor" />
+      </g>
+      <g
+        v-if="caption"
+        :transform="'translate(' + shape.width / 2 + ' ' + (shape.height - 12) + ')'"
+        pointer-events="none"
+      >
+        <rect
+          :x="-badgeWidth / 2"
+          y="-10"
+          :width="badgeWidth"
+          height="20"
+          rx="8"
+          fill="#ffffffed"
+        />
+        <text
+          y="5"
+          text-anchor="middle"
+          fill="#243755"
+          font-weight="600"
+          font-size="14"
+          :textLength="caption.length * 14 > badgeWidth - 8 ? badgeWidth - 8 : undefined"
+          lengthAdjust="spacingAndGlyphs"
+        >
+          {{ caption }}
+        </text>
+      </g>
+      <rect
+        v-if="highlight"
+        :width="shape.width"
+        :height="shape.height"
+        rx="6"
+        stroke="#3867eb"
+        stroke-width="3"
+        fill="none"
+        stroke-dasharray="8 4"
+      />
+    </g>
+    <g
+      v-else
       :stroke="highlight ? '#3867eb' : shape.borderColor"
       :stroke-width="highlight ? 5 : 2.5"
       :fill="shape.fillColor"
@@ -52,7 +161,7 @@ const length = computed(() => (vertical.value ? props.shape.height : props.shape
       />
     </g>
     <g
-      v-if="!['DOOR', 'WINDOW', 'WALL'].includes(shape.elementType)"
+      v-if="!preset && !['DOOR', 'WINDOW', 'WALL'].includes(shape.elementType)"
       pointer-events="none"
       :transform="`translate(${shape.width / 2} ${shape.height / 2}) rotate(${vertical ? -90 : 0})`"
       text-anchor="middle"
@@ -68,7 +177,7 @@ const length = computed(() => (vertical.value ? props.shape.height : props.shape
         fill="#ffffffea"
       />
       <text
-        :y="room >= 0 ? -3 : 6"
+        :y="count != null ? -3 : 6"
         :font-size="Math.min(18, shape.height * 0.65)"
         font-weight="600"
         :textLength="
@@ -80,8 +189,8 @@ const length = computed(() => (vertical.value ? props.shape.height : props.shape
       >
         {{ name }}
       </text>
-      <text v-if="room >= 0" y="18" font-size="15" fill="#567198">
-        {{ quantity(roomTotal(room)) }}
+      <text v-if="count != null" y="18" font-size="15" fill="#567198">
+        {{ quantity(count) }}
       </text>
     </g>
     <circle

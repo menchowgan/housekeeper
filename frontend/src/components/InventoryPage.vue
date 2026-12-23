@@ -21,6 +21,7 @@ function edit(item: Item) {
           id: -1,
           name: '',
           roomId: room ?? null,
+          furnitureId: null,
           quantity: 1,
           expiresOn: null,
           remainingDays: null,

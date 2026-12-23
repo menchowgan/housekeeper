@@ -136,6 +136,51 @@ class InventoryTest {
         request("DELETE", "rooms/" + room, "", 204);
     }
 
+    @Test void furnitureInventory() throws Exception {
+        String login = "{\"username\":\"furniture-test\",\"password\":\"test-pass\"}";
+        request("POST","auth/register",login,201);
+        long kitchen = request("POST","rooms","{\"name\":\"Kitchen\"}",201).get("id").asLong();
+        long pantry = request("POST","rooms","{\"name\":\"Pantry\"}",201).get("id").asLong();
+        String path = "floor-plans/" + request("POST","floor-plans","{\"name\":\"Flat\"}",201).get("id").asLong();
+        String layout = """
+            {"version":1,"canvasWidth":800,"canvasHeight":600,"backgroundColor":"#abcdef","elements":[
+            {"elementType":"ROOM","roomId":%d,"x":0,"y":0,"width":300,"height":250,"fillColor":"#abcdef","borderColor":"#345678"},
+            {"elementType":"ROOM","roomId":%d,"x":300,"y":0,"width":300,"height":250,"fillColor":"#abcdef","borderColor":"#345678"},
+            {"elementType":"FURNITURE","furnitureStyle":"CABINET","quarterTurns":0,"label":"Cabinet","x":50,"y":30,"width":100,"height":100,"fillColor":"#abcdef","borderColor":"#345678"}]}
+            """.formatted(kitchen,pantry);
+        var plan = request("PUT",path+"/layout",layout,200);
+        assertEquals("CABINET",plan.get("elements").get(2).get("furnitureStyle").asString());
+        long key = plan.get("elements").get(2).get("furnitureId").asLong();
+        assertEquals(kitchen,request("GET","floor-plans/furniture","",200).get(0).get("roomId").asLong());
+        String body = "{\"name\":\"Tea\",\"furnitureId\":"+key+"}";
+        var tea = request("POST","items",body,201);
+        String item = "items/"+tea.get("id").asLong();
+        assertEquals(kitchen,tea.get("roomId").asLong());
+        assertEquals(1,request("GET","items?furnitureId="+key,"",200).size());
+        request("POST","auth/login",admin,200);
+        request("POST","items",body,404);
+        assertTrue(request("GET","items?furnitureId="+key,"",200).isEmpty());
+        request("POST","auth/login",login,200);
+        String moved = layout.replace("\"version\":1","\"version\":2").replace("\"x\":50","\"furnitureId\":"+key+",\"x\":350")
+                .replace("Cabinet","Shelf").replace("CABINET","DESK").replace("\"quarterTurns\":0","\"quarterTurns\":1");
+        request("PUT",path+"/layout",moved.replace("DESK","UNKNOWN"),400);
+        request("PUT",path+"/layout",moved.replace("\"furnitureId\":"+key+",", "\"furnitureId\":999999,"),400);
+        request("PUT",path+"/layout",moved,200);
+        var desk = request("GET",path,"",200).get("elements").get(2);
+        assertEquals("DESK",desk.get("furnitureStyle").asString());
+        assertEquals(1,desk.get("quarterTurns").asInt());
+        assertEquals(key,desk.get("furnitureId").asLong());
+        var stored = request("GET",item,"",200);
+        assertEquals("Shelf",stored.get("furnitureName").asString());
+        assertEquals(pantry,stored.get("roomId").asLong());
+        request("PUT",item,body.replace("Tea","Coffee"),200);
+        request("DELETE",path+"?version=3","",204);
+        var kept = request("GET",item,"",200);
+        assertTrue(kept.get("furnitureId").isNull());
+        assertEquals("Coffee",kept.get("name").asString());
+        assertEquals(pantry,kept.get("roomId").asLong());
+    }
+
     @Test void planLifecycle() throws Exception {
         String api = "floor-plans";
         request("GET", api+"/default", "", 204);
@@ -148,9 +193,17 @@ class InventoryTest {
              "elements":[{"elementType":"ROOM","roomId":%d,"x":0,"y":0,"width":160,"height":140,
              "fillColor":"#abcdef","borderColor":"#345678","points":"0,0 1000,0 0,1000"}]}
             """.formatted(room);
+        String outline = "0,0 1000,0 1000,500 600,500 600,1000 0,1000";
+        layout = layout.replace("]}", """
+            ,{"elementType":"WALL","x":0,"y":0,"width":600,"height":400,
+             "fillColor":"#37485e","borderColor":"#1f3042","points":"%s"}]}
+            """.formatted(outline));
+        request("PUT", path+"/layout", layout.replace(outline,"0,0 500,0 1000,0"), 400);
+        request("PUT", path+"/layout", layout.replace(outline,"0,0 1001,0 0,600"), 400);
         request("PUT", path+"/layout", layout.replace("160","1400"), 400);
         request("PUT", path+"/layout", layout, 200);
         request("PUT", path+"/layout", layout, 409);
+        assertEquals(outline, request("GET",path,"",200).get("elements").get(1).get("points").asString());
         assertEquals(room, request("GET", api+"/default","",200).get("elements").get(0).get("roomId").asLong());
         request("DELETE","rooms/"+room,"",204);
         assertTrue(request("GET",path,"",200).get("elements").get(0).get("roomId").isNull());

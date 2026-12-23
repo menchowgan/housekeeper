@@ -11,7 +11,7 @@ import { t, locale, dark, type Message } from './i18n'
 import { useRouter, useRoute } from 'vue-router'
 import { pages } from './router'
 import AppIcon from './components/AppIcon.vue'
-import { load, due, rooms, items } from './stores/house'
+import { load, due, rooms, items, furniture } from './stores/house'
 import { useSubmit } from './composables/useSubmit'
 const { busy, error, run } = useSubmit()
 const changingPassword = ref(false)
@@ -22,6 +22,7 @@ watch(
   account,
   (user) => {
     if (!user) changingPassword.value = false
+    furniture.value = []
     rooms.value = []
     items.value = []
     if (user) run(load)
