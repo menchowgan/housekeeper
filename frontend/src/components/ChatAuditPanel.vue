@@ -6,6 +6,7 @@ type Usage = { input: number | null; output: number | null; total: number | null
 const parts = {
   system: '系统提示词',
   history: '历史对话',
+  summary: '上下文总结',
   memory: '召回记忆',
   question: '当前问题',
   tools: '工具定义',
@@ -144,7 +145,13 @@ async function copy() {
           <h3>{{ t('请求时间线') }}</h3>
           <div v-for="(row, i) in times" :key="i" class="meter">
             <span>
-              {{ i ? '#' + a.calls[i - 1].round + ' ' + a.calls[i - 1].kind : t('上下文组装') }}
+              {{
+                i
+                  ? a.calls[i - 1].round === 0
+                    ? t('上下文总结')
+                    : '#' + a.calls[i - 1].round + ' ' + a.calls[i - 1].kind
+                  : t('上下文组装')
+              }}
             </span>
             <div>
               <i
@@ -216,7 +223,10 @@ async function copy() {
         </template>
         <template v-else-if="tab === '调用记录'">
           <details v-for="(call, i) in a.calls" :key="i" :open="i === 0">
-            <summary>#{{ call.round }} · {{ call.kind }} · {{ ms(call.ms) }}</summary>
+            <summary>
+              {{ call.round === 0 ? t('上下文总结') : '#' + call.round + ' · ' + call.kind }} ·
+              {{ ms(call.ms) }}
+            </summary>
             <p v-if="call.usage">
               {{ t('输入') }} {{ num(call.usage.input) }} · {{ t('输出') }}
               {{ num(call.usage.output) }} Tokens · {{ t('请求体') }} {{ num(call.requestBytes) }} B

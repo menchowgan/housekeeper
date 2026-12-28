@@ -5,6 +5,8 @@ import ModelSettingsForm from './ModelSettingsForm.vue'
 import {
   debug,
   setDebug,
+  summarize,
+  setSummarize,
   inventory,
   memory,
   setInventory,
@@ -81,6 +83,21 @@ function navigate(event: KeyboardEvent) {
       />
       <p id="inventory-help" class="muted">
         {{ t('按需发送物品、位置及到期信息，变更需确认。发送新消息会取消待确认操作。') }}
+      </p>
+    </div>
+    <div class="assistant-preference">
+      <AppSwitch
+        :model-value="summarize"
+        :label="t('上下文总结')"
+        aria-describedby="summary-help"
+        @update:model-value="setSummarize"
+      />
+      <p id="summary-help" class="muted">
+        {{
+          t(
+            '超过对话压缩轮数或上下文预算时，调用当前模型总结较早的消息。摘要随会话保存，会额外消耗 Token。',
+          )
+        }}
       </p>
     </div>
     <div class="assistant-preference">

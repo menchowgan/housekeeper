@@ -50,6 +50,15 @@ class AssistantTest {
                     {"choices":[{"message":{"content":"厨房"}}],"usage":{"prompt_tokens":120,"completion_tokens":20,"total_tokens":140}}
                     """.getBytes(StandardCharsets.UTF_8);
                 var messages = sent.get().path("messages");
+                if (messages.get(0).path("content").asString().startsWith("Summarize earlier chat")) {
+                    assertFalse(sent.get().has("tools"));
+                    assertFalse(sent.get().has("stream"));
+                    if (messages.toString().contains("fail-summary")) {
+                        exchange.sendResponseHeaders(502,-1);
+                        return;
+                    }
+                    assertTrue(messages.toString().contains("old answer"));
+                }
                 if (sent.get().path("stream").asBoolean(false)) {
                     exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
                     exchange.sendResponseHeaders(200, 0);
@@ -342,11 +351,13 @@ class AssistantTest {
         String id = call("POST",path,"{\"provider\":\"openai\"}",201).get("id").asString();
         String url = path + "/" + id;
         String update = """
-                {"revision":0,"turns":[{"question":"你好","answer":"Hello","inventory":false}]}
+                {"revision":0,"turns":[{"question":"你好","answer":"Hello","inventory":false},
+                {"question":"继续","answer":"ok","inventory":false,"digest":{"text":"旧对话","covered":1,"inventory":false,"partial":false}}]}
                 """;
         call("PUT",url,update,204);
         call("PUT",url,update,409);
         assertEquals("你好", call("GET",list,"",200).at("/0/title").asString());
+        assertEquals("旧对话",call("GET",url,"",200).at("/turns/1/digest/text").asString());
         assertEquals("Hello", call("GET",url,"",200).at("/turns/0/answer").asString());
         assertTrue(call("GET",path+"?provider=qwen","",200).isEmpty());
         call("POST","auth/register",first.replace("alice","chatother"),201);
@@ -388,6 +399,27 @@ class AssistantTest {
         assertEquals(28,result.at("/usage/output").asInt());
         assertEquals(198,result.at("/usage/total").asInt());
         assertTrue(result.path("audit").isNull());
+        String compression=chat.replace("\"inventory\":true","\"inventory\":false,\"summarize\":true,\"debug\":true");
+        var compressed=call("POST","assistant/chat",compression,200);
+        assertEquals(1,compressed.at("/digest/added").asInt());
+        assertEquals("厨房",compressed.at("/digest/text").asString());
+        assertEquals(280,compressed.at("/usage/total").asInt());
+        assertTrue(sent.get().at("/messages/1/content").asString().contains("Earlier chat summary"));
+        assertEquals("hello",sent.get().at("/messages/2/content").asString());
+        assertFalse(sent.get().toString().contains("old answer"));
+        assertTrue(compressed.at("/audit/bytes/summary").asInt()>0);
+        var fallback=call("POST","assistant/chat",compression.replace("old answer","fail-summary"),200);
+        assertTrue(fallback.at("/digest/unavailable").asBoolean());
+        assertEquals("厨房",fallback.get("answer").asString());
+        assertEquals("hello",sent.get().at("/messages/1/content").asString());
+        var reused=call("POST","assistant/chat","""
+                {"question":"继续","inventory":false,"summarize":true,"priorSummary":"偏好低糖",
+                 "history":[{"question":"hello","answer":"hi"}]}
+                """,200);
+        assertEquals(0,reused.at("/digest/added").asInt());
+        assertEquals(140,reused.at("/usage/total").asInt());
+        assertTrue(sent.get().at("/messages/1/content").asString().contains("偏好低糖"));
+        assertTrue(result.path("digest").isNull());
         String debug=chat.replace("\"inventory\":true","\"inventory\":true,\"debug\":true");
         var audit=call("POST","assistant/chat",debug.replace("牛奶在哪","test-secret password=hidden"),200).path("audit");
         assertFalse(audit.toString().contains("test-secret"));

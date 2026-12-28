@@ -44,15 +44,16 @@ public final class ChatAudit {
         return size<text.length() ? text.substring(0,size)+"…" : text;
     }
     private int bytes(String value) { return value.getBytes(StandardCharsets.UTF_8).length; }
-    void context(List<Map<String,String>> messages,int used,int limit,int memoryBytes,boolean inventory) {
+    void context(List<Map<String,String>> messages,int used,int limit,int memoryBytes,boolean inventory,int summaryBytes,long summaryMs) {
         put("historyUsed",used);
         put("limit",limit);
         int historyBytes=0;
-        for(int i=1;i<=used*2;i++) historyBytes+=bytes(messages.get(i).get("content"));
+        int offset=summaryBytes>0?1:0;
+        for(int i=1+offset;i<=used*2+offset;i++) historyBytes+=bytes(messages.get(i).get("content"));
         put("bytes",Map.of("system",bytes(messages.getFirst().get("content")),"history",historyBytes,
-                "memory",memoryBytes,"question",bytes(messages.getLast().get("content")),
+                "summary",summaryBytes,"memory",memoryBytes,"question",bytes(messages.getLast().get("content")),
                 "tools",inventory?json.writeValueAsBytes(InventoryTools.TOOLS).length:0));
-        put("assemblyMs",elapsed());
+        put("assemblyMs",Math.max(0,elapsed()-summaryMs));
     }
     void candidate(String session,int turn,double score,String reason) {
         candidates.add(Map.of("session",session,"turn",turn+1,"score",score,"reason",reason));

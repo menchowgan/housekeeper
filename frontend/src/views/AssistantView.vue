@@ -11,7 +11,7 @@ import { request } from '../api/client'
 import { useDictation } from '../composables/useDictation'
 import { useSubmit } from '../composables/useSubmit'
 import PageHeader from '../components/PageHeader.vue'
-import { inventory, memory, debug } from '../stores/assistantPreferences'
+import { inventory, memory, debug, summarize } from '../stores/assistantPreferences'
 import AppIcon from '../components/AppIcon.vue'
 import StockConfirmation from '../components/StockConfirmation.vue'
 import { confirmStock, review, type Entry, type Proposal } from './inventoryProposal'
@@ -23,7 +23,15 @@ interface Usage {
   output: number | null
   total: number | null
 }
+interface Digest {
+  text: string
+  covered: number
+  inventory: boolean
+  partial: boolean
+}
 interface Turn {
+  digest?: Digest
+  summaryFailed?: boolean
   diagnostic?: DebugTurn
   recall?: {
     hits: { sessionId: string; text: string; score: number }[]
@@ -84,7 +92,7 @@ function clearDiagnostics() {
   for (const turn of turns.value) turn.diagnostic = undefined
 }
 watch(debug, clearDiagnostics)
-watch([inventory, memory], clearDiagnostics)
+watch([inventory, memory, summarize], clearDiagnostics)
 
 function resolveProposal(turn: Turn, confirm: boolean, stock?: Entry[]) {
   run(async () => {
@@ -267,12 +275,15 @@ async function createSession() {
 async function saveSession(extract = memory.value) {
   try {
     // Unconfirmed inventory actions must never become executable after reopening.
-    const messages = turns.value.map(({ question, answer, inventory, usage, proposal }) => ({
-      question,
-      answer: proposal ? answer + '\n' + t('已取消') : answer,
-      inventory,
-      usage,
-    }))
+    const messages = turns.value.map(
+      ({ question, answer, inventory, usage, proposal, digest }) => ({
+        digest,
+        question,
+        answer: proposal ? answer + '\n' + t('已取消') : answer,
+        inventory,
+        usage,
+      }),
+    )
     await request(sessionPath + '/' + current.value, 'PUT', {
       revision,
       turns: messages,
@@ -410,13 +421,29 @@ async function send(replace = false) {
     const inventoryAtSend = inventory.value
     const context = replace ? turns.value.slice(0, -1) : turns.value
     const eligible = context.filter((turn) => inventoryAtSend || !turn.inventory)
-    const sent = eligible.slice(-Math.min(50, settings.value!.rounds))
+    const useSummary = summarize.value
+    // Offsets count only history allowed under the same inventory permission.
+    const prior = useSummary
+      ? [...eligible]
+          .reverse()
+          .find(
+            (turn) =>
+              turn.digest?.inventory === inventoryAtSend && turn.digest.covered <= eligible.length,
+          )?.digest
+      : undefined
+    const offset = useSummary
+      ? Math.max(prior?.covered ?? 0, eligible.length - 60)
+      : Math.max(0, eligible.length - Math.min(50, settings.value!.rounds))
+    const sent = eligible.slice(offset)
     const started = performance.now()
     let clientFirst: number | undefined
     const elapsed = () => Math.round(performance.now() - started)
     failedStage.value = ''
     const result = await request<
-      Pick<Turn, 'answer' | 'proposal' | 'usage' | 'recall'> & { audit?: ChatTrace }
+      Pick<Turn, 'answer' | 'proposal' | 'usage' | 'recall'> & {
+        audit?: ChatTrace
+        digest?: { text: string; added: number; partial: boolean; unavailable: boolean }
+      }
     >(
       '/assistant/chat',
       'POST',
@@ -427,6 +454,8 @@ async function send(replace = false) {
         inventory: inventoryAtSend,
         memory: memoryAtSend && memory.value,
         debug: debug.value,
+        summarize: useSummary,
+        priorSummary: prior?.text,
         history: sent.map(({ question, answer }) => ({ question, answer })),
       },
       account.value?.id,
@@ -463,6 +492,16 @@ async function send(replace = false) {
     const proposal = inventory.value ? result.proposal : undefined
     const answer = proposal ? await review(proposal) : result.answer
     if (signal.aborted) return
+    const note = result.digest
+    const digest: Digest | undefined =
+      note?.text && !note.unavailable
+        ? {
+            text: note.text,
+            covered: offset + note.added,
+            inventory: inventoryAtSend,
+            partial: note.partial || !!prior?.partial || offset > (prior?.covered ?? 0),
+          }
+        : undefined
     if (replace) turns.value.pop()
     turns.value.push({
       question,
@@ -471,6 +510,8 @@ async function send(replace = false) {
       inventory: inventoryAtSend,
       usage: result.usage,
       recall: result.recall,
+      digest,
+      summaryFailed: note?.unavailable,
       diagnostic,
     })
   })
@@ -627,6 +668,17 @@ async function send(replace = false) {
                     {{ t('重新生成') }}
                   </button>
                 </template>
+              </div>
+              <div v-if="summarize && (turn.digest || turn.summaryFailed)" class="recall muted">
+                <span v-if="turn.summaryFailed">{{ t('本轮总结未更新，已继续对话') }}</span>
+                <details v-else-if="turn.digest && turn.digest.inventory === inventory">
+                  <summary>
+                    {{ t('上下文总结') }} · {{ t('截至第') }} {{ turn.digest.covered }}
+                    {{ t('轮') }}
+                  </summary>
+                  <blockquote>{{ turn.digest.text }}</blockquote>
+                  <small v-if="turn.digest.partial">{{ t('部分内容因长度限制被省略') }}</small>
+                </details>
               </div>
               <div v-if="turn.recall" class="recall muted">
                 <span v-if="turn.recall.unavailable">

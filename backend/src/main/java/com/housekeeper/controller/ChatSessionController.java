@@ -30,8 +30,9 @@ public class ChatSessionController {
     record Summary(String id, String title, long updatedAt) {}
     record History(long revision, JsonNode turns) {}
     record Create(@NotBlank @Size(max=32) String provider) {}
+    record Digest(@NotBlank @Size(max=1600) String text, @Positive int covered, boolean inventory, boolean partial) {}
     record Turn(@NotBlank @Size(max=16000) String question, @NotBlank String answer,
-                @NotNull Boolean inventory, AssistantService.Usage usage) {}
+                @NotNull Boolean inventory, AssistantService.Usage usage, @Valid Digest digest) {}
     record Update(@PositiveOrZero long revision, @NotNull List<@NotNull @Valid Turn> turns, Boolean extract) {}
 
     @GetMapping

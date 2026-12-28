@@ -246,6 +246,22 @@ export const messages = {
     en: 'Dictation unavailable. Check your connection or type.',
     fr: 'Dictée indisponible. Vérifiez le réseau ou utilisez le clavier.',
   },
+  上下文总结: { en: 'Conversation summary', fr: 'Résumé de la conversation' },
+  '超过对话压缩轮数或上下文预算时，调用当前模型总结较早的消息。摘要随会话保存，会额外消耗 Token。':
+    {
+      en: 'When the history or context limit is reached, the current model summarizes older messages. Summaries are saved with this chat and use extra tokens.',
+      fr: 'Lorsque la limite est atteinte, le modèle résume les échanges précédents. Le résumé est enregistré dans la conversation et consomme des tokens supplémentaires.',
+    },
+  '本轮总结未更新，已继续对话': {
+    en: 'Summary unavailable. Chat continued.',
+    fr: 'Résumé indisponible. La conversation continue.',
+  },
+  截至第: { en: 'Through turn', fr: 'Jusqu’au tour' },
+  轮: { en: '', fr: '' },
+  部分内容因长度限制被省略: {
+    en: 'Some details were omitted due to length limits.',
+    fr: 'Certains détails ont été omis faute de place.',
+  },
   'AI 调试面板': { en: 'AI diagnostics', fr: 'Diagnostic IA' },
   '新回复可查看提示词、记忆和工具数据。仅在当前页面保留最近 20 轮，关闭或换会话即清除。': {
     en: 'Inspect prompts, memories and tools for new replies. Up to 20 turns stay on this page until disabled or a chat switch.',

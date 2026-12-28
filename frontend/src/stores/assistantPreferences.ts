@@ -39,3 +39,8 @@ export const { value: debug, set: setDebug } = preference(
   () => 'hk.debug.' + account.value?.id,
   false,
 )
+
+export const { value: summarize, set: setSummarize } = preference(
+  () => 'hk.summary.' + account.value?.id + '.' + settings.value?.provider,
+  false,
+)
