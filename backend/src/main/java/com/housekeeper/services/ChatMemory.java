@@ -15,9 +15,9 @@ import tools.jackson.databind.*;
 
 @Service
 public class ChatMemory {
-    public record Hit(String sessionId, String text, double score) {}
+    public record Hit(String sessionId, String text, double score, int ordinal) {}
     public record Recall(List<Hit> hits, boolean unavailable, boolean indexing) {}
-    private record Source(String session, long revision, int ordinal, String text, String digest) {
+    private record Source(String session, long factId, int version, int ordinal, String text, String digest) {
         String key() { return session+":"+ordinal+":"+digest; }
     }
     private final PgMemoryStore store;
@@ -47,27 +47,21 @@ public class ChatMemory {
         input.history().forEach(t -> seen.add(t.question().strip()));
         var result = new ArrayList<Source>();
         db.query("""
-                SELECT id,revision,turns FROM assistant_sessions
-                WHERE owner_id=? AND provider=? AND turns <> '[]'
-                ORDER BY updated_at DESC,id LIMIT 60
+                SELECT f.session_id,f.id,f.version,f.turn_no,f.fact FROM assistant_facts f
+                JOIN assistant_sessions s ON s.id=f.session_id
+                WHERE s.owner_id=? AND s.provider=? AND f.state='active' AND (f.inventory=false OR ?=true)
+                ORDER BY f.source_time DESC,f.id DESC LIMIT 512
                 """, (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
-            if (result.size() >= 512) return;
-            var turns = json.readTree(rs.getString(3));
-            for (int i=turns.size()-1; i>=0 && result.size()<512; i--) {
-                var turn = turns.get(i);
-                if (!Boolean.TRUE.equals(input.inventory()) && turn.path("inventory").asBoolean(true)) continue;
-                String raw = turn.path("question").asString("").strip();
-                if (raw.length()<3 || !seen.add(raw)) continue;
-                String text = clip(raw, 320);
-                String digest = HexFormat.of().formatHex(hash.digest((model+"\n"+text).getBytes(StandardCharsets.UTF_8)));
-                result.add(new Source(rs.getString(1), rs.getLong(2), i, text, digest));
-            }
-        }, owner, provider);
+            String text=rs.getString(5);
+            if(!seen.add(text)) return;
+            String digest = HexFormat.of().formatHex(hash.digest((model+"\n"+text).getBytes(StandardCharsets.UTF_8)));
+            result.add(new Source(rs.getString(1),rs.getLong(2),rs.getInt(3),rs.getInt(4),text,digest));
+        }, owner,provider,Boolean.TRUE.equals(input.inventory()));
         return result;
     }
 
     private List<String> embed(List<String> texts) throws IOException, InterruptedException {
-        var request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(12))
+        var request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(25))
                 .header("Content-Type","application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of("model",model,"input",texts)))).build();
         var response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
@@ -85,18 +79,36 @@ public class ChatMemory {
         return vectors;
     }
 
-    public Recall recall(long owner, String provider, ChatInput input) {
+    public Recall recall(long owner, String provider, ChatInput input, ChatAudit audit) {
+        long start=System.nanoTime();
+        String stage="sources";
         try {
             var sources = sources(owner,provider,input);
+            if(audit!=null) {
+                audit.put("eligible",sources.size());
+                audit.put("embeddingModel",model);
+            }
             if (sources.isEmpty()) return new Recall(List.of(),false,false);
             var keys = sources.stream().map(Source::key).toList();
+            stage="vector";
             var existing = store.existing(owner,provider,keys);
             var missing = sources.stream().filter(s -> !existing.contains(s.key())).toList();
             var batch = missing.stream().limit(24).toList();
             var texts = new ArrayList<String>();
             texts.add(clip(input.question(),512));
             batch.forEach(s -> texts.add(s.text()));
+            if(audit!=null) {
+                audit.put("cached",existing.size());
+                audit.put("queued",missing.size()-batch.size());
+            }
+            stage="embedding";
+            long embedStart=System.nanoTime();
             var vectors = embed(texts);
+            if(audit!=null) {
+                audit.put("embedMs",ChatAudit.ms(embedStart));
+                audit.put("embedded",batch.size());
+            }
+            stage="vector";
             for (int i=0; i<batch.size(); i++) {
                 var s = batch.get(i);
                 store.put(owner,provider,s.session(),s.ordinal(),s.digest(),vectors.get(i+1));
@@ -104,17 +116,30 @@ public class ChatMemory {
             var byKey = new HashMap<String,Source>();
             sources.forEach(s -> byKey.put(s.key(),s));
             var valid = new ArrayList<Hit>();
-            for (var match : store.nearest(owner,provider,keys,vectors.getFirst())) {
+            long searchStart=System.nanoTime();
+            var matches=store.nearest(owner,provider,keys,vectors.getFirst(),audit!=null);
+            if(audit!=null) audit.put("searchMs",ChatAudit.ms(searchStart));
+            int rank=0;
+            for (var match : matches) {
                 var s = byKey.get(match.key());
-                if (db.queryForObject("SELECT COUNT(*) FROM assistant_sessions WHERE id=? AND owner_id=? AND revision=?",
-                        Integer.class,s.session(),owner,s.revision())==1)
-                    valid.add(new Hit(s.session(),s.text(),match.score()));
+                rank++;
+                if(match.score()<0.60 || rank>3) {
+                    if(audit!=null) audit.candidate(s.session(),s.ordinal(),match.score(),match.score()<0.60?"threshold":"rank");
+                    continue;
+                }
+                if (db.queryForObject("SELECT COUNT(*) FROM assistant_facts WHERE session_id=? AND id=? AND version=? AND state='active'",
+                        Integer.class,s.session(),s.factId(),s.version())==1)
+                    valid.add(new Hit(s.session(),s.text(),match.score(),s.ordinal()));
+                else if(audit!=null) audit.candidate(s.session(),s.ordinal(),match.score(),"changed");
             }
             return new Recall(valid,false,missing.size()>batch.size());
         } catch (Exception failure) {
+            if(audit!=null) audit.put("memoryError",stage);
             if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
             org.slf4j.LoggerFactory.getLogger(ChatMemory.class).warn("Memory retrieval unavailable ({})",failure.getClass().getSimpleName());
             return new Recall(List.of(),true,false);
+        } finally {
+            if(audit!=null) audit.put("memoryMs",ChatAudit.ms(start));
         }
     }
 }

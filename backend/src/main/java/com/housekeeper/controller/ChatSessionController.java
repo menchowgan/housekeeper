@@ -13,12 +13,14 @@ import tools.jackson.databind.*;
 @RestController
 @RequestMapping("/api/assistant/sessions")
 public class ChatSessionController {
+    private final FactService facts;
     private final PgMemoryStore vectors;
     private final CurrentAccount account;
     private final JdbcTemplate db;
     private final ObjectMapper json;
 
-    public ChatSessionController(CurrentAccount account, JdbcTemplate db, ObjectMapper json, PgMemoryStore vectors) {
+    public ChatSessionController(CurrentAccount account, JdbcTemplate db, ObjectMapper json, PgMemoryStore vectors, FactService facts) {
+        this.facts = facts;
         this.vectors = vectors;
         this.account = account;
         this.db = db;
@@ -30,7 +32,7 @@ public class ChatSessionController {
     record Create(@NotBlank @Size(max=32) String provider) {}
     record Turn(@NotBlank @Size(max=16000) String question, @NotBlank String answer,
                 @NotNull Boolean inventory, AssistantService.Usage usage) {}
-    record Update(@PositiveOrZero long revision, @NotNull List<@NotNull @Valid Turn> turns) {}
+    record Update(@PositiveOrZero long revision, @NotNull List<@NotNull @Valid Turn> turns, Boolean extract) {}
 
     @GetMapping
     List<Summary> list(@RequestParam String provider) {
@@ -54,9 +56,13 @@ public class ChatSessionController {
                 .stream().findFirst().orElseThrow(ResourceNotFoundException::new);
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @PutMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void save(@PathVariable String id, @Valid @RequestBody Update input) {
+        History previous;
+        try { previous = get(id); }
+        catch (ResourceNotFoundException missing) { throw new ResponseStatusException(HttpStatus.CONFLICT); }
         String question = input.turns().isEmpty() ? "" : input.turns().getFirst().question();
         String title = question.substring(0, question.offsetByCodePoints(0, Math.min(60, question.codePointCount(0, question.length()))));
         int count = db.update("""
@@ -64,6 +70,7 @@ public class ChatSessionController {
                 WHERE id=? AND owner_id=? AND revision=?
                 """, title, json.writeValueAsString(input.turns()), id, account.id(), input.revision());
         if (count == 0) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        facts.sync(id,previous.turns(),json.valueToTree(input.turns()),Boolean.TRUE.equals(input.extract()));
         if (input.turns().isEmpty()) vectors.remove(account.id(),id,0);
     }
 

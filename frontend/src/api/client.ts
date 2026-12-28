@@ -6,7 +6,11 @@ export async function request<T = void>(
   method = 'GET',
   data?: object,
   accountId = account.value?.id,
-  stream?: { delta: (text: string) => void; signal: AbortSignal },
+  stream?: {
+    delta: (text: string) => void
+    signal: AbortSignal
+    failure?: (stage: string, ms: number, status?: number) => void
+  },
 ): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' })
   if (stream) {
@@ -28,6 +32,12 @@ export async function request<T = void>(
   if (!path.startsWith('/auth/') && accountId !== account.value?.id)
     throw new Error(t('会话已过期，请重新登录'))
   if (!res.ok) {
+    if (stream && res.headers.has('X-Chat-Stage'))
+      stream.failure?.(
+        res.headers.get('X-Chat-Stage')!,
+        Number(res.headers.get('X-Chat-Ms')),
+        res.status,
+      )
     if (
       res.status === 401 &&
       (!path.startsWith('/auth/') ||
@@ -38,7 +48,8 @@ export async function request<T = void>(
       throw new Error(t('会话已过期，请重新登录'))
     }
     if (res.status === 401) throw new Error(t('请检查账号和密码'))
-    if (res.status === 400 && path === '/auth/recover') throw new Error(t('用户名或找回码有误，或找回码已失效'))
+    if (res.status === 400 && path === '/auth/recover')
+      throw new Error(t('用户名或找回码有误，或找回码已失效'))
     if (res.status === 400 && path === '/auth/password')
       throw new Error(t('请检查当前密码和新密码'))
     if (path === '/assistant/chat') {
@@ -47,7 +58,10 @@ export async function request<T = void>(
       if (res.status === 404) throw new Error(t('该模型不可用，请选择其他模型'))
     }
     if (res.status === 403) throw new Error(t('没有操作权限'))
-    if (res.status === 409 && path.startsWith('/assistant/sessions/'))
+    if (
+      res.status === 409 &&
+      (path.startsWith('/assistant/sessions/') || path.startsWith('/assistant/memories/'))
+    )
       throw new Error(t('会话已更改或删除，请刷新页面'))
     if (res.status === 409 && path === '/assistant/chat')
       throw new Error(t('模型选择已变化，请刷新后重试'))
@@ -76,6 +90,7 @@ export async function request<T = void>(
         for (const line of lines) {
           const event = JSON.parse(line)
           if (event.done) return event.done as T
+          if (event.error && event.stage) stream.failure?.(event.stage, event.ms)
           if (typeof event.delta !== 'string') throw new Error()
           stream.delta(event.delta)
         }

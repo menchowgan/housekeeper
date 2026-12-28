@@ -116,6 +116,20 @@ class AssistantTest {
             }
         });
         properties.add("HK_EMBED_URL", () -> "http://127.0.0.1:" + provider.getAddress().getPort() + "/embed");
+        provider.createContext("/facts", exchange -> {
+            try(exchange) {
+                var input=json.readTree(exchange.getRequestBody());
+                var raw=input.at("/messages/1/content").asString();
+                String subject=raw.contains("电池")?"电池":"牛奶";
+                String category=raw.contains("临时")?"skip":subject.equals("电池")?"storage":"preference";
+                String content=json.writeValueAsString(java.util.Map.of("subject",subject,"category",category,"quote",raw));
+                byte[] body=json.writeValueAsBytes(java.util.Map.of("message",java.util.Map.of("content",content)));
+                exchange.sendResponseHeaders(200,body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        properties.add("HK_FACT_URL", () -> Boolean.getBoolean("test.localFacts")
+                ? "http://127.0.0.1:11434/api/chat" : "http://127.0.0.1:"+provider.getAddress().getPort()+"/facts");
         provider.start();
         properties.add("AI_ENDPOINT", () -> "http://127.0.0.1:" + provider.getAddress().getPort() + "/chat");
     }
@@ -146,7 +160,7 @@ class AssistantTest {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/assistant/chat"))
                 .header("Content-Type","application/json").header("X-Chat-Stream","true")
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(
-                        java.util.Map.of("question", question, "inventory", false, "history", java.util.List.of())))).build();
+                        java.util.Map.of("question", question, "debug",true, "inventory", false, "history", java.util.List.of())))).build();
         var response = client.send(request, HttpResponse.BodyHandlers.ofLines());
         assertEquals(200, response.statusCode());
         try (var lines = response.body()) {
@@ -160,9 +174,75 @@ class AssistantTest {
                 var done = json.readTree(events.next()).get("done");
                 assertEquals("厨房", done.get("answer").asString());
                 assertEquals(42, done.at("/usage/total").asInt());
+                assertTrue(done.at("/audit/firstMs").isNumber());
+                assertEquals(42,done.at("/audit/calls/0/usage/total").asInt());
+                assertFalse(done.toString().contains("test-secret"));
             }
             assertFalse(events.hasNext());
         }
+    }
+
+    private static final String memories="assistant/memories?provider=custom";
+    private JsonNode awaitFacts() throws Exception {
+        long end=System.nanoTime()+java.time.Duration.ofSeconds(80).toNanos();
+        do {
+            var list=call("GET",memories,"",200);
+            if (!list.toString().contains("\"pending\"")) return list;
+            Thread.sleep(250);
+        } while(System.nanoTime()<end);
+        throw new AssertionError("Extraction timed out");
+    }
+
+    @Test void optInAndLegacyImport() throws Exception {
+        long owner=call("POST","auth/register",first.replace("alice","legacyowner"),201).get("id").asLong();
+        String path="assistant/sessions";
+        String id=call("POST",path,"{\"provider\":\"custom\"}",201).get("id").asString();
+        String turns="""
+                [{"question":"我喜欢喝普通牛奶","answer":"ok","inventory":false}]
+                """;
+        call("PUT",path+"/"+id,"{\"revision\":0,\"extract\":false,\"turns\":"+turns+"}",204);
+        String migrate="assistant/memories/import?provider=custom";
+        assertEquals(0,call("POST",migrate,"{}",200).asInt());
+        db.update("INSERT INTO assistant_sessions(id,owner_id,provider,turns) VALUES(?,?,?,?)",
+                java.util.UUID.randomUUID().toString(),owner,"custom",turns);
+        assertEquals(1,call("POST",migrate,"{}",200).asInt());
+        assertEquals(0,call("POST",migrate,"{}",200).asInt());
+        assertEquals("active",awaitFacts().at("/0/state").asString());
+    }
+
+    @Test void managedMemory() throws Exception {
+        call("POST","auth/register",first.replace("alice","factowner"),201);
+        String path="assistant/sessions";
+        String session=path+"/"+call("POST",path,"{\"provider\":\"custom\"}",201).get("id").asString();
+        String update="""
+                {"revision":0,"extract":true,"turns":[
+                {"question":"我喜欢喝普通牛奶","answer":"ok","inventory":false},
+                {"question":"今天临时买一瓶牛奶","answer":"ok","inventory":false},
+                {"question":"我现在只喝无乳糖牛奶，不喝普通牛奶了","answer":"ok","inventory":false}]}
+                """;
+        call("PUT",session,update,204);
+        var rows=awaitFacts();
+        assertEquals(2,rows.size(),rows.toString());
+        assertEquals("active",rows.at("/0/state").asString());
+        assertTrue(rows.at("/0/text").asString().contains("无乳糖"));
+        assertEquals("replaced",rows.at("/1/state").asString());
+        String endpoint="assistant/memories/"+rows.at("/0/id").asLong()+"?provider=custom";
+        call("PUT",endpoint,"{\"action\":\"edit\",\"text\":\"只喝无乳糖牛奶\",\"version\":0}",204);
+        call("PUT",endpoint,"{\"action\":\"pause\",\"version\":0}",409);
+        call("PUT",endpoint,"{\"action\":\"pause\",\"version\":1}",204);
+        assertEquals("paused",awaitFacts().at("/0/state").asString());
+        assertTrue(call("GET","assistant/memories?provider=qwen","",200).isEmpty());
+        call("POST","auth/register",first.replace("alice","factguest"),201);
+        assertTrue(awaitFacts().isEmpty());
+        call("PUT",endpoint,"{\"action\":\"forget\",\"version\":2}",404);
+        call("POST","auth/login",first.replace("alice","factowner"),200);
+        call("PUT",endpoint,"{\"action\":\"resume\",\"version\":2}",204);
+        call("PUT",endpoint,"{\"action\":\"forget\",\"version\":3}",204);
+        call("PUT",session,update.replace("revision\":0","revision\":1"),204);
+        assertEquals(0,call("POST","assistant/memories/import?provider=custom","{}",200).asInt());
+        assertEquals("replaced",awaitFacts().at("/0/state").asString());
+        call("DELETE",session,"",204);
+        assertTrue(awaitFacts().isEmpty());
     }
 
     @Test
@@ -174,9 +254,10 @@ class AssistantTest {
         String path = "assistant/sessions";
         String id = call("POST",path,"{\"provider\":\"custom\"}",201).get("id").asString();
         call("PUT",path+"/"+id,"""
-                {"revision":0,"turns":[{"question":"我买奶喜欢小包装，大盒的喝不完","answer":"ok","inventory":false},
+                {"revision":0,"extract":true,"turns":[{"question":"我买奶喜欢小包装，大盒的喝不完","answer":"ok","inventory":false},
                 {"question":"我家的备用电池都放在书房第二个抽屉","answer":"ok","inventory":false}]}
                 """,204);
+        assertEquals(2,awaitFacts().size());
         String query = """
                 {"question":"帮我买牛奶，应该选什么规格？","inventory":false,"memory":true,"history":[]}
                 """;
@@ -205,10 +286,11 @@ class AssistantTest {
         String id = call("POST",path,"{\"provider\":\"custom\"}",201).get("id").asString();
         String url = path + "/" + id;
         String update = """
-                {"revision":0,"turns":[{"question":"我只买小盒牛奶","answer":"never-index-this","inventory":true},
+                {"revision":0,"extract":true,"turns":[{"question":"我只买小盒牛奶","answer":"never-index-this","inventory":true},
                 {"question":"电池在书房","answer":"ok","inventory":false}]}
                 """;
         call("PUT",url,update,204);
+        assertEquals(2,awaitFacts().size());
         String query = """
                 {"question":"买什么牛奶","inventory":true,"memory":true,"history":[]}
                 """;
@@ -224,6 +306,12 @@ class AssistantTest {
             assertFalse(sent.get().toString().contains("never-index-this"));
             assertFalse(sent.get().toString().contains("其他服务商牛奶"));
         }
+        var trace = call("POST",api,query.replace("\"memory\":true","\"memory\":true,\"debug\":true"),200).path("audit");
+        assertEquals(2,trace.path("eligible").asInt());
+        assertTrue(trace.path("candidates").toString().contains("threshold"));
+        assertTrue(trace.path("candidates").toString().contains("included"));
+        assertTrue(trace.path("embedMs").isNumber());
+        assertFalse(trace.toString().contains("电池在书房"));
         assertTrue(call("POST",api,query.replace("买什么牛奶","offline"),200).at("/recall/unavailable").asBoolean());
         call("POST","auth/register",first.replace("alice","memoryother"),201);
         call("PUT","assistant/settings",config,200);
@@ -232,6 +320,7 @@ class AssistantTest {
         call("PUT",url,"{\"revision\":1,\"turns\":[]}",204);
         assertEquals(0,vectorCount(id));
         call("PUT",url,update.replace("0","2"),204);
+        awaitFacts();
         call("POST",api,query,200);
         call("DELETE",url,"",204);
         assertEquals(0,vectorCount(id));
@@ -291,12 +380,26 @@ class AssistantTest {
         assertEquals(170,result.at("/usage/input").asInt());
         assertEquals(28,result.at("/usage/output").asInt());
         assertEquals(198,result.at("/usage/total").asInt());
+        assertTrue(result.path("audit").isNull());
+        String debug=chat.replace("\"inventory\":true","\"inventory\":true,\"debug\":true");
+        var audit=call("POST","assistant/chat",debug.replace("牛奶在哪","test-secret password=hidden"),200).path("audit");
+        assertFalse(audit.toString().contains("test-secret"));
+        assertFalse(audit.toString().contains("hidden"));
+        assertFalse(sent.get().has("debug"));
+        assertEquals(1,audit.get("historyUsed").asInt());
+        assertEquals(2,audit.get("historySent").asInt());
+        assertEquals(3,audit.get("calls").size());
+        assertEquals("inventory",audit.at("/calls/1/kind").asString());
+        assertEquals(198,audit.at("/usage/total").asInt());
+        assertEquals("tool",audit.at("/messages/5/role").asString());
+        assertTrue(audit.at("/bytes/tools").asInt()>0);
         var messages = sent.get().get("messages");
         assertEquals(6,messages.size());
         assertFalse(messages.get(0).get("content").asString().contains("milk"));
         assertTrue(messages.get(5).get("content").asString().contains("milk"));
         assertEquals("hello",messages.get(1).get("content").asString());
-        var suggested = call("POST","assistant/chat",chat.replace("牛奶在哪","update"),200);
+        var suggested = call("POST","assistant/chat",debug.replace("牛奶在哪","update"),200);
+        assertEquals("propose",suggested.at("/audit/calls/3/kind").asString());
         assertFalse(suggested.at("/usage/total").isNumber());
         var proposal = suggested.get("proposal");
         assertEquals(3,proposal.get("change").get("quantity").asInt());

@@ -62,13 +62,22 @@ public class PgMemoryStore {
                 """,owner,provider,session,ordinal,digest,vector);
     }
 
-    List<Match> nearest(long owner, String provider, List<String> keys, String query) {
+    List<Match> nearest(long owner, String provider, List<String> keys, String query, boolean audit) {
         var params = new ArrayList<Object>(List.of(query,owner,provider));
         params.addAll(keys);
         // Exact cosine search over the bounded set of eligible turns; vectors never leave PostgreSQL.
         return pg.query("SELECT k, 1-distance FROM (SELECT "+KEY+" AS k, embedding <=> CAST(? AS vector) AS distance"
-                +FILTER+placeholders(keys)+") ranked WHERE distance <= 0.40 ORDER BY distance,k LIMIT 3",
+                +FILTER+placeholders(keys)+") ranked " + (audit ? "ORDER BY distance,k LIMIT 8" : "WHERE distance <= 0.40 ORDER BY distance,k LIMIT 3"),
                 (rs,n) -> new Match(rs.getString(1),rs.getDouble(2)),params.toArray());
+    }
+
+    public void evict(long owner,String session,int turn) {
+        if (!configured) return;
+        try {
+            pg.update("DELETE FROM chat_vectors WHERE owner_id=? AND session_id=? AND turn_no=?",owner,session,turn);
+        } catch (org.springframework.dao.DataAccessException unavailable) {
+            org.slf4j.LoggerFactory.getLogger(PgMemoryStore.class).warn("Vector eviction deferred");
+        }
     }
 
     public void remove(long owner, String session, int from) {
@@ -86,11 +95,17 @@ public class PgMemoryStore {
     void reconcile() {
         if (!configured) return;
         record Session(long owner, String id) {}
-        var sessions = pg.query("SELECT DISTINCT owner_id,session_id FROM chat_vectors",
-                (rs,n) -> new Session(rs.getLong(1),rs.getString(2)));
-        for (var s : sessions) {
-            if (mysql.queryForObject("SELECT COUNT(*) FROM assistant_sessions WHERE owner_id=? AND id=? AND turns <> '[]'",
-                    Integer.class,s.owner(),s.id())==0) remove(s.owner(),s.id(),0);
-        }
+        var rows = new HashMap<Session,Set<Integer>>();
+        pg.query("SELECT owner_id,session_id,turn_no FROM chat_vectors",
+                (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+                    rows.computeIfAbsent(new Session(rs.getLong(1),rs.getString(2)),k->new HashSet<>()).add(rs.getInt(3));
+                });
+        rows.forEach((s,stored) -> {
+            stored.removeAll(mysql.queryForList("""
+                    SELECT f.turn_no FROM assistant_facts f JOIN assistant_sessions s ON s.id=f.session_id
+                    WHERE s.owner_id=? AND s.id=? AND f.state='active'
+                    """,Integer.class,s.owner(),s.id()));
+            for (int turn:stored) evict(s.owner(),s.id(),turn);
+        });
     }
 }

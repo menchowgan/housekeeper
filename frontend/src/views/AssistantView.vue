@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import ChatAuditPanel, { type ChatTrace, type DebugTurn } from '../components/ChatAuditPanel.vue'
+import MarkdownReply from '../components/MarkdownReply.vue'
+import MemoryPanel from '../components/MemoryPanel.vue'
 import SessionList, { type Session } from '../components/SessionList.vue'
 import BaseDialog from '../components/BaseDialog.vue'
-import ModelSettingsForm from '../components/ModelSettingsForm.vue'
+import SettingsTabs from '../components/SettingsTabs.vue'
 import { account, settings, activeProvider, providerName } from '../stores/session'
 import { request } from '../api/client'
 import { useDictation } from '../composables/useDictation'
 import { useSubmit } from '../composables/useSubmit'
 import PageHeader from '../components/PageHeader.vue'
-import AppSwitch from '../components/AppSwitch.vue'
+import { inventory, memory, debug } from '../stores/assistantPreferences'
 import AppIcon from '../components/AppIcon.vue'
 import { review, type Proposal } from './inventoryProposal'
 import { locale, t } from '../i18n'
@@ -20,6 +23,7 @@ interface Usage {
   total: number | null
 }
 interface Turn {
+  diagnostic?: DebugTurn
   recall?: {
     hits: { sessionId: string; text: string; score: number }[]
     unavailable: boolean
@@ -32,6 +36,16 @@ interface Turn {
   proposal?: Proposal
 }
 const turns = ref<Turn[]>([])
+const inspected = ref<DebugTurn>()
+const failedStage = ref('')
+function clearDiagnostics() {
+  inspected.value = undefined
+  failedStage.value = ''
+  for (const turn of turns.value) turn.diagnostic = undefined
+}
+watch(debug, clearDiagnostics)
+watch([inventory, memory], clearDiagnostics)
+
 function resolveProposal(turn: Turn, confirm: boolean) {
   run(async () => {
     if (!turn.proposal || !inventory.value) return
@@ -41,39 +55,23 @@ function resolveProposal(turn: Turn, confirm: boolean) {
     await saveSession()
   })
 }
-const inventory = ref(true)
-const memory = ref(false)
-function memoryKey() {
-  return 'hk.memory.' + account.value?.id + '.' + settings.value?.provider
+const settingsTab = ref<'model' | 'assistant'>('assistant')
+function openSettings(tab: 'model' | 'assistant') {
+  settingsTab.value = tab
+  configuring.value = true
 }
-watch(
-  () => settings.value?.provider,
-  () => {
-    try {
-      memory.value = localStorage.getItem(memoryKey()) === 'true'
-    } catch {
-      memory.value = false
-    }
-  },
-  { immediate: true },
-)
-function setMemory(enabled: boolean) {
-  memory.value = enabled
-  try {
-    localStorage.setItem(memoryKey(), String(enabled))
-  } catch {
-    /* Page only */
-  }
+const managing = ref(false)
+function clearPreviews() {
+  clearDiagnostics()
+  for (const turn of turns.value) turn.recall = undefined
 }
 const pending = ref('')
 const partial = ref('')
-const fading = ref<{ id: number; text: string }[]>([])
 const fadeMs = 220
 
 function createReveal(signal: AbortSignal) {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
   const queue: string[] = []
-  let sequence = 0
   let timer: number | undefined
   let finish: (() => void) | undefined
   let lastPaint = 0
@@ -88,15 +86,8 @@ function createReveal(signal: AbortSignal) {
       ? queue.length
       : Math.ceil(queue.length / (finish ? Math.max(1, tailSteps--) : 12))
     const text = queue.splice(0, count).join('')
-    if (instant) {
-      partial.value += fading.value.map((piece) => piece.text).join('') + text
-      fading.value = []
-      lastPaint = 0
-    } else {
-      fading.value.push({ id: sequence++, text })
-      if (fading.value.length > 9) partial.value += fading.value.shift()!.text
-      lastPaint = performance.now()
-    }
+    partial.value += text
+    lastPaint = instant ? 0 : performance.now()
     if (follow) void scrollChat()
     timer = window.setTimeout(tick, 32)
   }
@@ -184,7 +175,7 @@ const unsaved = ref('')
 const sessionPath = '/assistant/sessions'
 let revision = 0
 watch(
-  [current, locale, busy, configuring, drawer, deleting, () => settings.value?.provider],
+  [current, locale, busy, configuring, managing, drawer, deleting, () => settings.value?.provider],
   cancelVoice,
 )
 
@@ -200,6 +191,7 @@ function remember() {
 }
 
 function showSession(id = '', messages: Turn[] = [], version = 0) {
+  clearDiagnostics()
   current.value = id
   revision = version
   turns.value = messages
@@ -226,7 +218,7 @@ async function createSession() {
   showSession(session.id)
 }
 
-async function saveSession() {
+async function saveSession(extract = memory.value) {
   try {
     // Unconfirmed inventory actions must never become executable after reopening.
     const messages = turns.value.map(({ question, answer, inventory, usage, proposal }) => ({
@@ -235,7 +227,11 @@ async function saveSession() {
       inventory,
       usage,
     }))
-    await request(sessionPath + '/' + current.value, 'PUT', { revision, turns: messages })
+    await request(sessionPath + '/' + current.value, 'PUT', {
+      revision,
+      turns: messages,
+      extract,
+    })
     revision++
     const title = Array.from(messages[0]?.question ?? '')
       .slice(0, 60)
@@ -268,6 +264,7 @@ function deleteSession() {
   void run(async () => {
     await request(sessionPath + '/' + target.id, 'DELETE')
     sessions.value = sessions.value.filter((s) => s.id !== target.id)
+    clearDiagnostics()
     if (target.id !== current.value) {
       for (const turn of turns.value) {
         if (turn.recall)
@@ -339,11 +336,12 @@ async function send() {
   const question = draft.value.trim()
   if (!question || busy.value || dictating.value) return
   if (!settings.value?.hasKey) {
-    configuring.value = true
+    openSettings('model')
     return
   }
   cancelPending()
   partial.value = ''
+  const memoryAtSend = memory.value
   pending.value = question
   draft.value = ''
   await nextTick()
@@ -354,29 +352,55 @@ async function send() {
     if (!current.value) await createSession()
     controller = new AbortController()
     const reveal = createReveal(controller.signal)
-    const result = await request<Pick<Turn, 'answer' | 'proposal' | 'usage' | 'recall'>>(
+    const inventoryAtSend = inventory.value
+    const eligible = turns.value.filter((turn) => inventoryAtSend || !turn.inventory)
+    const sent = eligible.slice(-Math.min(50, settings.value!.rounds))
+    const started = performance.now()
+    let clientFirst: number | undefined
+    const elapsed = () => Math.round(performance.now() - started)
+    failedStage.value = ''
+    const result = await request<
+      Pick<Turn, 'answer' | 'proposal' | 'usage' | 'recall'> & { audit?: ChatTrace }
+    >(
       '/assistant/chat',
       'POST',
       {
         question,
         provider: settings.value!.provider,
         model: settings.value!.model,
-        inventory: inventory.value,
-        memory: memory.value,
-        history: turns.value
-          .filter((turn) => inventory.value || !turn.inventory)
-          .slice(-Math.min(50, settings.value!.rounds))
-          .map(({ question, answer }) => ({ question, answer })),
+        inventory: inventoryAtSend,
+        memory: memoryAtSend && memory.value,
+        debug: debug.value,
+        history: sent.map(({ question, answer }) => ({ question, answer })),
       },
       account.value?.id,
       {
         signal: controller.signal,
-        delta: reveal.append,
+        delta(text) {
+          clientFirst ??= elapsed()
+          reveal.append(text)
+        },
+        failure(stage, ms, status) {
+          if (debug.value)
+            failedStage.value = [stage, ms + ' ms', status ? 'HTTP ' + status : '']
+              .filter(Boolean)
+              .join(' · ')
+        },
       },
     ).catch((error) => {
       reveal.stop()
       throw error
     })
+    const diagnostic =
+      debug.value && result.audit
+        ? {
+            trace: result.audit,
+            clientMs: elapsed(),
+            clientFirst,
+            excluded: turns.value.length - eligible.length,
+            trimmed: eligible.length - sent.length,
+          }
+        : undefined
     if (result.proposal) reveal.stop()
     else await reveal.drain()
     const proposal = inventory.value ? result.proposal : undefined
@@ -385,17 +409,18 @@ async function send() {
       question,
       answer,
       proposal,
-      inventory: inventory.value,
+      inventory: inventoryAtSend,
       usage: result.usage,
       recall: result.recall,
+      diagnostic,
     })
   })
-  fading.value = []
+  if (turns.value.length > 20) turns.value[turns.value.length - 21].diagnostic = undefined
   controller = undefined
   pending.value = ''
   partial.value = ''
   if (error.value) draft.value = question
-  else await run(saveSession)
+  else await run(() => saveSession(memoryAtSend && memory.value))
   await scrollChat()
   if (editor.value) {
     resize()
@@ -440,6 +465,7 @@ async function send() {
         >
           <AppIcon name="plus" :size="18" />
         </button>
+        <button :disabled="busy" @click="managing = true">{{ t('记忆管理') }}</button>
         <button v-if="turns.length" :disabled="busy" @click="clearChat">{{ t('清空对话') }}</button>
       </div>
     </PageHeader>
@@ -470,7 +496,7 @@ async function send() {
           <div v-if="!turns.length && !pending" class="intro">
             <img src="../assets/assistant-bot.svg" width="144" height="128" alt="" />
             <h2>{{ t('今天想了解什么？') }}</h2>
-            <button v-if="!settings?.hasKey" @click="configuring = true">
+            <button v-if="!settings?.hasKey" @click="openSettings('model')">
               {{ t('请先在模型设置中填写 API Key') }}
             </button>
           </div>
@@ -493,7 +519,8 @@ async function send() {
                   <template v-else>{{ t('本轮 Token 用量未知') }}</template>
                 </small>
               </strong>
-              <p class="answer">{{ turn.answer }}</p>
+              <p v-if="turn.proposal" class="answer">{{ turn.answer }}</p>
+              <MarkdownReply v-else :source="turn.answer" />
               <div v-if="turn.recall" class="recall muted">
                 <span v-if="turn.recall.unavailable">
                   {{ t('记忆检索暂不可用，本轮未使用记忆') }}
@@ -513,6 +540,26 @@ async function send() {
                   <span v-if="turn.recall.indexing">· {{ t('历史索引分批建立中') }}</span>
                 </template>
               </div>
+              <button
+                v-if="debug && turn.diagnostic"
+                type="button"
+                class="inspect"
+                aria-haspopup="dialog"
+                @click="inspected = turn.diagnostic"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  width="16"
+                  height="16"
+                  aria-hidden="true"
+                >
+                  <path d="M2 12h5l3-8 4 16 3-8h5" />
+                </svg>
+                {{ t('运行详情') }} · {{ turn.diagnostic.trace.totalMs }} ms
+              </button>
               <div v-if="turn.proposal && inventory" class="actions">
                 <button :disabled="busy" @click="resolveProposal(turn, false)">
                   {{ t('取消') }}
@@ -529,15 +576,12 @@ async function send() {
           </template>
           <template v-if="pending">
             <p class="question">{{ pending }}</p>
-            <div v-if="partial || fading.length">
+            <div v-if="partial">
               <strong>
                 <AppIcon name="assistant" />
                 {{ t('AI助手') }}
               </strong>
-              <p class="answer" :style="{ '--fade-time': fadeMs + 'ms' }">
-                {{ partial }}
-                <span v-for="piece in fading" :key="piece.id" class="reveal">{{ piece.text }}</span>
-              </p>
+              <MarkdownReply :source="partial" :fade-ms="fadeMs" />
             </div>
             <p v-else class="muted">{{ t('正在回复…') }}</p>
           </template>
@@ -545,7 +589,10 @@ async function send() {
             {{ unsaved }}
             <button :disabled="busy" @click="run(saveSession)">{{ t('重试') }}</button>
           </div>
-          <p v-if="error" role="alert">{{ error }}</p>
+          <p v-if="error" role="alert">
+            {{ error }}
+            <small v-if="debug && failedStage">{{ t('失败阶段') }} · {{ failedStage }}</small>
+          </p>
         </section>
         <form class="composer" @submit.prevent="send">
           <textarea
@@ -584,18 +631,11 @@ async function send() {
               type="button"
               aria-haspopup="dialog"
               :disabled="busy"
-              @click="configuring = true"
+              @click="openSettings('assistant')"
             >
               <AppIcon name="settings" :size="18" />
-              {{ t('模型设置') }}
+              {{ t('设置') }}
             </button>
-            <AppSwitch
-              :model-value="memory"
-              :label="t('记忆召回')"
-              :disabled="busy"
-              @update:model-value="setMemory"
-            />
-            <AppSwitch v-model="inventory" :label="t('允许 AI 访问库存')" :disabled="busy" />
             <span class="muted">
               {{ t('上下文上限') }} {{ settings?.context }} tokens
               <template
@@ -633,16 +673,18 @@ async function send() {
               <AppIcon name="send" />
             </button>
           </div>
-          <small v-if="memory" class="muted memory-note">
-            {{ t('检索同一服务商下的历史提问，将相关原文发送给当前模型。') }}
-          </small>
-          <small v-if="inventory" class="muted">
-            {{ t('按需发送物品、位置及到期信息，变更需确认。发送新消息会取消待确认操作。') }}
-          </small>
         </form>
       </div>
     </div>
   </div>
+  <ChatAuditPanel v-if="debug && inspected" :run="inspected" @close="inspected = undefined" />
+  <MemoryPanel
+    v-if="managing && settings"
+    :key="settings.provider"
+    :provider="settings.provider"
+    @close="managing = false"
+    @changed="clearPreviews"
+  />
   <BaseDialog v-if="deleting" alert :title="t('删除会话')" @close="deleting = undefined">
     <p>{{ t('删除此会话及全部消息？此操作无法撤销。') }}</p>
     <p class="muted" style="overflow-wrap: anywhere">
@@ -655,17 +697,24 @@ async function send() {
       <button class="danger" @click="deleteSession">{{ t('确认删除') }}</button>
     </div>
   </BaseDialog>
-  <BaseDialog v-if="configuring" :title="t('模型设置')" @close="configuring = false">
-    <p class="muted">{{ t('仅当前账号可用') }}</p>
-    <ModelSettingsForm @saved="configuring = false" />
+  <BaseDialog v-if="configuring" :title="t('设置')" @close="configuring = false">
+    <SettingsTabs v-model="settingsTab" @saved="configuring = false" />
   </BaseDialog>
 </template>
 
 <style scoped>
-.memory-note {
-  display: block;
-  margin-top: 6px;
+.inspect {
+  margin-top: 8px;
+  color: var(--blue);
+  font-size: 12px;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--outline);
 }
+.inspect:hover {
+  background: var(--tint);
+}
+
 .recall {
   font-size: 12px;
   margin-top: 8px;
@@ -931,17 +980,7 @@ strong {
   background: var(--tint);
   border-radius: 4px 16px 16px;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .reveal {
-    animation: reveal-text var(--fade-time) ease-out both;
-  }
-}
-@keyframes reveal-text {
-  from {
-    opacity: 0.08;
-  }
-  to {
-    opacity: 1;
-  }
+.chat > div {
+  min-width: 0;
 }
 </style>

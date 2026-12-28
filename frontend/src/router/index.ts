@@ -41,7 +41,7 @@ export const pages = [
   {
     path: '/settings',
     name: 'settings',
-    meta: { title: '模型设置' },
+    meta: { title: '设置' },
     component: () => import('../views/SettingsView.vue'),
   },
   {

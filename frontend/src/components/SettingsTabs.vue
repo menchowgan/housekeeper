@@ -1,0 +1,140 @@
+<script setup lang="ts">
+import { useId } from 'vue'
+import AppSwitch from './AppSwitch.vue'
+import ModelSettingsForm from './ModelSettingsForm.vue'
+import {
+  debug,
+  setDebug,
+  inventory,
+  memory,
+  setInventory,
+  setMemory,
+} from '../stores/assistantPreferences'
+import { t } from '../i18n'
+const tab = defineModel<'model' | 'assistant'>({ required: true })
+defineEmits<{ saved: [] }>()
+const id = useId()
+const tabs = ['model', 'assistant'] as const
+function navigate(event: KeyboardEvent) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+  event.preventDefault()
+  const next =
+    event.key === 'Home'
+      ? 'model'
+      : event.key === 'End'
+        ? 'assistant'
+        : tab.value === 'model'
+          ? 'assistant'
+          : 'model'
+  tab.value = next
+  document.getElementById(id + '-' + next)?.focus()
+}
+</script>
+<template>
+  <div class="settings-tabs" role="tablist" :aria-label="t('设置')" @keydown="navigate">
+    <button
+      v-for="item in tabs"
+      :key="item"
+      type="button"
+      role="tab"
+      :id="id + '-' + item"
+      :data-initial="tab === item ? true : undefined"
+      :aria-selected="tab === item"
+      :aria-controls="id + '-panel-' + item"
+      :tabindex="tab === item ? 0 : -1"
+      @click="tab = item"
+    >
+      {{ item === 'model' ? t('模型设置') : t('AI 助手设置') }}
+    </button>
+  </div>
+  <div
+    v-show="tab === 'model'"
+    role="tabpanel"
+    :id="id + '-panel-model'"
+    :aria-labelledby="id + '-model'"
+  >
+    <ModelSettingsForm @saved="$emit('saved')" />
+  </div>
+  <div
+    v-show="tab === 'assistant'"
+    role="tabpanel"
+    :id="id + '-panel-assistant'"
+    :aria-labelledby="id + '-assistant'"
+  >
+    <div class="assistant-preference">
+      <AppSwitch
+        :model-value="memory"
+        :label="t('记忆召回')"
+        aria-describedby="memory-help"
+        @update:model-value="setMemory"
+      />
+      <p id="memory-help" class="muted">
+        {{ t('本地提取长期偏好和规则，相关记忆会发送给当前模型。') }}
+      </p>
+    </div>
+    <div class="assistant-preference">
+      <AppSwitch
+        :model-value="inventory"
+        :label="t('允许 AI 访问库存')"
+        aria-describedby="inventory-help"
+        @update:model-value="setInventory"
+      />
+      <p id="inventory-help" class="muted">
+        {{ t('按需发送物品、位置及到期信息，变更需确认。发送新消息会取消待确认操作。') }}
+      </p>
+    </div>
+    <div class="assistant-preference">
+      <AppSwitch
+        :model-value="debug"
+        :label="t('AI 调试面板')"
+        aria-describedby="debug-help"
+        @update:model-value="setDebug"
+      />
+      <p id="debug-help" class="muted">
+        {{
+          t('新回复可查看提示词、记忆和工具数据。仅在当前页面保留最近 20 轮，关闭或换会话即清除。')
+        }}
+      </p>
+    </div>
+  </div>
+</template>
+<style scoped>
+.settings-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--tint);
+  border-radius: 14px;
+  padding: 4px;
+  margin: 12px 0 20px;
+  gap: 4px;
+}
+.settings-tabs button {
+  white-space: normal;
+  font-weight: 600;
+  padding: 10px 6px;
+}
+.settings-tabs [aria-selected='true'] {
+  background: var(--surface);
+  color: var(--blue);
+  box-shadow: 0 2px 6px #14254314;
+}
+.assistant-preference {
+  margin-top: 16px;
+  padding: 12px 16px;
+  background: var(--tint);
+  border-radius: 14px;
+}
+.assistant-preference .app-switch {
+  width: 100%;
+  justify-content: space-between;
+  flex-direction: row-reverse;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.assistant-preference p {
+  font-size: 13px;
+  line-height: 1.6;
+  margin-top: 4px;
+}
+</style>

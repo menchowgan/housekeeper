@@ -39,6 +39,7 @@ public class AssistantController {
         response.setHeader("Cache-Control", "no-store");
         response.setContentType("application/x-ndjson");
         var out = response.getOutputStream();
+        var audit=Boolean.TRUE.equals(input.debug())?new ChatAudit(json,input):null;
         try {
             var result = assistant.chat(account.id(), input, text -> {
                 try {
@@ -46,17 +47,21 @@ public class AssistantController {
                 } catch (IOException e) {
                     throw new UncheckedIOException(e);
                 }
-            });
+            },audit);
             write(out, Map.of("done", result));
         } catch (UncheckedIOException disconnected) {
             throw disconnected.getCause();
         } catch (RuntimeException failure) {
             if (!response.isCommitted()) {
+                if(audit!=null) {
+                    response.setHeader("X-Chat-Stage",audit.stage());
+                    response.setHeader("X-Chat-Ms",Long.toString(audit.elapsed()));
+                }
                 response.resetBuffer();
                 response.setContentType(null);
                 throw failure;
             }
-            write(out, Map.of("error", true));
+            write(out,audit==null?Map.of("error",true):Map.of("error",true,"stage",audit.stage(),"ms",audit.elapsed()));
         }
     }
 

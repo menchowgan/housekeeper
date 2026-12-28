@@ -150,3 +150,19 @@ CREATE TABLE IF NOT EXISTS assistant_sessions (
     INDEX idx_chat_owner (owner_id, provider, updated_at),
     FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS assistant_facts (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    session_id CHAR(36) NOT NULL,
+    turn_no INT NOT NULL,
+    inventory BOOLEAN NOT NULL,
+    state VARCHAR(16) NOT NULL,
+    category VARCHAR(16) NOT NULL DEFAULT '',
+    subject VARCHAR(80) NOT NULL DEFAULT '',
+    fact VARCHAR(320) NOT NULL DEFAULT '',
+    source_time TIMESTAMP(6) NOT NULL,
+    version INT NOT NULL DEFAULT 0,
+    UNIQUE (session_id,turn_no),
+    INDEX idx_fact_work (state,id),
+    FOREIGN KEY (session_id) REFERENCES assistant_sessions(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

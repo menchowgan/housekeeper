@@ -2,7 +2,7 @@
 import { ref, onMounted, onBeforeUnmount, nextTick, useId } from 'vue'
 import { t } from '../i18n'
 import AppIcon from './AppIcon.vue'
-defineProps<{ title: string; alert?: boolean; drawer?: boolean }>()
+defineProps<{ title: string; alert?: boolean; drawer?: boolean; wide?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const id = useId()
 const panel = ref<HTMLElement>()
@@ -56,6 +56,7 @@ onBeforeUnmount(() => {
       <section
         ref="panel"
         class="modal-panel"
+        :style="wide ? { width: 'min(760px, 100%)' } : undefined"
         :role="alert ? 'alertdialog' : 'dialog'"
         aria-modal="true"
         :aria-labelledby="id"
