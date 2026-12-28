@@ -5,7 +5,7 @@ import MarkdownReply from '../components/MarkdownReply.vue'
 import MemoryPanel from '../components/MemoryPanel.vue'
 import SessionList, { type Session } from '../components/SessionList.vue'
 import BaseDialog from '../components/BaseDialog.vue'
-import SettingsTabs from '../components/SettingsTabs.vue'
+import SettingsTabs, { type SettingsTab } from '../components/SettingsTabs.vue'
 import { account, settings, activeProvider, providerName } from '../stores/session'
 import { request } from '../api/client'
 import { useDictation } from '../composables/useDictation'
@@ -108,8 +108,8 @@ function resolveProposal(turn: Turn, confirm: boolean, stock?: Entry[]) {
     await saveSession()
   })
 }
-const settingsTab = ref<'model' | 'assistant'>('assistant')
-function openSettings(tab: 'model' | 'assistant') {
+const settingsTab = ref<SettingsTab>('assistant')
+function openSettings(tab: SettingsTab) {
   settingsTab.value = tab
   configuring.value = true
 }

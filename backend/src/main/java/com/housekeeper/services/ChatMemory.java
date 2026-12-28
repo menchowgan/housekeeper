@@ -24,24 +24,24 @@ public class ChatMemory {
     private final JdbcTemplate db;
     private final ObjectMapper json;
     private final URI endpoint;
-    private final String model;
+    private final TaskModels tasks;
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
 
     public ChatMemory(JdbcTemplate db, ObjectMapper json, PgMemoryStore store,
             @Value("${HK_EMBED_URL:http://127.0.0.1:11434/api/embed}") URI endpoint,
-            @Value("${HK_EMBED_MODEL:qwen3-embedding:0.6b}") String model) {
+            TaskModels tasks) {
         this.store = store;
         this.db = db;
         this.json = json;
         this.endpoint = endpoint;
-        this.model = model;
+        this.tasks = tasks;
     }
 
     private static String clip(String text, int length) {
         return text.substring(0, text.offsetByCodePoints(0, Math.min(length, text.codePointCount(0,text.length()))));
     }
 
-    private List<Source> sources(long owner, String provider, ChatInput input) throws NoSuchAlgorithmException {
+    private List<Source> sources(long owner, String provider, ChatInput input,String model) throws NoSuchAlgorithmException {
         var hash = MessageDigest.getInstance("SHA-256");
         var seen = new HashSet<String>();
         input.history().forEach(t -> seen.add(t.question().strip()));
@@ -60,7 +60,7 @@ public class ChatMemory {
         return result;
     }
 
-    private List<String> embed(List<String> texts) throws IOException, InterruptedException {
+    private List<String> embed(List<String> texts,String model) throws IOException, InterruptedException {
         var request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(25))
                 .header("Content-Type","application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of("model",model,"input",texts)))).build();
@@ -83,7 +83,8 @@ public class ChatMemory {
         long start=System.nanoTime();
         String stage="sources";
         try {
-            var sources = sources(owner,provider,input);
+            String model=tasks.embedding(owner,provider);
+            var sources = sources(owner,provider,input,model);
             if(audit!=null) {
                 audit.put("eligible",sources.size());
                 audit.put("embeddingModel",model);
@@ -103,7 +104,7 @@ public class ChatMemory {
             }
             stage="embedding";
             long embedStart=System.nanoTime();
-            var vectors = embed(texts);
+            var vectors = embed(texts,model);
             if(audit!=null) {
                 audit.put("embedMs",ChatAudit.ms(embedStart));
                 audit.put("embedded",batch.size());

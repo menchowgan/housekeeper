@@ -8,5 +8,5 @@ public record SettingsInput(
     @Positive int context,
     @NotNull @DecimalMin("0") @DecimalMax("2") @Digits(integer=1, fraction=3) BigDecimal temperature,
     @Size(max=32) String provider, @Size(max=128) String model,
-    @Positive int rounds
+    @Positive int rounds, com.housekeeper.model.ModelConfig.Tasks tasks
 ) {}

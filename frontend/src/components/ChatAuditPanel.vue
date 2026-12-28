@@ -51,6 +51,7 @@ export interface ChatTrace {
   memoryError?: keyof typeof stages
   candidates: { session: string; turn: number; score: number; reason: keyof typeof reasons }[]
   calls: {
+    model?: string
     kind: 'chat' | 'inventory' | 'propose'
     round: number
     ms: number
@@ -226,6 +227,7 @@ async function copy() {
             <summary>
               {{ call.round === 0 ? t('上下文总结') : '#' + call.round + ' · ' + call.kind }} ·
               {{ ms(call.ms) }}
+              <span v-if="call.model">· {{ call.model }}</span>
             </summary>
             <p v-if="call.usage">
               {{ t('输入') }} {{ num(call.usage.input) }} · {{ t('输出') }}

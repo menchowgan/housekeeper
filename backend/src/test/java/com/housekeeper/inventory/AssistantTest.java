@@ -37,6 +37,7 @@ class AssistantTest {
 
     @DynamicPropertySource
     static void setup(DynamicPropertyRegistry properties) throws Exception {
+        properties.add("HK_EMBED_MODELS", () -> "test-embed");
         properties.add("HK_VECTOR_URL", () -> System.getenv().getOrDefault("HK_TEST_VECTOR_URL",""));
         properties.add("HK_VECTOR_PASSWORD", () -> System.getenv().getOrDefault("HK_TEST_VECTOR_PASSWORD",""));
         provider = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -50,6 +51,12 @@ class AssistantTest {
                     {"choices":[{"message":{"content":"厨房"}}],"usage":{"prompt_tokens":120,"completion_tokens":20,"total_tokens":140}}
                     """.getBytes(StandardCharsets.UTF_8);
                 var messages = sent.get().path("messages");
+                if (messages.at("/1/content").asString("").equals("偏好测试茶")) {
+                    assertFalse(sent.get().has("tools"));
+                    String content=json.writeValueAsString(java.util.Map.of("subject","茶","category","preference","quote","偏好测试茶"));
+                    response=json.writeValueAsBytes(java.util.Map.of("choices",java.util.List.of(
+                            java.util.Map.of("message",java.util.Map.of("content",content)))));
+                }
                 if (messages.get(0).path("content").asString().startsWith("Summarize earlier chat")) {
                     assertFalse(sent.get().has("tools"));
                     assertFalse(sent.get().has("stream"));
@@ -82,7 +89,7 @@ class AssistantTest {
                         """.getBytes(StandardCharsets.UTF_8));
                     return;
                 }
-                if (sent.get().has("tools") && messages.size()==4 && path.equals("/chat")) {
+                if (sent.get().has("tools") && messages.size()==4 && (path.equals("/chat") || path.equals("/chat/deepseek"))) {
                     assertFalse(messages.toString().contains("milk"));
                     response = json.writeValueAsBytes(java.util.Map.of("usage",java.util.Map.of("prompt_tokens",50,"completion_tokens",8),"choices",java.util.List.of(java.util.Map.of(
                         "message",java.util.Map.of("role","assistant","tool_calls",java.util.List.of(java.util.Map.of(
@@ -472,6 +479,54 @@ class AssistantTest {
         db.update("UPDATE users SET status='DISABLED' WHERE username='alice'");
         call("GET","assistant/settings","",401);
         call("POST","auth/login",first,401);
+    }
+
+    @Test void taskRouting() throws Exception {
+        call("POST","auth/register",first.replace("alice","routing"),201);
+        doAnswer(invocation -> {
+            var real=(ModelCatalog.Provider)invocation.callRealMethod();
+            return new ModelCatalog.Provider(real.id(), URI.create("http://127.0.0.1:"+
+                    provider.getAddress().getPort()+"/chat/"+real.id()),real.models());
+        }).when(catalog).require(anyString(),anyString());
+        String settings="assistant/settings";
+        String body="""
+                {"provider":"deepseek","model":"deepseek-v4-pro","key":"deepseek-key",
+                 "context":4096,"temperature":0.5,"rounds":1,
+                 "tasks":{"summary":"deepseek-flash","inventory":"deepseek-flash",
+                          "extraction":"deepseek-flash","embedding":"test-embed"}}
+                """;
+        call("PUT",settings,body.replace("deepseek-flash","qwen-plus"),400);
+        call("PUT",settings,body.replace("test-embed","not-allowed"),400);
+        call("PUT",settings,body,200);
+        var state=call("GET",settings,"",200);
+        assertFalse(state.toString().contains("deepseek-key"));
+        for(var option:state.path("providers")) {
+            assertEquals(option.get("id").asString().equals("deepseek")?"deepseek-flash":"",
+                    option.at("/tasks/summary").asString());
+        }
+        String debug=chat.replace("\"inventory\":true","\"inventory\":true,\"debug\":true");
+        var audit=call("POST","assistant/chat",debug,200).path("audit");
+        assertEquals("deepseek-v4-pro",audit.at("/calls/0/model").asString());
+        assertEquals("deepseek-flash",audit.at("/calls/2/model").asString());
+        assertEquals("deepseek-flash",sent.get().get("model").asString());
+        var compressed=call("POST","assistant/chat",debug.replace("\"inventory\":true",
+                "\"inventory\":false,\"summarize\":true,\"memory\":true"),200).path("audit");
+        assertEquals("test-embed",compressed.get("embeddingModel").asString());
+        assertEquals("deepseek-flash",compressed.at("/calls/0/model").asString());
+        assertEquals("deepseek-v4-pro",sent.get().get("model").asString());
+        var session=call("POST","assistant/sessions","{\"provider\":\"deepseek\"}",201).get("id").asString();
+        call("PUT","assistant/sessions/"+session,"""
+                {"revision":0,"extract":true,"turns":[{"question":"偏好测试茶","answer":"ok","inventory":false}]}
+                """,204);
+        for(int n=0;n<60;n++) {
+            var facts=call("GET","assistant/memories?provider=deepseek","",200);
+            if(facts.at("/0/state").asString("").equals("active")) {
+                assertEquals("deepseek-flash",sent.get().get("model").asString());
+                return;
+            }
+            Thread.sleep(200);
+        }
+        fail("Cloud fact extraction did not complete");
     }
 
     @Test void providerSelection() throws Exception {

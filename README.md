@@ -143,3 +143,11 @@ Open **Manage memory** to search, edit, pause, resume or forget a memory. Forget
 - The stack starts an internal `vectors` service with its own volume and per-environment credentials. Its `hk_vector` login has table-level DML permissions. The app rebuilds embeddings from active facts on demand. The former MySQL embedding cache is unused and left untouched. If PostgreSQL is unavailable, chat continues without retrieval. The backend checks for orphaned vectors one minute after startup and every 15 minutes thereafter.
 - When running the backend outside the stack, provision a dedicated PostgreSQL database with pgvector for each MySQL environment. Run `deploy/init-vectors.sql` once via psql with `HK_VECTOR_PASSWORD` set, then provide the matching `HK_VECTOR_PASSWORD` and `HK_VECTOR_URL` JDBC URL to the backend. Never share a vector database between environments because cleanup uses the associated MySQL sessions as its source of truth.
 - Run `sh deploy/test-vectors.sh` for isolated PostgreSQL integration tests using synthetic chats. Add `-Dtest.localOllama=true -Dtest.localFacts=true` to include real local embeddings and extraction. The script starts a disposable loopback-only PostgreSQL instance and removes it on exit. The default Maven build skips tests that require a live vector database.
+
+### AI task models
+
+Settings → AI model assignments stores task overrides per account and provider. The main chat model receives the first request. Once an inventory lookup returns, subsequent model calls in that turn use the inventory override. Rolling summaries use their own override. Both default to the main model. Check the model name on each call in the diagnostics panel.
+
+New memory extraction jobs run on Ollama by default. Selecting a provider model for extraction sends eligible user messages to that provider and can generate separate charges. Legacy message import always uses Ollama. Changing this setting does not send previously queued local jobs to the provider.
+
+To offer additional installed Ollama embedding models, set HK_EMBED_MODELS to a comma-separated list of model names in the deployment environment. All use HK_EMBED_URL. HK_EMBED_MODEL remains the default. Changes take effect after recreating the backend container. Model changes invalidate matching vector cache keys and embeddings are rebuilt on demand.

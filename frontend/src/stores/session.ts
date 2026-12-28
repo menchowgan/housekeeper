@@ -15,6 +15,7 @@ interface Provider {
   model: string
   hasKey: boolean
   fixedTemperature: string[]
+  tasks: { summary: string; inventory: string; extraction: string; embedding: string }
 }
 
 export function providerName(id: string) {
@@ -34,6 +35,9 @@ export function providerName(id: string) {
 
 interface Settings {
   providers: Provider[]
+  localFact: string
+  defaultEmbedding: string
+  embeddings: string[]
   provider: string
   context: number
   temperature: number

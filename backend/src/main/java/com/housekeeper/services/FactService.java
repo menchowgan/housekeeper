@@ -15,6 +15,7 @@ import tools.jackson.databind.*;
 
 @Service
 public class FactService {
+    private final AssistantService assistant;
     private final JdbcTemplate db;
     private final TransactionTemplate tx;
     private final PgMemoryStore vectors;
@@ -26,9 +27,10 @@ public class FactService {
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
     private static final String JOIN = " FROM assistant_facts f JOIN assistant_sessions s ON f.session_id=s.id ";
 
-    public FactService(JdbcTemplate db, TransactionTemplate tx, PgMemoryStore vectors, ObjectMapper json,
+    public FactService(AssistantService assistant, JdbcTemplate db, TransactionTemplate tx, PgMemoryStore vectors, ObjectMapper json,
             @Value("${HK_FACT_URL:http://127.0.0.1:11434/api/chat}") URI endpoint,
             @Value("${HK_FACT_MODEL:qwen3:4b}") String model) throws java.io.IOException {
+        this.assistant=assistant;
         this.db=db;
         this.tx=tx;
         this.vectors=vectors;
@@ -57,13 +59,20 @@ public class FactService {
                 && before.get(first).path("inventory").equals(after.get(first).path("inventory"))) first++;
         if(first<before.size()) db.update("DELETE FROM assistant_facts WHERE session_id=? AND turn_no>=?",session,first);
         for(int i=first;i<after.size();i++)
-            enqueue(session,i,after.get(i),enabled);
+            enqueue(session,i,after.get(i),enabled,false);
     }
-    private void enqueue(String session,int i,JsonNode turn,boolean enabled) {
+    private void enqueue(String session,int i,JsonNode turn,boolean enabled,boolean legacyImport) {
         db.update("""
                 INSERT INTO assistant_facts(session_id,turn_no,inventory,state,source_time)
                 SELECT id,?,?,?,updated_at FROM assistant_sessions WHERE id=?
                 """,i,turn.path("inventory").asBoolean(true),enabled?"pending":"skip",session);
+        // Pin explicit opt-in at enqueue time. Existing local jobs never become remote.
+        if(enabled && !legacyImport) db.update("""
+                INSERT INTO assistant_fact_routes(fact_id,model)
+                SELECT f.id,t.fact_model FROM assistant_facts f JOIN assistant_sessions s ON s.id=f.session_id
+                JOIN assistant_task_models t ON t.user_id=s.owner_id AND t.provider=s.provider
+                WHERE f.session_id=? AND f.turn_no=? AND t.fact_model<>''
+                """,session,i);
     }
 
     public int importHistory(long owner,String provider) {
@@ -77,7 +86,7 @@ public class FactService {
                 var existing=new HashSet<>(db.queryForList("SELECT turn_no FROM assistant_facts WHERE session_id=?",Integer.class,id));
                 var turns=json.readTree(db.queryForObject("SELECT turns FROM assistant_sessions WHERE id=?",String.class,id));
                 for(int i=turns.size()-1;i>=0;i--) if(!existing.contains(i)){
-                    enqueue(id,i,turns.get(i),true);
+                    enqueue(id,i,turns.get(i),true,true);
                     if(++count==100) return count;
                 }
             }
@@ -97,6 +106,18 @@ public class FactService {
         });
     }
 
+    private JsonNode localFact(String raw) throws Exception {
+        var body=Map.of("model",model,"think",false,"stream",false,"format","json",
+                "options",Map.of("temperature",0,"num_predict",220),
+                "messages",List.of(Map.of("role","system","content",prompt),Map.of("role","user","content",raw)));
+        var request=HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(60))
+                .header("Content-Type","application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
+        var response=client.send(request,HttpResponse.BodyHandlers.ofByteArray());
+        if(response.statusCode()!=200) throw new java.io.IOException();
+        return json.readTree(json.readTree(response.body()).at("/message/content").asString());
+    }
+
     boolean processNext() {
         var jobs=db.query("SELECT f.id,s.owner_id,s.provider,s.id,f.turn_no,s.turns"+JOIN+
                 " WHERE f.state='pending' ORDER BY f.id LIMIT 1",(r,n)->new Job(
@@ -110,15 +131,12 @@ public class FactService {
                 skip(job.id());
                 return true;
             }
-            var body=Map.of("model",model,"think",false,"stream",false,"format","json",
-                    "options",Map.of("temperature",0,"num_predict",220),
-                    "messages",List.of(Map.of("role","system","content",prompt),Map.of("role","user","content",raw)));
-            var request=HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(60))
-                    .header("Content-Type","application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
-            var response=client.send(request,HttpResponse.BodyHandlers.ofByteArray());
-            if(response.statusCode()!=200) throw new java.io.IOException();
-            var result=json.readTree(json.readTree(response.body()).at("/message/content").asString());
+            var route=db.queryForList("""
+                    SELECT r.model FROM assistant_fact_routes r JOIN assistant_task_models t
+                    ON t.user_id=? AND t.provider=? AND t.fact_model=r.model WHERE r.fact_id=?
+                    """,String.class,job.owner(),job.provider(),job.id());
+            JsonNode result=route.isEmpty() ? localFact(raw)
+                    : assistant.extractFact(job.owner(),job.provider(),route.getFirst(),prompt,raw);
             String category=result.path("category").asString("");
             String subject=result.path("subject").asString("").strip().toLowerCase(Locale.ROOT);
             String text=result.path("quote").asString("").strip();

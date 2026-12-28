@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import SettingsTabs from '../components/SettingsTabs.vue'
+import SettingsTabs, { type SettingsTab } from '../components/SettingsTabs.vue'
 import PageHeader from '../components/PageHeader.vue'
 import { t } from '../i18n'
 const route = useRoute()
 const router = useRouter()
-const tab = computed<'model' | 'assistant'>({
-  get: () => (route.query.tab === 'assistant' ? 'assistant' : 'model'),
+const tab = computed<SettingsTab>({
+  get: () =>
+    route.query.tab === 'assistant' || route.query.tab === 'tasks' ? route.query.tab : 'model',
   set: (value) => {
     void router.replace({ query: { ...route.query, tab: value === 'model' ? undefined : value } })
   },

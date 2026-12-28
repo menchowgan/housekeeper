@@ -49,7 +49,8 @@ watch(
 )
 
 async function save() {
-  await configure({ ...draft, key: draft.clearKey ? '' : draft.key.trim() })
+  const tasks = draft.clearKey ? { ...selected.value.tasks, extraction: '' } : undefined
+  await configure({ ...draft, tasks, key: draft.clearKey ? '' : draft.key.trim() })
   draft.key = ''
   draft.clearKey = false
   notify(t('已保存设置'))
@@ -67,7 +68,7 @@ async function save() {
       </select>
     </label>
     <label>
-      {{ t('模型') }}
+      {{ t('主对话模型') }}
       <select v-model="draft.model" :disabled="busy">
         <option v-for="id in selected.models" :value="id" :key="id">{{ id }}</option>
       </select>

@@ -246,10 +246,29 @@ export const messages = {
     en: 'Dictation unavailable. Check your connection or type.',
     fr: 'Dictée indisponible. Vérifiez le réseau ou utilisez le clavier.',
   },
+  主对话模型: { en: 'Main chat model', fr: 'Modèle de conversation principal' },
+  'AI 模型任务分工': { en: 'AI model assignments', fr: 'Répartition des tâches IA' },
+  '主模型负责首轮对话和工具选择，以下设置按服务商分别保存。': {
+    en: 'The main model starts each turn and selects tools. Assignments are saved per provider.',
+    fr: 'Le modèle principal lance chaque tour et choisit les outils. Ces réglages sont propres à chaque fournisseur.',
+  },
+  库存查询后处理: { en: 'After inventory lookup', fr: 'Après consultation du stock' },
+  跟随主模型: { en: 'Use main model', fr: 'Modèle principal' },
+  '提取记忆时，用户原文会发送给所选服务商，可能额外计费。': {
+    en: 'Memory extraction sends your messages to this provider and may cost extra.',
+    fr: 'Vos messages sont transmis à ce fournisseur pour extraire les souvenirs. Des frais peuvent s’appliquer.',
+  },
+  记忆向量化: { en: 'Memory embeddings', fr: 'Vectorisation des souvenirs' },
+  部署默认: { en: 'Server default', fr: 'Par défaut du serveur' },
+  '向量模型由服务器提供，切换后按需重建索引。总结和记忆开关位于 AI 助手设置。': {
+    en: 'Embedding models come from the server. Changes rebuild the index on demand. Enable summaries and memory in assistant settings.',
+    fr: 'Le serveur fournit les modèles vectoriels. L’index est reconstruit à la demande. Activez les résumés et la mémoire dans les réglages de l’assistant.',
+  },
+  恢复默认分工: { en: 'Reset assignments', fr: 'Réinitialiser les tâches' },
   上下文总结: { en: 'Conversation summary', fr: 'Résumé de la conversation' },
-  '超过对话压缩轮数或上下文预算时，调用当前模型总结较早的消息。摘要随会话保存，会额外消耗 Token。':
+  '超过对话压缩轮数或上下文预算时，调用指定模型总结较早的消息。摘要随会话保存，会额外消耗 Token。':
     {
-      en: 'When the history or context limit is reached, the current model summarizes older messages. Summaries are saved with this chat and use extra tokens.',
+      en: 'When the history or context limit is reached, the assigned model summarizes older messages. Summaries are saved with this chat and use extra tokens.',
       fr: 'Lorsque la limite est atteinte, le modèle résume les échanges précédents. Le résumé est enregistré dans la conversation et consomme des tokens supplémentaires.',
     },
   '本轮总结未更新，已继续对话': {
@@ -379,9 +398,9 @@ export const messages = {
   暂停: { en: 'Pause', fr: 'Suspendre' },
   恢复使用: { en: 'Resume', fr: 'Réactiver' },
   忘记: { en: 'Forget', fr: 'Oublier' },
-  '本地提取长期偏好和规则，相关记忆会发送给当前模型。': {
-    en: 'Extract preferences and rules locally. Relevant memories go to the current model.',
-    fr: 'Extraction locale des préférences et règles. Les souvenirs pertinents sont transmis au modèle actuel.',
+  '按模型分工提取长期偏好和规则，相关记忆会发送给聊天模型。': {
+    en: 'Extract preferences and rules using the assigned model. Relevant memories go to the current model.',
+    fr: 'Extraction des préférences et règles par le modèle sélectionné. Les souvenirs pertinents sont transmis au modèle actuel.',
   },
   会话列表: { en: 'Chat sessions', fr: 'Discussions' },
   删除会话: { en: 'Delete chat', fr: 'Supprimer la discussion' },

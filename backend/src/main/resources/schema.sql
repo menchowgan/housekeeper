@@ -166,3 +166,20 @@ CREATE TABLE IF NOT EXISTS assistant_facts (
     INDEX idx_fact_work (state,id),
     FOREIGN KEY (session_id) REFERENCES assistant_sessions(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS assistant_task_models (
+    user_id BIGINT NOT NULL,
+    provider VARCHAR(32) NOT NULL,
+    summary_model VARCHAR(128) NOT NULL,
+    inventory_model VARCHAR(128) NOT NULL,
+    fact_model VARCHAR(128) NOT NULL,
+    embed_model VARCHAR(128) NOT NULL,
+    PRIMARY KEY (user_id,provider),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS assistant_fact_routes (
+    fact_id BIGINT PRIMARY KEY,
+    model VARCHAR(128) NOT NULL,
+    FOREIGN KEY (fact_id) REFERENCES assistant_facts(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

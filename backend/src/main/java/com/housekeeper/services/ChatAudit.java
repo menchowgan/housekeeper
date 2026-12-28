@@ -58,10 +58,11 @@ public final class ChatAudit {
     void candidate(String session,int turn,double score,String reason) {
         candidates.add(Map.of("session",session,"turn",turn+1,"score",score,"reason",reason));
     }
-    void model(int round,long from,JsonNode reply,AssistantService.Usage usage,int bytes) {
+    void model(int round,String model,long from,JsonNode reply,AssistantService.Usage usage,int bytes) {
         var entry=new LinkedHashMap<String,Object>();
         entry.put("round",round);
         entry.put("kind","chat");
+        entry.put("model",model);
         entry.put("ms",ms(from));
         entry.put("usage",usage);
         entry.put("requestBytes",bytes);

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useId } from 'vue'
+import TaskModelSettings from './TaskModelSettings.vue'
 import AppSwitch from './AppSwitch.vue'
 import ModelSettingsForm from './ModelSettingsForm.vue'
 import {
@@ -13,21 +14,24 @@ import {
   setMemory,
 } from '../stores/assistantPreferences'
 import { t } from '../i18n'
-const tab = defineModel<'model' | 'assistant'>({ required: true })
+const tabs = ['model', 'tasks', 'assistant'] as const
+export type SettingsTab = (typeof tabs)[number]
+const labels = { model: '模型设置', tasks: 'AI 模型任务分工', assistant: 'AI 助手设置' } as const
+const tab = defineModel<SettingsTab>({ required: true })
 defineEmits<{ saved: [] }>()
 const id = useId()
-const tabs = ['model', 'assistant'] as const
+
 function navigate(event: KeyboardEvent) {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
   event.preventDefault()
+  const index = tabs.indexOf(tab.value)
+  const step = event.key === 'ArrowRight' ? 1 : -1
   const next =
     event.key === 'Home'
-      ? 'model'
+      ? tabs[0]
       : event.key === 'End'
-        ? 'assistant'
-        : tab.value === 'model'
-          ? 'assistant'
-          : 'model'
+        ? tabs[tabs.length - 1]
+        : tabs[(index + step + tabs.length) % tabs.length]
   tab.value = next
   document.getElementById(id + '-' + next)?.focus()
 }
@@ -46,7 +50,7 @@ function navigate(event: KeyboardEvent) {
       :tabindex="tab === item ? 0 : -1"
       @click="tab = item"
     >
-      {{ item === 'model' ? t('模型设置') : t('AI 助手设置') }}
+      {{ t(labels[item]) }}
     </button>
   </div>
   <div
@@ -56,6 +60,14 @@ function navigate(event: KeyboardEvent) {
     :aria-labelledby="id + '-model'"
   >
     <ModelSettingsForm @saved="$emit('saved')" />
+  </div>
+  <div
+    v-show="tab === 'tasks'"
+    role="tabpanel"
+    :id="id + '-panel-tasks'"
+    :aria-labelledby="id + '-tasks'"
+  >
+    <TaskModelSettings @saved="$emit('saved')" />
   </div>
   <div
     v-show="tab === 'assistant'"
@@ -71,7 +83,7 @@ function navigate(event: KeyboardEvent) {
         @update:model-value="setMemory"
       />
       <p id="memory-help" class="muted">
-        {{ t('本地提取长期偏好和规则，相关记忆会发送给当前模型。') }}
+        {{ t('按模型分工提取长期偏好和规则，相关记忆会发送给聊天模型。') }}
       </p>
     </div>
     <div class="assistant-preference">
@@ -95,7 +107,7 @@ function navigate(event: KeyboardEvent) {
       <p id="summary-help" class="muted">
         {{
           t(
-            '超过对话压缩轮数或上下文预算时，调用当前模型总结较早的消息。摘要随会话保存，会额外消耗 Token。',
+            '超过对话压缩轮数或上下文预算时，调用指定模型总结较早的消息。摘要随会话保存，会额外消耗 Token。',
           )
         }}
       </p>
@@ -118,7 +130,7 @@ function navigate(event: KeyboardEvent) {
 <style scoped>
 .settings-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   background: var(--tint);
   border-radius: 14px;
   padding: 4px;
@@ -126,6 +138,9 @@ function navigate(event: KeyboardEvent) {
   gap: 4px;
 }
 .settings-tabs button {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
   white-space: normal;
   font-weight: 600;
   padding: 10px 6px;
