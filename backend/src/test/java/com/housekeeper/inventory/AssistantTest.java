@@ -37,6 +37,8 @@ class AssistantTest {
 
     @DynamicPropertySource
     static void setup(DynamicPropertyRegistry properties) throws Exception {
+        properties.add("HK_VECTOR_URL", () -> System.getenv().getOrDefault("HK_TEST_VECTOR_URL",""));
+        properties.add("HK_VECTOR_PASSWORD", () -> System.getenv().getOrDefault("HK_TEST_VECTOR_PASSWORD",""));
         provider = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         provider.createContext("/chat", exchange -> {
             try (exchange) {
@@ -89,6 +91,31 @@ class AssistantTest {
                 exchange.getResponseBody().write(response);
             }
         });
+        provider.createContext("/embed", exchange -> {
+            try (exchange) {
+                var texts = json.readTree(exchange.getRequestBody()).path("input");
+                if (Boolean.getBoolean("test.localOllama") && texts.get(0).asString().equals("帮我买牛奶，应该选什么规格？")) {
+                    var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:11434/api/embed"))
+                            .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(
+                                    java.util.Map.of("model","qwen3-embedding:0.6b","input",texts)))).build();
+                    try {
+                        var actual = HttpClient.newHttpClient().send(request,HttpResponse.BodyHandlers.ofByteArray());
+                        exchange.sendResponseHeaders(actual.statusCode(),actual.body().length);
+                        exchange.getResponseBody().write(actual.body());
+                    } catch (InterruptedException e) { throw new java.io.IOException(e); }
+                    return;
+                }
+                var vectors = new java.util.ArrayList<int[]>();
+                for (var text : texts) {
+                    if (text.asString().contains("offline")) { exchange.sendResponseHeaders(503,-1); return; }
+                    vectors.add(text.asString().contains("牛奶") ? new int[]{3,0} : new int[]{0,2});
+                }
+                byte[] body = json.writeValueAsBytes(java.util.Map.of("embeddings",vectors));
+                exchange.sendResponseHeaders(200,body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        properties.add("HK_EMBED_URL", () -> "http://127.0.0.1:" + provider.getAddress().getPort() + "/embed");
         provider.start();
         properties.add("AI_ENDPOINT", () -> "http://127.0.0.1:" + provider.getAddress().getPort() + "/chat");
     }
@@ -136,6 +163,79 @@ class AssistantTest {
             }
             assertFalse(events.hasNext());
         }
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named="test.localOllama",matches="true")
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="HK_TEST_VECTOR_URL",matches=".+")
+    void localRecall() throws Exception {
+        call("POST","auth/register",first.replace("alice","realvector"),201);
+        call("PUT","assistant/settings",config,200);
+        String path = "assistant/sessions";
+        String id = call("POST",path,"{\"provider\":\"custom\"}",201).get("id").asString();
+        call("PUT",path+"/"+id,"""
+                {"revision":0,"turns":[{"question":"我买奶喜欢小包装，大盒的喝不完","answer":"ok","inventory":false},
+                {"question":"我家的备用电池都放在书房第二个抽屉","answer":"ok","inventory":false}]}
+                """,204);
+        String query = """
+                {"question":"帮我买牛奶，应该选什么规格？","inventory":false,"memory":true,"history":[]}
+                """;
+        var reply = call("POST","assistant/chat",query,200);
+        assertEquals(1,reply.at("/recall/hits").size(),reply.toString());
+        assertTrue(sent.get().toString().contains("小包装"));
+        assertFalse(sent.get().toString().contains("电池"));
+        assertEquals(2,vectorCount(id));
+        call("DELETE",path+"/"+id,"",204);
+    }
+
+    private int vectorCount(String id) throws Exception {
+        try (var db = java.sql.DriverManager.getConnection(System.getenv("HK_TEST_VECTOR_URL"),"hk_vector",
+                System.getenv("HK_TEST_VECTOR_PASSWORD"));
+             var query = db.prepareStatement("SELECT count(*) FROM chat_vectors WHERE session_id=?")) {
+            query.setString(1,id);
+            try (var rows = query.executeQuery()) { rows.next(); return rows.getInt(1); }
+        }
+    }
+
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="HK_TEST_VECTOR_URL",matches=".+")
+    @Test void vectorRecall() throws Exception {
+        String path = "assistant/sessions";
+        call("POST","auth/register",first.replace("alice","memoryowner"),201);
+        call("PUT","assistant/settings",config,200);
+        String id = call("POST",path,"{\"provider\":\"custom\"}",201).get("id").asString();
+        String url = path + "/" + id;
+        String update = """
+                {"revision":0,"turns":[{"question":"我只买小盒牛奶","answer":"never-index-this","inventory":true},
+                {"question":"电池在书房","answer":"ok","inventory":false}]}
+                """;
+        call("PUT",url,update,204);
+        String query = """
+                {"question":"买什么牛奶","inventory":true,"memory":true,"history":[]}
+                """;
+        String api = "assistant/chat";
+        String unrelated = call("POST",path,"{\"provider\":\"openai\"}",201).get("id").asString();
+        call("PUT",path+"/"+unrelated,update.replace("我只买小盒牛奶","其他服务商牛奶"),204);
+        assertTrue(call("POST",api,query.replace("true","false"),200).path("recall").isNull());
+        assertTrue(call("POST",api,query.replaceFirst("true","false"),200).at("/recall/hits").isEmpty());
+        for (int i=0;i<2;i++) {
+            var reply = call("POST",api,query,200);
+            assertEquals(id,reply.at("/recall/hits/0/sessionId").asString(),reply.toString());
+            assertTrue(sent.get().toString().contains("我只买小盒牛奶"));
+            assertFalse(sent.get().toString().contains("never-index-this"));
+            assertFalse(sent.get().toString().contains("其他服务商牛奶"));
+        }
+        assertTrue(call("POST",api,query.replace("买什么牛奶","offline"),200).at("/recall/unavailable").asBoolean());
+        call("POST","auth/register",first.replace("alice","memoryother"),201);
+        call("PUT","assistant/settings",config,200);
+        assertTrue(call("POST",api,query,200).at("/recall/hits").isEmpty());
+        call("POST","auth/login",first.replace("alice","memoryowner"),200);
+        call("PUT",url,"{\"revision\":1,\"turns\":[]}",204);
+        assertEquals(0,vectorCount(id));
+        call("PUT",url,update.replace("0","2"),204);
+        call("POST",api,query,200);
+        call("DELETE",url,"",204);
+        assertEquals(0,vectorCount(id));
+        assertTrue(call("POST",api,query,200).at("/recall/hits").isEmpty());
     }
 
     @Test void sessionLifecycle() throws Exception {

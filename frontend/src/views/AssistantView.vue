@@ -5,6 +5,7 @@ import BaseDialog from '../components/BaseDialog.vue'
 import ModelSettingsForm from '../components/ModelSettingsForm.vue'
 import { account, settings, activeProvider, providerName } from '../stores/session'
 import { request } from '../api/client'
+import { useDictation } from '../composables/useDictation'
 import { useSubmit } from '../composables/useSubmit'
 import PageHeader from '../components/PageHeader.vue'
 import AppSwitch from '../components/AppSwitch.vue'
@@ -19,6 +20,11 @@ interface Usage {
   total: number | null
 }
 interface Turn {
+  recall?: {
+    hits: { sessionId: string; text: string; score: number }[]
+    unavailable: boolean
+    indexing: boolean
+  }
   usage?: Usage
   question: string
   answer: string
@@ -36,6 +42,29 @@ function resolveProposal(turn: Turn, confirm: boolean) {
   })
 }
 const inventory = ref(true)
+const memory = ref(false)
+function memoryKey() {
+  return 'hk.memory.' + account.value?.id + '.' + settings.value?.provider
+}
+watch(
+  () => settings.value?.provider,
+  () => {
+    try {
+      memory.value = localStorage.getItem(memoryKey()) === 'true'
+    } catch {
+      memory.value = false
+    }
+  },
+  { immediate: true },
+)
+function setMemory(enabled: boolean) {
+  memory.value = enabled
+  try {
+    localStorage.setItem(memoryKey(), String(enabled))
+  } catch {
+    /* Page only */
+  }
+}
 const pending = ref('')
 const partial = ref('')
 const fading = ref<{ id: number; text: string }[]>([])
@@ -107,6 +136,24 @@ let controller: AbortController | undefined
 onBeforeUnmount(() => controller?.abort())
 const configuring = ref(false)
 const draft = ref('')
+const {
+  active: dictating,
+  state: voiceState,
+  notice: voiceNotice,
+  bars: voiceBars,
+  press: pressVoice,
+  release: releaseVoice,
+  interrupt: interruptVoice,
+  cancel: cancelVoice,
+} = useDictation(draft)
+
+watch(
+  draft,
+  () => {
+    if (editor.value) resize()
+  },
+  { flush: 'post' },
+)
 
 const editor = ref<HTMLTextAreaElement>()
 const history = ref<HTMLElement>()
@@ -136,6 +183,10 @@ const deleting = ref<Session>()
 const unsaved = ref('')
 const sessionPath = '/assistant/sessions'
 let revision = 0
+watch(
+  [current, locale, busy, configuring, drawer, deleting, () => settings.value?.provider],
+  cancelVoice,
+)
 
 function remember() {
   try {
@@ -217,7 +268,13 @@ function deleteSession() {
   void run(async () => {
     await request(sessionPath + '/' + target.id, 'DELETE')
     sessions.value = sessions.value.filter((s) => s.id !== target.id)
-    if (target.id !== current.value) return
+    if (target.id !== current.value) {
+      for (const turn of turns.value) {
+        if (turn.recall)
+          turn.recall.hits = turn.recall.hits.filter((hit) => hit.sessionId !== target.id)
+      }
+      return
+    }
     showSession()
     if (sessions.value.length) await openSession(sessions.value[0].id)
   })
@@ -280,7 +337,7 @@ watch(inventory, cancelPending)
 
 async function send() {
   const question = draft.value.trim()
-  if (!question || busy.value) return
+  if (!question || busy.value || dictating.value) return
   if (!settings.value?.hasKey) {
     configuring.value = true
     return
@@ -297,7 +354,7 @@ async function send() {
     if (!current.value) await createSession()
     controller = new AbortController()
     const reveal = createReveal(controller.signal)
-    const result = await request<Pick<Turn, 'answer' | 'proposal' | 'usage'>>(
+    const result = await request<Pick<Turn, 'answer' | 'proposal' | 'usage' | 'recall'>>(
       '/assistant/chat',
       'POST',
       {
@@ -305,6 +362,7 @@ async function send() {
         provider: settings.value!.provider,
         model: settings.value!.model,
         inventory: inventory.value,
+        memory: memory.value,
         history: turns.value
           .filter((turn) => inventory.value || !turn.inventory)
           .slice(-Math.min(50, settings.value!.rounds))
@@ -329,6 +387,7 @@ async function send() {
       proposal,
       inventory: inventory.value,
       usage: result.usage,
+      recall: result.recall,
     })
   })
   fading.value = []
@@ -435,6 +494,25 @@ async function send() {
                 </small>
               </strong>
               <p class="answer">{{ turn.answer }}</p>
+              <div v-if="turn.recall" class="recall muted">
+                <span v-if="turn.recall.unavailable">
+                  {{ t('记忆检索暂不可用，本轮未使用记忆') }}
+                </span>
+                <template v-else>
+                  <details v-if="turn.recall.hits.length">
+                    <summary>{{ t('召回记忆') }} · {{ turn.recall.hits.length }}</summary>
+                    <blockquote v-for="(hit, n) in turn.recall.hits" :key="n">
+                      {{ hit.text }}
+                      <small :title="hit.sessionId">
+                        ID: {{ hit.sessionId.slice(0, 8) }} · {{ t('相似度') }}
+                        {{ hit.score.toFixed(2) }}
+                      </small>
+                    </blockquote>
+                  </details>
+                  <span v-else>{{ t('本轮未引用记忆') }}</span>
+                  <span v-if="turn.recall.indexing">· {{ t('历史索引分批建立中') }}</span>
+                </template>
+              </div>
               <div v-if="turn.proposal && inventory" class="actions">
                 <button :disabled="busy" @click="resolveProposal(turn, false)">
                   {{ t('取消') }}
@@ -475,12 +553,32 @@ async function send() {
             v-model="draft"
             rows="2"
             maxlength="16000"
-            :readonly="busy"
+            :readonly="busy || dictating"
             :placeholder="t('问问家里的物品…')"
             :aria-label="t('问问家里的物品…')"
-            @input="resize"
+            @input="voiceNotice = ''"
             @keydown.enter.exact="handleEnter"
           />
+          <Teleport to="body">
+            <div v-if="dictating && voiceState !== 'stopping'" class="voice-overlay">
+              <div class="voice-card" role="status">
+                <div class="wave" aria-hidden="true">
+                  <i
+                    v-for="(height, index) in voiceBars"
+                    :key="index"
+                    :style="{ height: height + 'px' }"
+                  ></i>
+                </div>
+                <b v-if="voiceState !== 'ended'">
+                  {{ voiceState === 'starting' ? t('正在准备麦克风…') : t('正在听，请说话…') }}
+                </b>
+                <span>{{ t('松开填入文字') }}</span>
+              </div>
+            </div>
+          </Teleport>
+          <small v-if="voiceNotice || voiceState === 'stopping'" role="status" class="voice-status">
+            {{ voiceNotice || t('正在完成识别…') }}
+          </small>
           <div class="toolbar">
             <button
               type="button"
@@ -491,6 +589,12 @@ async function send() {
               <AppIcon name="settings" :size="18" />
               {{ t('模型设置') }}
             </button>
+            <AppSwitch
+              :model-value="memory"
+              :label="t('记忆召回')"
+              :disabled="busy"
+              @update:model-value="setMemory"
+            />
             <AppSwitch v-model="inventory" :label="t('允许 AI 访问库存')" :disabled="busy" />
             <span class="muted">
               {{ t('上下文上限') }} {{ settings?.context }} tokens
@@ -501,14 +605,37 @@ async function send() {
               </template>
             </span>
             <button
+              type="button"
+              class="voice"
+              :class="{ recording: dictating }"
+              :disabled="busy || voiceState === 'stopping'"
+              :aria-label="t('按住说话')"
+              :title="t('按住说话')"
+              @pointerdown="pressVoice"
+              @pointerup="releaseVoice"
+              @pointercancel="interruptVoice"
+              @lostpointercapture="interruptVoice"
+              @contextmenu.prevent
+              @keydown.space.enter.prevent="pressVoice"
+              @keyup.space.enter.prevent="releaseVoice"
+              @keydown.esc="cancelVoice"
+              @blur="dictating && voiceState !== 'stopping' && cancelVoice()"
+            >
+              <AppIcon name="microphone" />
+              <span>{{ t('按住说话') }}</span>
+            </button>
+            <button
               class="primary"
               :aria-label="t('发送')"
               :title="t('发送')"
-              :disabled="busy || !draft.trim()"
+              :disabled="busy || dictating || !draft.trim()"
             >
               <AppIcon name="send" />
             </button>
           </div>
+          <small v-if="memory" class="muted memory-note">
+            {{ t('检索同一服务商下的历史提问，将相关原文发送给当前模型。') }}
+          </small>
           <small v-if="inventory" class="muted">
             {{ t('按需发送物品、位置及到期信息，变更需确认。发送新消息会取消待确认操作。') }}
           </small>
@@ -535,6 +662,30 @@ async function send() {
 </template>
 
 <style scoped>
+.memory-note {
+  display: block;
+  margin-top: 6px;
+}
+.recall {
+  font-size: 12px;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.recall summary {
+  color: var(--blue);
+  cursor: pointer;
+}
+.recall blockquote {
+  max-width: 34rem;
+  margin: 8px 0;
+  border-left: 2px solid var(--outline);
+  padding: 4px 12px;
+}
+.recall small {
+  display: block;
+  margin-top: 4px;
+}
+
 .workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -651,11 +802,80 @@ textarea::placeholder {
   background: var(--tint);
   color: var(--blue);
 }
+.voice-status {
+  display: block;
+  color: var(--blue);
+  margin: 4px;
+}
+.toolbar .voice {
+  margin-left: auto;
+  background: var(--tint);
+  color: var(--blue);
+}
+.toolbar .voice:hover {
+  box-shadow: 0 0 0 2px var(--outline);
+}
+.toolbar .voice.recording {
+  background: #c73246;
+  color: white;
+}
+.voice-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  background: rgb(15 26 50 / 14%);
+}
+.voice-card {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 22px 26px;
+  border-radius: 24px;
+  background: rgb(20 33 60 / 94%);
+  box-shadow: 0 16px 55px #101e4240;
+  color: white;
+  backdrop-filter: blur(14px);
+}
+.voice-card span {
+  font-size: 13px;
+  color: #c9d8f7;
+}
+.wave {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 68px;
+  margin-bottom: 8px;
+}
+.wave i {
+  width: 3px;
+  border-radius: 4px;
+  background: #97dfff;
+  transition: height 55ms linear;
+}
+.toolbar .voice {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  height: 40px;
+  border-radius: 20px;
+  gap: 6px;
+}
 .toolbar .primary {
-  margin: 0 0 0 auto;
+  flex: none;
+  padding: 0;
   width: 40px;
   height: 40px;
   border-radius: 50%;
+}
+@media (max-width: 540px) {
+  .toolbar .voice {
+    padding-inline: 10px;
+  }
 }
 @media (max-width: 540px) {
   .toolbar > .muted {

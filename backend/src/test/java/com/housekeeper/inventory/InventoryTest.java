@@ -13,6 +13,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+    "HK_VECTOR_URL=",
     "spring.datasource.url=jdbc:h2:mem:inventory;MODE=MySQL;DB_CLOSE_DELAY=-1",
     "HK_INITIAL_ADMIN_PASSWORD=admin", "USER_ADMIN_TOKEN=test-admin", "spring.sql.init.mode=always"
 })

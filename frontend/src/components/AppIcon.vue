@@ -17,6 +17,7 @@ const paths = {
   rooms: 'M3 21V10l9-8 9 8v11H3M9 21v-8h6v8',
   expiry: 'M5 16V10a7 7 0 0 1 14 0v6l2 2H3zM10 21q2 2 4 0',
   plan: 'M3 3h18v18H3zM12 3v11M12 18v3M12 11h4M20 11h1',
+  microphone: 'M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 11v1a7 7 0 0 0 14 0v-1M12 19v3',
   send: 'M12 20V4m-7 7 7-7 7 7',
   assistant:
     'M7 18l-4 3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H7ZM12 6l1.3 3.2L17 10.5l-3.7 1.3L12 15l-1.3-3.2L7 10.5l3.7-1.3Z',

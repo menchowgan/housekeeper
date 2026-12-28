@@ -25,6 +25,22 @@ services:
       retries: 30
       start_period: 30s
 
+  vectors:
+    <<: *service
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: housekeeper_vectors
+      POSTGRES_PASSWORD: ${HK_PG_ADMIN_PASSWORD:?Use ./stack}
+      HK_VECTOR_PASSWORD: ${HK_VECTOR_PASSWORD:?Use ./stack}
+    volumes:
+      - vector-data:/var/lib/postgresql/data
+      - ./init-vectors.sql:/docker-entrypoint-initdb.d/10-vectors.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=$$HK_VECTOR_PASSWORD psql -h 127.0.0.1 -U hk_vector -d housekeeper_vectors -c 'SELECT 1 FROM chat_vectors LIMIT 0'"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   redis:
     <<: *service
     image: redis:7-alpine
@@ -44,6 +60,10 @@ services:
       SERVER_ADDRESS: 0.0.0.0
       HK_CONFIG_KEY: ${HK_CONFIG_KEY:?Use ./stack}
       AI_ENDPOINT: ${AI_ENDPOINT:-https://api.openai.com/v1/chat/completions}
+      HK_VECTOR_URL: jdbc:postgresql://vectors:5432/housekeeper_vectors
+      HK_VECTOR_PASSWORD: ${HK_VECTOR_PASSWORD:?Use ./stack}
+      HK_EMBED_URL: ${HK_EMBED_URL:-http://host.docker.internal:11434/api/embed}
+      HK_EMBED_MODEL: ${HK_EMBED_MODEL:-qwen3-embedding:0.6b}
       AI_MODEL: ${AI_MODEL:-gpt-5-mini}
       SERVER_SERVLET_SESSION_COOKIE_NAME: HK${COMPOSE_PROJECT_NAME}
       USER_ADMIN_TOKEN: ${USER_ADMIN_TOKEN:-}
@@ -86,5 +106,6 @@ services:
       timeout: 5s
       retries: 12
 volumes:
+  vector-data:
   mysql-data:
   redis-data:

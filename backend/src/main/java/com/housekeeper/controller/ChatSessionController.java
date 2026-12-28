@@ -13,11 +13,13 @@ import tools.jackson.databind.*;
 @RestController
 @RequestMapping("/api/assistant/sessions")
 public class ChatSessionController {
+    private final PgMemoryStore vectors;
     private final CurrentAccount account;
     private final JdbcTemplate db;
     private final ObjectMapper json;
 
-    public ChatSessionController(CurrentAccount account, JdbcTemplate db, ObjectMapper json) {
+    public ChatSessionController(CurrentAccount account, JdbcTemplate db, ObjectMapper json, PgMemoryStore vectors) {
+        this.vectors = vectors;
         this.account = account;
         this.db = db;
         this.json = json;
@@ -54,7 +56,7 @@ public class ChatSessionController {
 
     @PutMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void save(@PathVariable String id, @Valid @RequestBody Update input) {
+    public void save(@PathVariable String id, @Valid @RequestBody Update input) {
         String question = input.turns().isEmpty() ? "" : input.turns().getFirst().question();
         String title = question.substring(0, question.offsetByCodePoints(0, Math.min(60, question.codePointCount(0, question.length()))));
         int count = db.update("""
@@ -62,6 +64,7 @@ public class ChatSessionController {
                 WHERE id=? AND owner_id=? AND revision=?
                 """, title, json.writeValueAsString(input.turns()), id, account.id(), input.revision());
         if (count == 0) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        if (input.turns().isEmpty()) vectors.remove(account.id(),id,0);
     }
 
     @DeleteMapping("/{id}")
@@ -69,5 +72,6 @@ public class ChatSessionController {
     void delete(@PathVariable String id) {
         if (db.update("DELETE FROM assistant_sessions WHERE id=? AND owner_id=?", id, account.id()) == 0)
             throw new ResourceNotFoundException();
+        vectors.remove(account.id(),id,0);
     }
 }
