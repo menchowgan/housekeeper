@@ -13,7 +13,8 @@ import { useSubmit } from '../composables/useSubmit'
 import PageHeader from '../components/PageHeader.vue'
 import { inventory, memory, debug } from '../stores/assistantPreferences'
 import AppIcon from '../components/AppIcon.vue'
-import { review, type Proposal } from './inventoryProposal'
+import StockConfirmation from '../components/StockConfirmation.vue'
+import { confirmStock, review, type Entry, type Proposal } from './inventoryProposal'
 import { locale, t } from '../i18n'
 
 const { busy, error, run } = useSubmit()
@@ -85,11 +86,16 @@ function clearDiagnostics() {
 watch(debug, clearDiagnostics)
 watch([inventory, memory], clearDiagnostics)
 
-function resolveProposal(turn: Turn, confirm: boolean) {
+function resolveProposal(turn: Turn, confirm: boolean, stock?: Entry[]) {
   run(async () => {
     if (!turn.proposal || !inventory.value) return
-    if (confirm) await review(turn.proposal, turn.answer)
-    turn.answer += '\n' + (confirm ? t('已执行') : t('已取消'))
+    if (confirm && turn.proposal.change.action === 'add') {
+      if (!stock) return
+      turn.answer = (await confirmStock(stock)) + '\n' + t('已入库')
+    } else {
+      if (confirm) await review(turn.proposal, turn.answer)
+      turn.answer += '\n' + (confirm ? t('已执行') : t('已取消'))
+    }
     turn.proposal = undefined
     await saveSession()
   })
@@ -597,9 +603,16 @@ async function send(replace = false) {
                   <template v-else>{{ t('本轮 Token 用量未知') }}</template>
                 </small>
               </strong>
-              <p v-if="turn.proposal" class="answer">{{ turn.answer }}</p>
+              <StockConfirmation
+                v-if="inventory && turn.proposal?.change.action === 'add'"
+                :proposal="turn.proposal"
+                :busy="busy"
+                @confirm="resolveProposal(turn, true, $event)"
+                @cancel="resolveProposal(turn, false)"
+              />
+              <p v-else-if="turn.proposal" class="answer">{{ turn.answer }}</p>
               <MarkdownReply v-else :source="turn.answer" />
-              <div class="reply-actions">
+              <div v-if="turn.proposal?.change.action !== 'add'" class="reply-actions">
                 <button @click="copyReply(turn)">
                   {{ copied === turn ? t('已复制') : t('复制回复') }}
                 </button>
@@ -654,7 +667,10 @@ async function send(replace = false) {
                 </svg>
                 {{ t('运行详情') }} · {{ turn.diagnostic.trace.totalMs }} ms
               </button>
-              <div v-if="turn.proposal && inventory" class="actions">
+              <div
+                v-if="turn.proposal && inventory && turn.proposal.change.action !== 'add'"
+                class="actions"
+              >
                 <button :disabled="busy" @click="resolveProposal(turn, false)">
                   {{ t('取消') }}
                 </button>

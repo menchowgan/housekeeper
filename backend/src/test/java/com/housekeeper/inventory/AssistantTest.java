@@ -78,14 +78,21 @@ class AssistantTest {
                     response = json.writeValueAsBytes(java.util.Map.of("usage",java.util.Map.of("prompt_tokens",50,"completion_tokens",8),"choices",java.util.List.of(java.util.Map.of(
                         "message",java.util.Map.of("role","assistant","tool_calls",java.util.List.of(java.util.Map.of(
                             "id","a","type","function","function",java.util.Map.of("name","inventory","arguments",
+                            messages.get(3).path("content").asString().startsWith("stock") ? "{\"query\":\"rooms\",\"keyword\":\"厨房\"}" :
                             "{\"query\":\"search\",\"keyword\":\"milk\"}"))))))));
                 }
-                if (messages.size()==6 && messages.get(3).path("content").asString().equals("update")) {
+                if (messages.size()==6 && java.util.Set.of("stock","stockBatch","update").contains(messages.get(3).path("content").asString())) {
                     long id = json.readTree(messages.get(5).get("content").asString()).get("results").get(0).get("id").asLong();
                     response = json.writeValueAsBytes(java.util.Map.of("choices",java.util.List.of(java.util.Map.of(
                         "message",java.util.Map.of("tool_calls",java.util.List.of(java.util.Map.of(
                             "function",java.util.Map.of("name","propose","arguments",
-                            json.writeValueAsString(java.util.Map.of("action","update","id",id,"quantity",3))))))))));
+                            json.writeValueAsString(messages.get(3).path("content").asString().equals("stockBatch") ?
+                                java.util.Map.of("action","add","items",java.util.List.of(
+                                    java.util.Map.of("roomId",id,"name","鸡蛋","quantity",6),
+                                    java.util.Map.of("roomId",id,"name","面包","quantity",1))) :
+                                messages.get(3).path("content").asString().equals("stock") ?
+                                java.util.Map.of("action","add","roomId",id,"name","鸡蛋","quantity",6) :
+                                java.util.Map.of("action","update","id",id,"quantity",3))))))))));
                 }
                 exchange.sendResponseHeaders(valid ? 200 : 401, response.length);
                 exchange.getResponseBody().write(response);
@@ -404,6 +411,25 @@ class AssistantTest {
         var proposal = suggested.get("proposal");
         assertEquals(3,proposal.get("change").get("quantity").asInt());
         assertEquals(1,call("GET","items/"+proposal.get("before").get("id").asLong(),"",200).get("quantity").asInt());
+        long kitchen = call("POST","rooms","{\"name\":\"厨房\"}",201).get("id").asLong();
+        var draft = call("POST","assistant/chat",debug.replace("牛奶在哪","stock"),200);
+        assertEquals(kitchen,draft.at("/proposal/change/roomId").asLong());
+        assertEquals("鸡蛋",draft.at("/proposal/change/name").asString());
+        assertEquals(6,draft.at("/proposal/change/quantity").asInt());
+        assertEquals(0,call("GET","items?roomId="+kitchen,"",200).size());
+        var batch = call("POST","assistant/chat",debug.replace("牛奶在哪","stockBatch"),200);
+        assertEquals(2,batch.at("/proposal/change/items").size());
+        long study = call("POST","rooms","{\"name\":\"书房\"}",201).get("id").asLong();
+        String data = """
+                {"items":[{"name":"鸡蛋","quantity":8,"roomId":%d},{"name":"纸巾","quantity":2,"roomId":%d}]}
+                """;
+        call("POST","items/batch",data.formatted(kitchen,999999999L),404);
+        call("POST","items/batch",data.formatted(kitchen,study).replace(":8,",":0,"),400);
+        assertEquals(0,call("GET","items?roomId="+kitchen,"",200).size());
+        var savedBatch = call("POST","items/batch",data.formatted(kitchen,study),201);
+        assertEquals(8,savedBatch.at("/0/quantity").asInt());
+        assertEquals(kitchen,savedBatch.at("/0/roomId").asLong());
+        assertEquals(study,savedBatch.at("/1/roomId").asLong());
         assertEquals(140,call("POST","assistant/chat",chat.replace("true","false"),200).at("/usage/total").asInt());
         assertFalse(sent.get().has("tools"));
         assertFalse(sent.get().toString().contains("milk"));

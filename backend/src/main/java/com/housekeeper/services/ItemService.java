@@ -3,6 +3,7 @@ package com.housekeeper.services;
 import static com.housekeeper.services.ResourceNotFoundException.required;
 
 import com.housekeeper.dto.ItemInput;
+import com.housekeeper.dto.StockEntry;
 import com.housekeeper.model.Item;
 import com.housekeeper.model.Assignment;
 import com.housekeeper.mappers.GeneratedKey;
@@ -36,6 +37,19 @@ public class ItemService {
         mapper.createItem(account.id(), input, key);
         locate(key.id, input);
         return item(key.id);
+    }
+
+    public List<Item> createBatch(List<StockEntry> entries) {
+        var saved = new java.util.ArrayList<Item>();
+        for (var entry : entries) {
+            Item item = createItem(entry.input());
+            // Furniture may have moved since the user reviewed the draft.
+            if (!entry.roomId().equals(item.roomId()))
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.CONFLICT, "Furniture location changed");
+            saved.add(item);
+        }
+        return saved;
     }
 
     public Item updateItem(long id, ItemInput input) {

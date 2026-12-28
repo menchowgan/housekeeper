@@ -1,6 +1,7 @@
 package com.housekeeper.services;
 
 import com.housekeeper.mappers.*;
+import com.housekeeper.dto.StockEntry;
 import com.housekeeper.model.*;
 import java.time.LocalDate;
 import java.util.*;
@@ -25,6 +26,13 @@ public class InventoryTools {
             String[] parts = field.split(":");
             properties.put(parts[0], Map.of("type",parts.length == 2 ? "integer" : "string"));
         }
+        if ("propose".equals(name)) {
+            var entry = new LinkedHashMap<>(properties);
+            entry.keySet().removeAll(List.of("action","id"));
+            properties.put("items",Map.of("type","array","minItems",1,"maxItems",30,
+                    "items",Map.of("type","object","properties",entry,
+                                   "required",List.of("name","quantity","roomId"))));
+        }
         return Map.of("type","function","function", Map.of("name",name,"description",description,
                 "parameters",Map.of("type","object","properties",properties,"required",List.of(key))));
     }
@@ -32,12 +40,12 @@ public class InventoryTools {
     static final List<Object> TOOLS = List.of(
         tool("inventory","Read matching stock only. Use exact item id for detail. Expiring includes overdue, default 7 days. Offset pages of 10.",
              "query","search detail expiring rooms furniture stats","keyword room furniture id:i days:i offset:i"),
-        tool("propose","Suggest ONE change only on explicit request. Query existing item first. Use absolute quantity, ISO expiresOn, verified location ids. Omit unchanged fields.",
+        tool("propose","Only on explicit request. For multiple additions use one action=add with items array only. For add look up room first; for other actions query existing item first. Use absolute quantity, ISO expiresOn, verified location ids. Omit unchanged fields.",
              "action","add update move delete","id:i name quantity:i expiresOn roomId:i furnitureId:i")
     );
 
     record Query(String query, String keyword, String room, String furniture, Long id, Integer days, Integer offset) {}
-    record Change(String action, Long id, String name, Integer quantity, LocalDate expiresOn, Long roomId, Long furnitureId) {}
+    record Change(String action, Long id, String name, Integer quantity, LocalDate expiresOn, Long roomId, Long furnitureId, List<StockEntry> items) {}
     record Row(long id, String name, int quantity, Long roomId, String room, Long furnitureId,
                String furniture, LocalDate expiresOn, Long daysRemaining) {}
     record Proposal(Change change, Row before) {}
@@ -78,6 +86,16 @@ public class InventoryTools {
 
     Proposal propose(Change c, Map<Long,Row> seen) {
         boolean add = "add".equals(c.action());
+        if (c.items()!=null) {
+            if (!add || c.id()!=null || c.name()!=null || c.quantity()!=null || c.roomId()!=null
+                    || c.furnitureId()!=null || c.expiresOn()!=null || c.items().isEmpty() || c.items().size()>30)
+                throw new AssistantService.ProviderFailure();
+            for (var entry : c.items()) {
+                if (entry==null || entry.name()==null || entry.name().isBlank() || entry.name().length()>100)
+                    throw new AssistantService.ProviderFailure();
+            }
+            return new Proposal(c,null);
+        }
         if (c.action()==null || !Set.of("add","update","move","delete").contains(c.action())
                 || (add ? c.name()==null || c.id()!=null : !seen.containsKey(c.id()))
                 || c.name()!=null && (c.name().isBlank() || c.name().length()>100)

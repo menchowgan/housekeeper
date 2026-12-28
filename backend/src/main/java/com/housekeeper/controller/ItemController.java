@@ -1,6 +1,9 @@
 package com.housekeeper.controller;
 
 import com.housekeeper.dto.ItemInput;
+import com.housekeeper.dto.StockEntry;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import com.housekeeper.model.Item;
 import com.housekeeper.model.Assignment;
 import com.housekeeper.services.ItemService;
@@ -31,6 +34,14 @@ public class ItemController {
     @PostMapping("/items")
     @ResponseStatus(HttpStatus.CREATED)
     public Item createItem(@Valid @RequestBody ItemInput input) { return service.createItem(input); }
+
+    public record Batch(@NotNull @Size(min=1, max=30) List<@NotNull @Valid StockEntry> items) {}
+
+    @PostMapping("/items/batch")
+    @ResponseStatus(HttpStatus.CREATED)
+    public List<Item> createBatch(@Valid @RequestBody Batch input) {
+        return service.createBatch(input.items());
+    }
 
     @PutMapping("/items/{id}")
     public Item updateItem(@PathVariable long id, @Valid @RequestBody ItemInput input) {
