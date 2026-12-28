@@ -38,6 +38,45 @@ interface Turn {
 const turns = ref<Turn[]>([])
 const inspected = ref<DebugTurn>()
 const failedStage = ref('')
+const away = ref(false)
+const generating = ref(false)
+const interrupted = ref<{ question: string; text: string; replace: boolean; stopped: boolean }>()
+const copied = ref<Turn>()
+const manualCopy = ref('')
+let copyTimer: number | undefined
+onBeforeUnmount(() => window.clearTimeout(copyTimer))
+async function copyReply(turn: Turn) {
+  try {
+    await navigator.clipboard.writeText(turn.answer)
+    copied.value = turn
+    window.clearTimeout(copyTimer)
+    copyTimer = window.setTimeout(() => (copied.value = undefined), 1800)
+  } catch {
+    manualCopy.value = turn.answer
+  }
+}
+function fill(text: string) {
+  if (busy.value || dictating.value || draft.value.trim()) return
+  draft.value = text
+  editor.value?.focus()
+}
+function trackScroll() {
+  const el = history.value
+  if (el) away.value = el.scrollHeight - el.scrollTop - el.clientHeight > 80
+}
+function dismissInterruption() {
+  interrupted.value = undefined
+  error.value = ''
+}
+function stopGeneration() {
+  controller?.abort()
+}
+function resetInteraction() {
+  interrupted.value = undefined
+  copied.value = undefined
+  manualCopy.value = ''
+  away.value = false
+}
 function clearDiagnostics() {
   inspected.value = undefined
   failedStage.value = ''
@@ -191,6 +230,7 @@ function remember() {
 }
 
 function showSession(id = '', messages: Turn[] = [], version = 0) {
+  resetInteraction()
   clearDiagnostics()
   current.value = id
   revision = version
@@ -279,6 +319,7 @@ function deleteSession() {
 
 function clearChat() {
   void run(async () => {
+    resetInteraction()
     turns.value = []
     await saveSession()
   })
@@ -287,6 +328,7 @@ function clearChat() {
 watch(
   () => settings.value?.provider,
   (provider) => {
+    resetInteraction()
     sessions.value = []
     turns.value = []
     current.value = ''
@@ -332,13 +374,17 @@ function cancelPending() {
 }
 watch(inventory, cancelPending)
 
-async function send() {
-  const question = draft.value.trim()
+async function send(replace = false) {
+  const last = turns.value[turns.value.length - 1]
+  if (replace && (!last || last.proposal || draft.value.trim())) return
+  const question = replace ? last.question : draft.value.trim()
   if (!question || busy.value || dictating.value) return
   if (!settings.value?.hasKey) {
     openSettings('model')
     return
   }
+  interrupted.value = undefined
+  failedStage.value = ''
   cancelPending()
   partial.value = ''
   const memoryAtSend = memory.value
@@ -349,11 +395,15 @@ async function send() {
   resize()
   await scrollChat()
   await run(async () => {
-    if (!current.value) await createSession()
     controller = new AbortController()
+    const signal = controller.signal
+    generating.value = true
+    if (!current.value) await createSession()
+    if (signal.aborted) return
     const reveal = createReveal(controller.signal)
     const inventoryAtSend = inventory.value
-    const eligible = turns.value.filter((turn) => inventoryAtSend || !turn.inventory)
+    const context = replace ? turns.value.slice(0, -1) : turns.value
+    const eligible = context.filter((turn) => inventoryAtSend || !turn.inventory)
     const sent = eligible.slice(-Math.min(50, settings.value!.rounds))
     const started = performance.now()
     let clientFirst: number | undefined
@@ -397,14 +447,17 @@ async function send() {
             trace: result.audit,
             clientMs: elapsed(),
             clientFirst,
-            excluded: turns.value.length - eligible.length,
+            excluded: context.length - eligible.length,
             trimmed: eligible.length - sent.length,
           }
         : undefined
     if (result.proposal) reveal.stop()
     else await reveal.drain()
+    if (signal.aborted) return
     const proposal = inventory.value ? result.proposal : undefined
     const answer = proposal ? await review(proposal) : result.answer
+    if (signal.aborted) return
+    if (replace) turns.value.pop()
     turns.value.push({
       question,
       answer,
@@ -416,12 +469,19 @@ async function send() {
     })
   })
   if (turns.value.length > 20) turns.value[turns.value.length - 21].diagnostic = undefined
+  const stopped = controller?.signal.aborted ?? false
+  generating.value = false
   controller = undefined
+  if (stopped) error.value = ''
+  if (stopped || error.value) {
+    interrupted.value = { question, text: partial.value, replace, stopped }
+    if (!replace) draft.value = question
+  }
   pending.value = ''
   partial.value = ''
-  if (error.value) draft.value = question
-  else await run(() => saveSession(memoryAtSend && memory.value))
-  await scrollChat()
+  if (!interrupted.value) await run(() => saveSession(memoryAtSend && memory.value))
+  if (!away.value) await scrollChat()
+  else await nextTick(trackScroll)
   if (editor.value) {
     resize()
     editor.value.focus({ preventScroll: true })
@@ -492,13 +552,31 @@ async function send() {
         />
       </component>
       <div class="conversation">
-        <section ref="history" class="chat" role="log" :aria-label="t('AI助手')">
+        <section
+          ref="history"
+          @scroll="trackScroll"
+          class="chat"
+          role="log"
+          :aria-label="t('AI助手')"
+        >
           <div v-if="!turns.length && !pending" class="intro">
             <img src="../assets/assistant-bot.svg" width="144" height="128" alt="" />
             <h2>{{ t('今天想了解什么？') }}</h2>
             <button v-if="!settings?.hasKey" @click="openSettings('model')">
               {{ t('请先在模型设置中填写 API Key') }}
             </button>
+            <div v-else class="quick">
+              <button
+                v-for="label in inventory
+                  ? [t('未来七天有哪些物品到期？'), t('帮我检查需要补货的物品')]
+                  : [t('帮我制定一周清洁计划'), t('厨房收纳有哪些技巧？')]"
+                :key="label"
+                :disabled="busy || dictating || !!draft.trim()"
+                @click="fill(label)"
+              >
+                {{ label }}
+              </button>
+            </div>
           </div>
           <template v-for="(turn, index) in turns" :key="index">
             <p class="question">{{ turn.question }}</p>
@@ -521,6 +599,22 @@ async function send() {
               </strong>
               <p v-if="turn.proposal" class="answer">{{ turn.answer }}</p>
               <MarkdownReply v-else :source="turn.answer" />
+              <div class="reply-actions">
+                <button @click="copyReply(turn)">
+                  {{ copied === turn ? t('已复制') : t('复制回复') }}
+                </button>
+                <template v-if="index === turns.length - 1 && !turn.proposal">
+                  <button
+                    :disabled="busy || dictating || !!draft.trim()"
+                    @click="fill(turn.question)"
+                  >
+                    {{ t('编辑后追问') }}
+                  </button>
+                  <button :disabled="busy || dictating || !!draft.trim()" @click="send(true)">
+                    {{ t('重新生成') }}
+                  </button>
+                </template>
+              </div>
               <div v-if="turn.recall" class="recall muted">
                 <span v-if="turn.recall.unavailable">
                   {{ t('记忆检索暂不可用，本轮未使用记忆') }}
@@ -585,6 +679,25 @@ async function send() {
             </div>
             <p v-else class="muted">{{ t('正在回复…') }}</p>
           </template>
+          <div v-if="interrupted" role="status">
+            <strong>{{ interrupted.stopped ? t('已停止生成') : t('回复中断') }}</strong>
+            <MarkdownReply v-if="interrupted.text" :source="interrupted.text" />
+            <div class="reply-actions">
+              <button
+                :disabled="
+                  busy ||
+                  dictating ||
+                  (interrupted.replace ? !!draft.trim() : draft.trim() !== interrupted.question)
+                "
+                @click="send(interrupted.replace)"
+              >
+                {{ t('重试') }}
+              </button>
+              <button @click="dismissInterruption">
+                {{ t('关闭') }}
+              </button>
+            </div>
+          </div>
           <div v-if="unsaved" role="alert">
             {{ unsaved }}
             <button :disabled="busy" @click="run(saveSession)">{{ t('重试') }}</button>
@@ -594,7 +707,10 @@ async function send() {
             <small v-if="debug && failedStage">{{ t('失败阶段') }} · {{ failedStage }}</small>
           </p>
         </section>
-        <form class="composer" @submit.prevent="send">
+        <form class="composer" @submit.prevent="send()">
+          <button v-if="away" type="button" class="jump" @click="scrollChat">
+            ↓ {{ t('回到底部') }}
+          </button>
           <textarea
             ref="editor"
             v-model="draft"
@@ -665,6 +781,17 @@ async function send() {
               <span>{{ t('按住说话') }}</span>
             </button>
             <button
+              v-if="generating"
+              type="button"
+              class="primary"
+              :aria-label="t('停止生成')"
+              :title="t('停止生成')"
+              @click="stopGeneration"
+            >
+              <span class="stop-square"></span>
+            </button>
+            <button
+              v-else
               class="primary"
               :aria-label="t('发送')"
               :title="t('发送')"
@@ -677,6 +804,14 @@ async function send() {
       </div>
     </div>
   </div>
+  <BaseDialog v-if="manualCopy" :title="t('手动复制')" @close="manualCopy = ''">
+    <textarea
+      readonly
+      :value="manualCopy"
+      rows="8"
+      @focus="($event.target as HTMLTextAreaElement).select()"
+    />
+  </BaseDialog>
   <ChatAuditPanel v-if="debug && inspected" :run="inspected" @close="inspected = undefined" />
   <MemoryPanel
     v-if="managing && settings"
@@ -814,7 +949,48 @@ async function send() {
     gap: 10px;
   }
 }
+.reply-actions,
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.quick {
+  justify-content: center;
+}
+.reply-actions button,
+.jump {
+  font-size: 12px;
+  padding: 5px 10px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+}
+.reply-actions button:hover,
+.quick button,
+.jump {
+  background: var(--tint);
+  color: var(--blue);
+  border-radius: 16px;
+}
+.jump {
+  position: absolute;
+  bottom: calc(100% + 24px);
+  left: 50%;
+  transform: translateX(-50%);
+  border-color: var(--outline);
+  z-index: 1;
+  white-space: nowrap;
+}
+.stop-square {
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  background: currentColor;
+}
 .composer {
+  position: relative;
   background: var(--surface);
   border: 1px solid var(--outline);
   border-radius: 18px;
