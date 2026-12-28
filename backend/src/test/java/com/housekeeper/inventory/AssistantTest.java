@@ -28,6 +28,7 @@ class AssistantTest {
     private static final ObjectMapper json = new ObjectMapper();
     private static final AtomicReference<JsonNode> sent = new AtomicReference<>();
     private static HttpServer provider;
+    private static final java.util.concurrent.CountDownLatch firstToken = new java.util.concurrent.CountDownLatch(1);
     @Autowired JdbcTemplate db;
     @MockitoSpyBean ModelCatalog catalog;
     @Value("${local.server.port}") int port;
@@ -47,6 +48,29 @@ class AssistantTest {
                     {"choices":[{"message":{"content":"厨房"}}],"usage":{"prompt_tokens":120,"completion_tokens":20,"total_tokens":140}}
                     """.getBytes(StandardCharsets.UTF_8);
                 var messages = sent.get().path("messages");
+                if (sent.get().path("stream").asBoolean(false)) {
+                    exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
+                    exchange.sendResponseHeaders(200, 0);
+                    var out = exchange.getResponseBody();
+                    out.write("""
+                        data: {"choices":[{"delta":{"content":"厨"}}]}
+
+                        """.getBytes(StandardCharsets.UTF_8));
+                    out.flush();
+                    try {
+                        if (!firstToken.await(5, java.util.concurrent.TimeUnit.SECONDS)) return;
+                    } catch (InterruptedException e) { throw new java.io.IOException(e); }
+                    if (messages.get(1).path("content").asString().equals("disconnect")) return;
+                    out.write("""
+                        data: {"choices":[{"delta":{"content":"房"}}]}
+
+                        data: {"choices":[],"usage":{"total_tokens":42}}
+
+                        data: [DONE]
+
+                        """.getBytes(StandardCharsets.UTF_8));
+                    return;
+                }
                 if (sent.get().has("tools") && messages.size()==4 && path.equals("/chat")) {
                     assertFalse(messages.toString().contains("milk"));
                     response = json.writeValueAsBytes(java.util.Map.of("usage",java.util.Map.of("prompt_tokens",50,"completion_tokens",8),"choices",java.util.List.of(java.util.Map.of(
@@ -91,6 +115,54 @@ class AssistantTest {
            {"question":"old","answer":"old answer"},{"question":"hello","answer":"hi"}]}
         """;
 
+    private void checkStream(String question) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/assistant/chat"))
+                .header("Content-Type","application/json").header("X-Chat-Stream","true")
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(
+                        java.util.Map.of("question", question, "inventory", false, "history", java.util.List.of())))).build();
+        var response = client.send(request, HttpResponse.BodyHandlers.ofLines());
+        assertEquals(200, response.statusCode());
+        try (var lines = response.body()) {
+            var events = lines.iterator();
+            assertEquals("厨", json.readTree(events.next()).get("delta").asString());
+            firstToken.countDown();
+            if (question.equals("disconnect")) {
+                assertTrue(json.readTree(events.next()).get("error").asBoolean());
+            } else {
+                assertEquals("房", json.readTree(events.next()).get("delta").asString());
+                var done = json.readTree(events.next()).get("done");
+                assertEquals("厨房", done.get("answer").asString());
+                assertEquals(42, done.at("/usage/total").asInt());
+            }
+            assertFalse(events.hasNext());
+        }
+    }
+
+    @Test void sessionLifecycle() throws Exception {
+        String path = "assistant/sessions";
+        String list = path + "?provider=openai";
+        call("GET", list, "", 401);
+        call("POST","auth/register",first.replace("alice","chatowner"),201);
+        String id = call("POST",path,"{\"provider\":\"openai\"}",201).get("id").asString();
+        String url = path + "/" + id;
+        String update = """
+                {"revision":0,"turns":[{"question":"你好","answer":"Hello","inventory":false}]}
+                """;
+        call("PUT",url,update,204);
+        call("PUT",url,update,409);
+        assertEquals("你好", call("GET",list,"",200).at("/0/title").asString());
+        assertEquals("Hello", call("GET",url,"",200).at("/turns/0/answer").asString());
+        assertTrue(call("GET",path+"?provider=qwen","",200).isEmpty());
+        call("POST","auth/register",first.replace("alice","chatother"),201);
+        assertTrue(call("GET",list,"",200).isEmpty());
+        call("GET",url,"",404);
+        call("DELETE",url,"",404);
+        call("PUT",url,update.replace("0","1"),409);
+        call("POST","auth/login",first.replace("alice","chatowner"),200);
+        call("DELETE",url,"",204);
+        call("GET",url,"",404);
+    }
+
     @Test void accountAndChat() throws Exception {
         call("GET","assistant/settings","",401);
         call("POST","assistant/chat",chat,401);
@@ -101,6 +173,8 @@ class AssistantTest {
         call("PUT","assistant/settings",config.replace("0.4","3"),400);
         var saved = call("PUT","assistant/settings",config,200);
         assertTrue(saved.get("hasKey").asBoolean());
+        checkStream("stream");
+        checkStream("disconnect");
         assertFalse(saved.toString().contains("test-secret"));
         assertNotEquals("test-secret",db.queryForObject("SELECT api_key FROM user_ai_profiles WHERE user_id=?",String.class,user.get("id").asLong()));
         call("POST","auth/logout","{}",204);

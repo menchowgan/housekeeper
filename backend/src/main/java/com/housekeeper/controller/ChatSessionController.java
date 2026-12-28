@@ -1,0 +1,73 @@
+package com.housekeeper.controller;
+
+import com.housekeeper.services.*;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import java.util.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.*;
+
+@RestController
+@RequestMapping("/api/assistant/sessions")
+public class ChatSessionController {
+    private final CurrentAccount account;
+    private final JdbcTemplate db;
+    private final ObjectMapper json;
+
+    public ChatSessionController(CurrentAccount account, JdbcTemplate db, ObjectMapper json) {
+        this.account = account;
+        this.db = db;
+        this.json = json;
+    }
+
+    record Summary(String id, String title, long updatedAt) {}
+    record History(long revision, JsonNode turns) {}
+    record Create(@NotBlank @Size(max=32) String provider) {}
+    record Turn(@NotBlank @Size(max=16000) String question, @NotBlank String answer,
+                @NotNull Boolean inventory, AssistantService.Usage usage) {}
+    record Update(@PositiveOrZero long revision, @NotNull List<@NotNull @Valid Turn> turns) {}
+
+    @GetMapping
+    List<Summary> list(@RequestParam String provider) {
+        return db.query("SELECT id,title,updated_at FROM assistant_sessions WHERE owner_id=? AND provider=? ORDER BY updated_at DESC,id",
+                (rs, n) -> new Summary(rs.getString(1), rs.getString(2), rs.getTimestamp(3).getTime()), account.id(), provider);
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    Summary create(@Valid @RequestBody Create input) {
+        String id = UUID.randomUUID().toString();
+        db.update("INSERT INTO assistant_sessions(id,owner_id,provider,turns) VALUES(?,?,?,'[]')",
+                id, account.id(), input.provider());
+        return new Summary(id, "", System.currentTimeMillis());
+    }
+
+    @GetMapping("/{id}")
+    History get(@PathVariable String id) {
+        return db.query("SELECT revision,turns FROM assistant_sessions WHERE id=? AND owner_id=?",
+                (rs, n) -> new History(rs.getLong(1), json.readTree(rs.getString(2))), id, account.id())
+                .stream().findFirst().orElseThrow(ResourceNotFoundException::new);
+    }
+
+    @PutMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void save(@PathVariable String id, @Valid @RequestBody Update input) {
+        String question = input.turns().isEmpty() ? "" : input.turns().getFirst().question();
+        String title = question.substring(0, question.offsetByCodePoints(0, Math.min(60, question.codePointCount(0, question.length()))));
+        int count = db.update("""
+                UPDATE assistant_sessions SET title=?, turns=?, revision=revision+1, updated_at=CURRENT_TIMESTAMP(6)
+                WHERE id=? AND owner_id=? AND revision=?
+                """, title, json.writeValueAsString(input.turns()), id, account.id(), input.revision());
+        if (count == 0) throw new ResponseStatusException(HttpStatus.CONFLICT);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void delete(@PathVariable String id) {
+        if (db.update("DELETE FROM assistant_sessions WHERE id=? AND owner_id=?", id, account.id()) == 0)
+            throw new ResourceNotFoundException();
+    }
+}

@@ -153,6 +153,10 @@ public class AssistantService {
     public record Reply(String answer, InventoryTools.Proposal proposal, Usage usage) {}
 
     public Reply chat(long id, ChatInput input) {
+        return chat(id, input, null);
+    }
+
+    public Reply chat(long id, ChatInput input, java.util.function.Consumer<String> delta) {
         var c = ResourceNotFoundException.required(configs.find(id));
         var active = selected(c, configs.profiles(id));
         if ((input.provider() != null && !input.provider().equals(active.provider()))
@@ -161,6 +165,10 @@ public class AssistantService {
         if (active.apiKey() == null) throw new MissingKey();
         Map<String,Object> payload = new HashMap<>();
         payload.put("model", active.model());
+        if (delta != null) {
+            payload.put("stream", true);
+            payload.put("stream_options", Map.of("include_usage", true));
+        }
         var conversation = new ArrayList<Object>(messages(id, c, input));
         payload.put("messages", conversation);
         boolean enabled = Boolean.TRUE.equals(input.inventory());
@@ -176,7 +184,7 @@ public class AssistantService {
             for (int round=0; round<6; round++) {
                 if (round>0 && json.writeValueAsBytes(conversation).length > c.maxContext())
                     throw new ContextOverflow();
-                var response = send(provider, key, json.writeValueAsString(payload));
+                var response = send(provider, key, json.writeValueAsString(payload), delta);
                 usage = usage.plus(response.path("usage"));
                 var reply = response.path("choices").path(0).path("message");
                 var calls = reply.path("tool_calls");
@@ -206,13 +214,36 @@ public class AssistantService {
         }
     }
 
-    private JsonNode send(Provider provider, String key, String body) {
+    private JsonNode send(Provider provider, String key, String body, java.util.function.Consumer<String> delta) {
         var request = HttpRequest.newBuilder(provider.endpoint()).timeout(Duration.ofSeconds(45))
                 .header("Authorization", "Bearer " + key)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();
         try {
-            var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            var response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            try (var stream = response.body()) {
+                var timeout = new java.util.Timer(true);
+                timeout.schedule(new java.util.TimerTask() {
+                    public void run() {
+                        try { stream.close(); } catch (IOException ignored) {}
+                    }
+                }, 45000);
+                try {
+                    return readResponse(response, delta);
+                } finally {
+                    timeout.cancel();
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ProviderFailure();
+        } catch (IOException | tools.jackson.core.JacksonException e) {
+            throw new ProviderFailure();
+        }
+    }
+
+    private JsonNode readResponse(HttpResponse<java.io.InputStream> response,
+                                  java.util.function.Consumer<String> delta) throws IOException {
             switch (response.statusCode()) {
                 case 200 -> { }
                 case 401, 403 -> throw new KeyRejected();
@@ -220,12 +251,9 @@ public class AssistantService {
                 case 404 -> throw new ModelUnavailable();
                 default -> throw new ProviderFailure();
             }
+            if (delta != null && response.headers().firstValue("Content-Type").orElse("")
+                    .toLowerCase(Locale.ROOT).startsWith("text/event-stream"))
+                return new ChatStream(json, delta).read(response.body());
             return json.readTree(response.body());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new ProviderFailure();
-        } catch (IOException | tools.jackson.core.JacksonException e) {
-            throw new ProviderFailure();
-        }
     }
 }

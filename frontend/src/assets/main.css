@@ -377,28 +377,70 @@ form .primary {
   font-size: 13px;
   color: #60708e;
 }
-@media (max-width: 1100px) {
-  aside {
+aside > .nav-toggle {
+  position: absolute;
+  right: -14px;
+  top: 30px;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  justify-content: center;
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--outline);
+  border-radius: 50%;
+  box-shadow: 0 2px 6px #172b5414;
+}
+aside > .nav-toggle:hover,
+aside > .nav-toggle:focus-visible {
+  color: var(--blue);
+  background: var(--tint);
+}
+aside:not(.nav-collapsed) .nav-toggle svg {
+  transform: rotate(180deg);
+}
+@media (min-width: 821px) {
+  aside nav {
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  aside.nav-collapsed {
     width: 78px;
     padding: 0 10px;
   }
-  aside span,
-  aside p,
-  .account div {
+  .nav-collapsed span,
+  .nav-collapsed p {
     display: none;
   }
-  aside button,
-  .brand {
-    justify-content: center !important;
-    padding-left: 0 !important;
-    padding-right: 0 !important;
+  .nav-collapsed .brand,
+  .nav-collapsed nav a {
+    justify-content: center;
+    padding-inline: 0;
   }
-  .account .avatar {
-    display: block;
+  .nav-collapsed ~ header,
+  .nav-collapsed ~ main {
+    margin-left: 78px;
+  }
+}
+@media (min-width: 821px) and (prefers-reduced-motion: no-preference) {
+  aside {
+    transition: width 180ms ease, padding 180ms ease;
   }
   header,
   main {
-    margin-left: 78px;
+    transition: margin-left 180ms ease;
+  }
+  .nav-toggle svg {
+    transition: transform 180ms ease;
+  }
+}
+@media (max-width: 1100px) {
+  .account div {
+    display: none;
+  }
+  .account .avatar {
+    display: block;
   }
   .columns {
     grid-template-columns: 1.3fr 1fr;
@@ -451,6 +493,8 @@ form .primary {
   nav span {
     display: block;
   }
+  aside > .nav-toggle,
+  aside p,
   .brand,
   .account,
   header .muted,
@@ -595,12 +639,6 @@ nav a {
 }
 [data-theme='dark'] .danger {
   color: #ff9e98;
-}
-@media (max-width: 1100px) {
-  nav a {
-    justify-content: center;
-    padding-inline: 0;
-  }
 }
 @media (max-width: 820px) {
   nav a {

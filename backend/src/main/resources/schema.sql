@@ -138,3 +138,15 @@ CREATE TABLE IF NOT EXISTS furniture_items (
     FOREIGN KEY (item_id) REFERENCES items(id) ON DELETE CASCADE,
     FOREIGN KEY (furniture_id) REFERENCES floor_plan_elements(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS assistant_sessions (
+    id CHAR(36) PRIMARY KEY,
+    owner_id BIGINT NOT NULL,
+    provider VARCHAR(32) NOT NULL,
+    title VARCHAR(160) NOT NULL DEFAULT '',
+    turns LONGTEXT NOT NULL,
+    revision BIGINT NOT NULL DEFAULT 0,
+    updated_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    INDEX idx_chat_owner (owner_id, provider, updated_at),
+    FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -14,6 +14,31 @@ import AppIcon from './components/AppIcon.vue'
 import { load, due, rooms, items, furniture } from './stores/house'
 import { useSubmit } from './composables/useSubmit'
 const { busy, error, run } = useSubmit()
+const compactScreen = window.matchMedia('(max-width: 1100px)')
+const compact = ref(compactScreen.matches)
+const navPreference = ref<boolean>()
+const navCollapsed = computed(() => navPreference.value ?? compact.value)
+const navLabel = computed(() => t(navCollapsed.value ? '展开导航栏' : '收起导航栏'))
+watchEffect((cleanup) => {
+  const update = () => { compact.value = compactScreen.matches }
+  compactScreen.addEventListener('change', update)
+  cleanup(() => compactScreen.removeEventListener('change', update))
+})
+watch(() => account.value?.id, (id) => {
+  navPreference.value = undefined
+  if (!id) return
+  try {
+    const saved = localStorage.getItem('hk.nav.collapsed.' + id)
+    if (saved !== null) navPreference.value = saved === 'true'
+  } catch { /* Keep the responsive default. */ }
+}, { immediate: true })
+function toggleNavigation() {
+  navPreference.value = !navCollapsed.value
+  try {
+    localStorage.setItem('hk.nav.collapsed.' + account.value?.id, String(navPreference.value))
+  } catch { /* The toggle still works without storage. */ }
+}
+
 const changingPassword = ref(false)
 const menuOpen = ref(false)
 const menuRoot = ref<HTMLElement>()
@@ -105,7 +130,7 @@ watchEffect(() => {
     <RouterView v-if="route.name === 'login' || route.name === 'register'" :key="route.path" />
   </div>
   <template v-else>
-    <aside>
+    <aside :class="{ 'nav-collapsed': navCollapsed }">
       <div class="brand">
         <img src="./assets/logo.svg" alt="" />
         <span>
@@ -113,11 +138,27 @@ watchEffect(() => {
           <small>HOUSEKEEPER</small>
         </span>
       </div>
-      <nav>
+      <button
+        type="button"
+        class="nav-toggle"
+        aria-controls="primary-nav"
+        :aria-expanded="!navCollapsed"
+        :aria-label="navLabel"
+        :title="navLabel"
+        @click="toggleNavigation"
+      >
+        <AppIcon name="right" :size="16" />
+      </button>
+      <nav id="primary-nav">
         <template v-for="page in visiblePages" :key="page.name">
           <p v-if="page.name === 'overview'">{{ t('工作台') }}</p>
           <p v-if="page.name === 'plan'" class="tools-heading">{{ t('工具与设置') }}</p>
-          <RouterLink :to="page.path" exact-active-class="active" :aria-label="t(page.meta.title)">
+          <RouterLink
+            :to="page.path"
+            exact-active-class="active"
+            :aria-label="t(page.meta.title)"
+            :title="navCollapsed ? t(page.meta.title) : undefined"
+          >
             <AppIcon :name="page.name" />
             <span>{{ t(page.meta.title) }}</span>
           </RouterLink>

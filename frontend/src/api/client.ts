@@ -6,12 +6,18 @@ export async function request<T = void>(
   method = 'GET',
   data?: object,
   accountId = account.value?.id,
+  stream?: { delta: (text: string) => void; signal: AbortSignal },
 ): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' })
+  if (stream) {
+    headers.set('Accept', 'application/x-ndjson, application/json')
+    headers.set('X-Chat-Stream', 'true')
+  }
   if (accountId != null) headers.set('X-Account-Id', String(accountId))
   if (data) headers.set('Content-Type', 'application/json')
   const res = await fetch('/api' + path, {
     method,
+    signal: stream?.signal,
     headers,
     body: JSON.stringify(data),
     credentials: 'same-origin',
@@ -41,6 +47,8 @@ export async function request<T = void>(
       if (res.status === 404) throw new Error(t('该模型不可用，请选择其他模型'))
     }
     if (res.status === 403) throw new Error(t('没有操作权限'))
+    if (res.status === 409 && path.startsWith('/assistant/sessions/'))
+      throw new Error(t('会话已更改或删除，请刷新页面'))
     if (res.status === 409 && path === '/assistant/chat')
       throw new Error(t('模型选择已变化，请刷新后重试'))
     if (res.status === 409 && path === '/auth/register') throw new Error(t('用户名已被使用'))
@@ -54,6 +62,29 @@ export async function request<T = void>(
     if (res.status === 409) throw new Error(t('分区名称已存在'))
     if (res.status === 404) throw new Error(t('记录不存在，请刷新'))
     if (res.status === 400) throw new Error(t('请检查填写内容'))
+    throw new Error(t('无法连接服务，请重试'))
+  }
+  if (stream && res.headers.get('content-type')?.includes('application/x-ndjson')) {
+    const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader()
+    let buffer = ''
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done || accountId !== account.value?.id) break
+        const lines = (buffer + value).split('\n')
+        buffer = lines.pop()!
+        for (const line of lines) {
+          const event = JSON.parse(line)
+          if (event.done) return event.done as T
+          if (typeof event.delta !== 'string') throw new Error()
+          stream.delta(event.delta)
+        }
+      }
+    } catch {
+      throw new Error(t('模型请求失败，请检查密钥、额度和服务状态'))
+    } finally {
+      await reader.cancel().catch(() => {})
+    }
     throw new Error(t('无法连接服务，请重试'))
   }
   return res.status === 204 ? (undefined as T) : await res.json()
