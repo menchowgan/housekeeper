@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import MemoryServiceEditor from './MemoryServiceEditor.vue'
+import type { MemoryDraft } from '../stores/session'
 import { ref, watch } from 'vue'
 import { notify } from '../composables/feedback'
 import { useSubmit } from '../composables/useSubmit'
@@ -10,10 +12,29 @@ function defaults() {
   return { summary: '', inventory: '', extraction: '', embedding: '' }
 }
 
+function draft(kind?: 'fact' | 'embed'): MemoryDraft {
+  const old = kind && selected.value?.services?.[kind]
+  return {
+    type: old?.type ?? 'default',
+    url: old?.url ?? '',
+    model: old?.model ?? '',
+    key: '',
+    clearKey: false,
+  }
+}
+const fact = ref(draft())
+const embed = ref(draft())
+function reset() {
+  tasks.value = defaults()
+  fact.value = draft()
+  embed.value = draft()
+}
 const tasks = ref(defaults())
 watch(
-  () => [selected.value?.id, JSON.stringify(selected.value?.tasks)].join(':'),
+  selected,
   () => {
+    fact.value = draft('fact')
+    embed.value = draft('embed')
     tasks.value = { ...defaults(), ...selected.value?.tasks }
     error.value = ''
   },
@@ -21,7 +42,21 @@ watch(
 )
 async function save() {
   const { provider, model, context, temperature, rounds } = settings.value!
-  await configure({ provider, model, context, temperature, rounds, tasks: { ...tasks.value } })
+  await configure({
+    provider,
+    model,
+    context,
+    temperature,
+    rounds,
+    tasks: {
+      ...tasks.value,
+      extraction: fact.value.type === 'default' ? tasks.value.extraction : '',
+      embedding: embed.value.type === 'default' ? tasks.value.embedding : '',
+    },
+    services: { fact: { ...fact.value }, embed: { ...embed.value } },
+  })
+  fact.value.key = ''
+  embed.value.key = ''
   notify(t('已保存设置'))
   emit('saved')
 }
@@ -45,35 +80,49 @@ async function save() {
           <option v-for="m in selected.models" :key="m" :value="m">{{ m }}</option>
         </select>
       </label>
-      <label>
-        {{ t('记忆提取') }}
-        <select v-model="tasks.extraction">
-          <option value="">Ollama · {{ settings?.localFact }}</option>
-          <option v-for="m in selected.models" :key="m" :value="m">
-            {{ providerName(selected.id) }} · {{ m }}
-          </option>
-        </select>
-      </label>
-      <p v-if="tasks.extraction" class="notice">
-        {{ t('提取记忆时，用户原文会发送给所选服务商，可能额外计费。') }} {{ selected.host }}
-      </p>
-      <label>
-        {{ t('记忆向量化') }}
-        <select v-model="tasks.embedding">
-          <option value="">{{ t('部署默认') }} · {{ settings?.defaultEmbedding }}</option>
-          <option
-            v-for="m in settings?.embeddings.filter((m) => m !== settings?.defaultEmbedding)"
-            :key="m"
-            :value="m"
-          >
-            {{ m }}
-          </option>
-        </select>
-      </label>
+      <MemoryServiceEditor
+        v-model="fact"
+        kind="fact"
+        :preset="settings!.localFact"
+        :use-provider="!!tasks.extraction"
+      >
+        <label>
+          {{ t('模型名称') }}
+          <select v-model="tasks.extraction">
+            <option value="">Ollama · {{ settings?.localFact }}</option>
+            <option v-for="m in selected.models" :key="m" :value="m">
+              {{ providerName(selected.id) }} · {{ m }}
+            </option>
+          </select>
+        </label>
+        <p v-if="tasks.extraction" class="notice">
+          {{ t('提取记忆时，用户原文会发送给所选服务商，可能额外计费。') }} {{ selected.host }}
+        </p>
+      </MemoryServiceEditor>
+      <MemoryServiceEditor
+        v-model="embed"
+        kind="embed"
+        :preset="tasks.embedding || settings!.defaultEmbedding"
+        :use-provider="false"
+      >
+        <label>
+          {{ t('模型名称') }}
+          <select v-model="tasks.embedding">
+            <option value="">{{ t('部署默认') }} · {{ settings?.defaultEmbedding }}</option>
+            <option
+              v-for="m in settings?.embeddings.filter((m) => m !== settings?.defaultEmbedding)"
+              :key="m"
+              :value="m"
+            >
+              {{ m }}
+            </option>
+          </select>
+        </label>
+      </MemoryServiceEditor>
       <p class="muted">
         {{ t('向量模型由服务器提供，切换后按需重建索引。总结和记忆开关位于 AI 助手设置。') }}
       </p>
-      <button type="button" @click="tasks = defaults()">{{ t('恢复默认分工') }}</button>
+      <button type="button" @click="reset">{{ t('恢复默认分工') }}</button>
     </fieldset>
     <p v-if="error" role="alert">{{ error }}</p>
     <button class="primary" :disabled="busy">{{ busy ? t('加载中') : t('保存设置') }}</button>

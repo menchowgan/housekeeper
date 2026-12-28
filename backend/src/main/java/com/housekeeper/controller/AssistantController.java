@@ -15,12 +15,23 @@ import org.springframework.web.bind.annotation.*;
 public class AssistantController {
     private final ObjectMapper json;
     private final CurrentAccount account;
+    private final MemoryServices services;
     private final AssistantService assistant;
 
-    public AssistantController(CurrentAccount account, AssistantService assistant, ObjectMapper json) {
+    public AssistantController(CurrentAccount account, AssistantService assistant, ObjectMapper json, MemoryServices services) {
+        this.services=services;
         this.json = json;
         this.account = account;
         this.assistant = assistant;
+    }
+
+    @PostMapping("/settings/memory/{kind}/{action}")
+    MemoryServices.Probe probe(@PathVariable String kind,@PathVariable String action,
+                               @RequestParam String provider,@Valid @RequestBody MemoryInput input) {
+        long owner=account.id();
+        if(!action.equals("models") && !action.equals("test")) throw new ModelCatalog.InvalidModel();
+        if(!assistant.settings(owner).provider().equals(provider)) throw new AssistantService.SelectionChanged();
+        return services.probe(owner,provider,kind,input,action.equals("models"));
     }
 
     @GetMapping("/settings")

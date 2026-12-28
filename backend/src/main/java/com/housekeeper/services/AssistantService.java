@@ -24,6 +24,7 @@ public class AssistantService {
     public static class ModelUnavailable extends RuntimeException {}
     public static class ContextOverflow extends RuntimeException {}
 
+    private final MemoryServices services;
     private final TaskModels tasks;
     private final ChatMemory memory;
     private final ConfigMapper configs;
@@ -35,7 +36,8 @@ public class AssistantService {
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
 
     public AssistantService(ConfigMapper configs, ConfigCipher cipher, InventoryTools tools,
-                            ObjectMapper json, ModelCatalog catalog, ChatMemory memory, TaskModels tasks) {
+                            ObjectMapper json, ModelCatalog catalog, ChatMemory memory, TaskModels tasks, MemoryServices services) {
+        this.services=services;
         this.tasks=tasks;
         this.memory = memory;
         this.configs = configs;
@@ -76,12 +78,12 @@ public class AssistantService {
             var p = profile(provider, c, profiles);
             var fixed = provider.models().stream().filter(m -> !provider.supportsTemperature(m)).toList();
             return new ModelConfig.Option(provider.id(), provider.endpoint().getHost(), provider.models(),
-                    p.model(), p.apiKey() != null, fixed, tasks.get(id,provider.id()));
+                    p.model(), p.apiKey() != null, fixed, tasks.get(id,provider.id()), services.views(id,provider.id()));
         }).toList();
         var current = options.stream().filter(o -> o.id().equals(active.provider())).findFirst()
                 .orElse(options.getFirst());
         return new ModelConfig.View(current.hasKey(), c.maxContext(), c.temperature(),
-                c.compressionRounds(), current.model(), current.host(), current.id(), options, tasks.localFact, tasks.defaultEmbedding, tasks.embeddings);
+                c.compressionRounds(), current.model(), current.host(), current.id(), options, tasks.localFact, tasks.defaultEmbedding, tasks.embeddings, services.allowed());
     }
 
     @Transactional
@@ -102,6 +104,7 @@ public class AssistantService {
         else if (secret != null && !secret.startsWith("v2:"))
             secret = "v2:" + cipher.encrypt(id, scope(provider), readKey(id, provider, previous));
         tasks.save(id,provider.id(),input.tasks(),secret!=null);
+        services.save(id,provider.id(),input.services());
         configs.save(id, input, provider.equals(catalog.original()));
         configs.deselect(id);
         configs.selectProfile(id, provider.id(), model, secret);

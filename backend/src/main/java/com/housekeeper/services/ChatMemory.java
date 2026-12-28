@@ -1,14 +1,9 @@
 package com.housekeeper.services;
 
 import com.housekeeper.dto.ChatInput;
-import java.io.IOException;
-import java.net.URI;
-import java.net.http.*;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
-import java.time.Duration;
 import java.util.*;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.*;
@@ -23,18 +18,13 @@ public class ChatMemory {
     private final PgMemoryStore store;
     private final JdbcTemplate db;
     private final ObjectMapper json;
-    private final URI endpoint;
-    private final TaskModels tasks;
-    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+    private final MemoryServices services;
 
-    public ChatMemory(JdbcTemplate db, ObjectMapper json, PgMemoryStore store,
-            @Value("${HK_EMBED_URL:http://127.0.0.1:11434/api/embed}") URI endpoint,
-            TaskModels tasks) {
+    public ChatMemory(JdbcTemplate db, ObjectMapper json, PgMemoryStore store, MemoryServices services) {
+        this.services=services;
         this.store = store;
         this.db = db;
         this.json = json;
-        this.endpoint = endpoint;
-        this.tasks = tasks;
     }
 
     private static String clip(String text, int length) {
@@ -60,34 +50,15 @@ public class ChatMemory {
         return result;
     }
 
-    private List<String> embed(List<String> texts,String model) throws IOException, InterruptedException {
-        var request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(25))
-                .header("Content-Type","application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of("model",model,"input",texts)))).build();
-        var response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
-        if (response.statusCode()!=200) throw new IOException();
-        var rows = json.readTree(response.body()).path("embeddings");
-        if (!rows.isArray() || rows.size()!=texts.size()) throw new IOException();
-        var vectors = new ArrayList<String>();
-        for (var row : rows) {
-            if (!row.isArray() || row.isEmpty() || row.size()>8192) throw new IOException();
-            double norm = 0;
-            for (var v : row) norm += v.asDouble()*v.asDouble();
-            if (!Double.isFinite(norm) || norm<=0) throw new IOException();
-            vectors.add(json.writeValueAsString(row));
-        }
-        return vectors;
-    }
-
     public Recall recall(long owner, String provider, ChatInput input, ChatAudit audit) {
         long start=System.nanoTime();
         String stage="sources";
         try {
-            String model=tasks.embedding(owner,provider);
-            var sources = sources(owner,provider,input,model);
+            var target=services.target(owner,provider,"embed");
+            var sources = sources(owner,provider,input,target.identity());
             if(audit!=null) {
                 audit.put("eligible",sources.size());
-                audit.put("embeddingModel",model);
+                audit.put("embeddingModel",target.model());
             }
             if (sources.isEmpty()) return new Recall(List.of(),false,false);
             var keys = sources.stream().map(Source::key).toList();
@@ -104,7 +75,7 @@ public class ChatMemory {
             }
             stage="embedding";
             long embedStart=System.nanoTime();
-            var vectors = embed(texts,model);
+            var vectors = services.embed(owner,provider,target,texts);
             if(audit!=null) {
                 audit.put("embedMs",ChatAudit.ms(embedStart));
                 audit.put("embedded",batch.size());

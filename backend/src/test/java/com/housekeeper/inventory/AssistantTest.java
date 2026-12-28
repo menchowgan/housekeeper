@@ -153,6 +153,24 @@ class AssistantTest {
         });
         properties.add("HK_FACT_URL", () -> Boolean.getBoolean("test.localFacts")
                 ? "http://127.0.0.1:11434/api/chat" : "http://127.0.0.1:"+provider.getAddress().getPort()+"/facts");
+        properties.add("HK_MEMORY_BASES",AssistantTest::memoryBase);
+        provider.createContext("/demo/",exchange->{
+            try(exchange) {
+                String path=exchange.getRequestURI().getPath();
+                String out=switch(path) {
+                    case "/demo/api/tags" -> "{\"models\":[{\"name\":\"demo-model\"}]}";
+                    case "/demo/models" -> "{\"data\":[{\"id\":\"demo-cloud\"}]}";
+                    case "/demo/api/embed" -> "{\"embeddings\":[[1,2]]}";
+                    case "/demo/embeddings" -> "{\"data\":[{\"index\":0,\"embedding\":[1,2,3]}]}";
+                    case "/demo/chat/completions" -> json.writeValueAsString(java.util.Map.of("choices",java.util.List.of(
+                        java.util.Map.of("message",java.util.Map.of("content","{\"category\":\"skip\"}")))));
+                    default -> "{}";
+                };
+                byte[] data=out.getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200,data.length);
+                exchange.getResponseBody().write(data);
+            }
+        });
         provider.start();
         properties.add("AI_ENDPOINT", () -> "http://127.0.0.1:" + provider.getAddress().getPort() + "/chat");
     }
@@ -479,6 +497,43 @@ class AssistantTest {
         db.update("UPDATE users SET status='DISABLED' WHERE username='alice'");
         call("GET","assistant/settings","",401);
         call("POST","auth/login",first,401);
+    }
+
+    private static String memoryBase() {
+        return "http://127.0.0.1:"+provider.getAddress().getPort()+"/demo";
+    }
+
+    @Test void memoryServices() throws Exception {
+        call("POST","auth/register",first.replace("alice","memroutes"),201);
+        String api="assistant/settings/memory/";
+        String input="""
+                {"type":"ollama","url":"%s","model":"demo-model","key":"","clearKey":false}
+                """.formatted(memoryBase()).strip();
+        String remote=input.replace("ollama","openai");
+        String test=api+"embed/test?provider=custom";
+        call("POST",test,input.replace("/demo","/other"),400);
+        call("POST",test,input.replace("/demo","/demo?x=1"),400);
+        call("POST",test,input.replace("\"key\":\"\"","\"key\":\"unsafe\""),400);
+        assertEquals(2,call("POST",test,input,200).get("dimensions").asInt());
+        assertEquals(3,call("POST",test,remote,200).get("dimensions").asInt());
+        call("POST",api+"fact/test?provider=custom",remote,200);
+        String list=api+"embed/models?provider=custom";
+        assertEquals("demo-model",call("POST",list,input,200).at("/models/0").asString());
+        assertEquals("demo-cloud",call("POST",list,remote,200).at("/models/0").asString());
+        String secure=remote.replace(memoryBase(),"https://api.openai.com/v1")
+                .replace("\"key\":\"\"","\"key\":\"memory-test-secret\"");
+        String body=config.strip().replace("}",",\"services\":{\"embed\":"+secure+",\"fact\":"+input+"}}");
+        String settings="assistant/settings";
+        var saved=call("PUT",settings,body,200);
+        assertFalse(saved.toString().contains("memory-test-secret"));
+        assertTrue(saved.at("/providers/0/services/embed/hasKey").asBoolean());
+        assertFalse(db.queryForObject("SELECT secret FROM assistant_memory_services WHERE task_kind='embed' AND model='demo-model'",String.class).contains("memory-test-secret"));
+        var keep=call("PUT",settings,body.replace("memory-test-secret",""),200);
+        assertTrue(keep.at("/providers/0/services/embed/hasKey").asBoolean());
+        var change=call("PUT",settings,body.replace(secure,remote),200);
+        assertFalse(change.at("/providers/0/services/embed/hasKey").asBoolean());
+        call("POST","auth/register",first.replace("alice","memother"),201);
+        assertTrue(call("GET",settings,"",200).at("/providers/0/services").isEmpty());
     }
 
     @Test void taskRouting() throws Exception {

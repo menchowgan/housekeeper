@@ -183,3 +183,16 @@ CREATE TABLE IF NOT EXISTS assistant_fact_routes (
     model VARCHAR(128) NOT NULL,
     FOREIGN KEY (fact_id) REFERENCES assistant_facts(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS assistant_memory_services (
+    user_id BIGINT NOT NULL,
+    provider VARCHAR(32) NOT NULL,
+    task_kind VARCHAR(8) NOT NULL,
+    protocol VARCHAR(16) NOT NULL,
+    base_url VARCHAR(512) NOT NULL,
+    model VARCHAR(128) NOT NULL,
+    secret VARCHAR(2048),
+    route_id CHAR(36) NOT NULL,
+    PRIMARY KEY (user_id,provider,task_kind),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

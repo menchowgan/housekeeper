@@ -265,6 +265,27 @@ export const messages = {
     fr: 'Le serveur fournit les modèles vectoriels. L’index est reconstruit à la demande. Activez les résumés et la mémoire dans les réglages de l’assistant.',
   },
   恢复默认分工: { en: 'Reset assignments', fr: 'Réinitialiser les tâches' },
+  服务地址: { en: 'Service URL', fr: 'Adresse du service' },
+  服务类型: { en: 'Service type', fr: 'Type de service' },
+  使用现有配置: { en: 'Use existing settings', fr: 'Configuration existante' },
+  'OpenAI 兼容接口': { en: 'OpenAI compatible', fr: 'Compatible OpenAI' },
+  '请使用允许列表中的地址，新增地址需配置 HK_MEMORY_BASES。': {
+    en: 'Choose an allowed URL. Add new URLs to HK_MEMORY_BASES.',
+    fr: 'Choisissez une adresse autorisée. Ajoutez les autres à HK_MEMORY_BASES.',
+  },
+  允许的服务地址: { en: 'Allowed service URLs', fr: 'Adresses autorisées' },
+  独立密钥: { en: 'Separate key', fr: 'Clé distincte' },
+  选填: { en: 'Optional', fr: 'Facultatif' },
+  模型名称: { en: 'Model name', fr: 'Nom du modèle' },
+  获取模型: { en: 'List models', fr: 'Lister les modèles' },
+  可选模型: { en: 'Available models', fr: 'Modèles disponibles' },
+  连接成功: { en: 'Connected', fr: 'Connexion réussie' },
+  向量维度: { en: 'Dimensions', fr: 'Dimensions' },
+  测试连接: { en: 'Test connection', fr: 'Tester la connexion' },
+  '向量化会发送问题和记忆文本，切换服务后按需重建索引。': {
+    en: 'Questions and memory text go to this service. Switching rebuilds the index on demand.',
+    fr: 'Les questions et souvenirs sont transmis à ce service. L’index est reconstruit à la demande.',
+  },
   上下文总结: { en: 'Conversation summary', fr: 'Résumé de la conversation' },
   '超过对话压缩轮数或上下文预算时，调用指定模型总结较早的消息。摘要随会话保存，会额外消耗 Token。':
     {

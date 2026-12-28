@@ -1,11 +1,7 @@
 package com.housekeeper.services;
 
-import java.net.URI;
-import java.net.http.*;
-import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -20,23 +16,19 @@ public class FactService {
     private final TransactionTemplate tx;
     private final PgMemoryStore vectors;
     private final ObjectMapper json;
-    private final URI endpoint;
-    private final String model;
+    private final MemoryServices services;
     private final String prompt;
     private final AtomicBoolean working = new AtomicBoolean();
-    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
     private static final String JOIN = " FROM assistant_facts f JOIN assistant_sessions s ON f.session_id=s.id ";
 
     public FactService(AssistantService assistant, JdbcTemplate db, TransactionTemplate tx, PgMemoryStore vectors, ObjectMapper json,
-            @Value("${HK_FACT_URL:http://127.0.0.1:11434/api/chat}") URI endpoint,
-            @Value("${HK_FACT_MODEL:qwen3:4b}") String model) throws java.io.IOException {
+            MemoryServices services) throws java.io.IOException {
+        this.services=services;
         this.assistant=assistant;
         this.db=db;
         this.tx=tx;
         this.vectors=vectors;
         this.json=json;
-        this.endpoint=endpoint;
-        this.model=model;
         prompt=new ClassPathResource("memory-prompt.txt").getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
     }
 
@@ -69,9 +61,10 @@ public class FactService {
         // Pin explicit opt-in at enqueue time. Existing local jobs never become remote.
         if(enabled && !legacyImport) db.update("""
                 INSERT INTO assistant_fact_routes(fact_id,model)
-                SELECT f.id,t.fact_model FROM assistant_facts f JOIN assistant_sessions s ON s.id=f.session_id
-                JOIN assistant_task_models t ON t.user_id=s.owner_id AND t.provider=s.provider
-                WHERE f.session_id=? AND f.turn_no=? AND t.fact_model<>''
+                SELECT f.id,COALESCE(m.route_id,t.fact_model) FROM assistant_facts f JOIN assistant_sessions s ON s.id=f.session_id
+                LEFT JOIN assistant_task_models t ON t.user_id=s.owner_id AND t.provider=s.provider
+                LEFT JOIN assistant_memory_services m ON m.user_id=s.owner_id AND m.provider=s.provider AND m.task_kind='fact'
+                WHERE f.session_id=? AND f.turn_no=? AND (m.route_id IS NOT NULL OR t.fact_model<>'')
                 """,session,i);
     }
 
@@ -106,18 +99,6 @@ public class FactService {
         });
     }
 
-    private JsonNode localFact(String raw) throws Exception {
-        var body=Map.of("model",model,"think",false,"stream",false,"format","json",
-                "options",Map.of("temperature",0,"num_predict",220),
-                "messages",List.of(Map.of("role","system","content",prompt),Map.of("role","user","content",raw)));
-        var request=HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(60))
-                .header("Content-Type","application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
-        var response=client.send(request,HttpResponse.BodyHandlers.ofByteArray());
-        if(response.statusCode()!=200) throw new java.io.IOException();
-        return json.readTree(json.readTree(response.body()).at("/message/content").asString());
-    }
-
     boolean processNext() {
         var jobs=db.query("SELECT f.id,s.owner_id,s.provider,s.id,f.turn_no,s.turns"+JOIN+
                 " WHERE f.state='pending' ORDER BY f.id LIMIT 1",(r,n)->new Job(
@@ -131,12 +112,20 @@ public class FactService {
                 skip(job.id());
                 return true;
             }
-            var route=db.queryForList("""
-                    SELECT r.model FROM assistant_fact_routes r JOIN assistant_task_models t
-                    ON t.user_id=? AND t.provider=? AND t.fact_model=r.model WHERE r.fact_id=?
-                    """,String.class,job.owner(),job.provider(),job.id());
-            JsonNode result=route.isEmpty() ? localFact(raw)
-                    : assistant.extractFact(job.owner(),job.provider(),route.getFirst(),prompt,raw);
+            var route=db.queryForList("SELECT model FROM assistant_fact_routes WHERE fact_id=?",String.class,job.id());
+            JsonNode result;
+            if(route.isEmpty()) {
+                result=services.fact(job.owner(),job.provider(),services.fallback(job.owner(),job.provider(),"fact"),prompt,raw);
+            } else {
+                var target=services.target(job.owner(),job.provider(),"fact");
+                String pinned=route.getFirst();
+                if(pinned.equals(target.version())) result=services.fact(job.owner(),job.provider(),target,prompt,raw);
+                else if(target.type().equals("default") && db.queryForObject("""
+                        SELECT COUNT(*) FROM assistant_task_models WHERE user_id=? AND provider=? AND fact_model=?
+                        """,Integer.class,job.owner(),job.provider(),pinned)==1)
+                    result=assistant.extractFact(job.owner(),job.provider(),pinned,prompt,raw);
+                else { skip(job.id()); return true; }
+            }
             String category=result.path("category").asString("");
             String subject=result.path("subject").asString("").strip().toLowerCase(Locale.ROOT);
             String text=result.path("quote").asString("").strip();

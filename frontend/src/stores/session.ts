@@ -8,7 +8,17 @@ const changes =
   typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('housekeeper-session') : null
 if (changes) changes.onmessage = () => location.reload()
 
+export interface MemoryDraft {
+  type: 'default' | 'ollama' | 'openai'
+  url: string
+  model: string
+  key: string
+  clearKey: boolean
+}
 interface Provider {
+  services: Partial<
+    Record<'fact' | 'embed', Pick<MemoryDraft, 'type' | 'url' | 'model'> & { hasKey: boolean }>
+  >
   id: string
   host: string
   models: string[]
@@ -35,6 +45,7 @@ export function providerName(id: string) {
 
 interface Settings {
   providers: Provider[]
+  memoryBases: Record<'fact' | 'embed', string[]>
   localFact: string
   defaultEmbedding: string
   embeddings: string[]
