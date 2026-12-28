@@ -44,12 +44,12 @@ class AssistantTest {
                 String expected = path.equals("/chat") ? "test-secret" : path.substring(6) + "-key";
                 boolean valid = ("Bearer " + expected).equals(exchange.getRequestHeaders().getFirst("Authorization"));
                 byte[] response = """
-                    {"choices":[{"message":{"content":"厨房"}}]}
+                    {"choices":[{"message":{"content":"厨房"}}],"usage":{"prompt_tokens":120,"completion_tokens":20,"total_tokens":140}}
                     """.getBytes(StandardCharsets.UTF_8);
                 var messages = sent.get().path("messages");
                 if (sent.get().has("tools") && messages.size()==4 && path.equals("/chat")) {
                     assertFalse(messages.toString().contains("milk"));
-                    response = json.writeValueAsBytes(java.util.Map.of("choices",java.util.List.of(java.util.Map.of(
+                    response = json.writeValueAsBytes(java.util.Map.of("usage",java.util.Map.of("prompt_tokens",50,"completion_tokens",8),"choices",java.util.List.of(java.util.Map.of(
                         "message",java.util.Map.of("role","assistant","tool_calls",java.util.List.of(java.util.Map.of(
                             "id","a","type","function","function",java.util.Map.of("name","inventory","arguments",
                             "{\"query\":\"search\",\"keyword\":\"milk\"}"))))))));
@@ -112,16 +112,22 @@ class AssistantTest {
         assertEquals(2048,call("GET","assistant/settings","",200).get("context").asInt());
         call("PUT","assistant/settings",config.replace("test-secret",""),200);
         call("POST","items","{\"name\":\"milk\"}",201);
-        assertEquals("厨房",call("POST","assistant/chat",chat,200).get("answer").asString());
+        var result = call("POST","assistant/chat",chat,200);
+        assertEquals("厨房",result.get("answer").asString());
+        assertEquals(170,result.at("/usage/input").asInt());
+        assertEquals(28,result.at("/usage/output").asInt());
+        assertEquals(198,result.at("/usage/total").asInt());
         var messages = sent.get().get("messages");
         assertEquals(6,messages.size());
         assertFalse(messages.get(0).get("content").asString().contains("milk"));
         assertTrue(messages.get(5).get("content").asString().contains("milk"));
         assertEquals("hello",messages.get(1).get("content").asString());
-        var proposal = call("POST","assistant/chat",chat.replace("牛奶在哪","update"),200).get("proposal");
+        var suggested = call("POST","assistant/chat",chat.replace("牛奶在哪","update"),200);
+        assertFalse(suggested.at("/usage/total").isNumber());
+        var proposal = suggested.get("proposal");
         assertEquals(3,proposal.get("change").get("quantity").asInt());
         assertEquals(1,call("GET","items/"+proposal.get("before").get("id").asLong(),"",200).get("quantity").asInt());
-        call("POST","assistant/chat",chat.replace("true","false"),200);
+        assertEquals(140,call("POST","assistant/chat",chat.replace("true","false"),200).at("/usage/total").asInt());
         assertFalse(sent.get().has("tools"));
         assertFalse(sent.get().toString().contains("milk"));
         call("PUT","assistant/settings",config.replace("test-secret","invalid"),200);

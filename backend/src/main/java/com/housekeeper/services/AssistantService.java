@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
@@ -131,7 +132,25 @@ public class AssistantService {
         return messages;
     }
 
-    public record Reply(String answer, InventoryTools.Proposal proposal) {}
+    public record Usage(Long input, Long output, Long total) {
+        private static Long count(JsonNode node) {
+            return node.isIntegralNumber() && node.asLong() >= 0 ? node.asLong() : null;
+        }
+
+        // A missing counter in any call makes that counter unknown for the whole turn.
+        private static Long sum(Long a, Long b) {
+            return a == null || b == null ? null : a + b;
+        }
+
+        Usage plus(JsonNode usage) {
+            Long in = count(usage.path("prompt_tokens"));
+            Long out = count(usage.path("completion_tokens"));
+            Long all = count(usage.path("total_tokens"));
+            return new Usage(sum(input,in), sum(output,out), sum(total,all == null ? sum(in,out) : all));
+        }
+    }
+
+    public record Reply(String answer, InventoryTools.Proposal proposal, Usage usage) {}
 
     public Reply chat(long id, ChatInput input) {
         var c = ResourceNotFoundException.required(configs.find(id));
@@ -150,18 +169,21 @@ public class AssistantService {
         if (provider.id().equals("deepseek")) payload.put("thinking", Map.of("type", "disabled"));
         if (provider.id().equals("qwen") && !active.model().equals("qwen-max"))
             payload.put("enable_thinking", false);
+        Usage usage = new Usage(0L,0L,0L);
         var seen = new HashMap<Long,InventoryTools.Row>();
         String key = readKey(id, provider, active);
         try {
             for (int round=0; round<6; round++) {
                 if (round>0 && json.writeValueAsBytes(conversation).length > c.maxContext())
                     throw new ContextOverflow();
-                var reply = send(provider, key, json.writeValueAsString(payload));
+                var response = send(provider, key, json.writeValueAsString(payload));
+                usage = usage.plus(response.path("usage"));
+                var reply = response.path("choices").path(0).path("message");
                 var calls = reply.path("tool_calls");
                 if (!calls.isArray() || calls.isEmpty()) {
                     var content = reply.path("content");
                     if (!content.isString() || content.asString().isBlank()) throw new ProviderFailure();
-                    return new Reply(content.asString(),null);
+                    return new Reply(content.asString(), null, usage);
                 }
                 if (!enabled || calls.size()>4) throw new ProviderFailure();
                 conversation.add(reply);
@@ -170,7 +192,7 @@ public class AssistantService {
                     String args = fn.path("arguments").asString();
                     if ("propose".equals(fn.path("name").asString())) {
                         if (calls.size()!=1) throw new ProviderFailure();
-                        return new Reply("",tools.propose(json.readValue(args,InventoryTools.Change.class),seen));
+                        return new Reply("",tools.propose(json.readValue(args,InventoryTools.Change.class),seen), usage);
                     }
                     if (!"inventory".equals(fn.path("name").asString())) throw new ProviderFailure();
                     var result = tools.read(id,json.readValue(args,InventoryTools.Query.class),seen);
@@ -184,7 +206,7 @@ public class AssistantService {
         }
     }
 
-    private tools.jackson.databind.JsonNode send(Provider provider, String key, String body) {
+    private JsonNode send(Provider provider, String key, String body) {
         var request = HttpRequest.newBuilder(provider.endpoint()).timeout(Duration.ofSeconds(45))
                 .header("Authorization", "Bearer " + key)
                 .header("Content-Type", "application/json")
@@ -198,7 +220,7 @@ public class AssistantService {
                 case 404 -> throw new ModelUnavailable();
                 default -> throw new ProviderFailure();
             }
-            return json.readTree(response.body()).path("choices").path(0).path("message");
+            return json.readTree(response.body());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new ProviderFailure();

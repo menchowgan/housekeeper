@@ -9,10 +9,16 @@ import PageHeader from '../components/PageHeader.vue'
 import AppSwitch from '../components/AppSwitch.vue'
 import AppIcon from '../components/AppIcon.vue'
 import { review, type Proposal } from './inventoryProposal'
-import { t } from '../i18n'
+import { locale, t } from '../i18n'
 
 const { busy, error, run } = useSubmit()
+interface Usage {
+  input: number | null
+  output: number | null
+  total: number | null
+}
 interface Turn {
+  usage?: Usage
   question: string
   answer: string
   inventory: boolean
@@ -27,7 +33,7 @@ function resolveProposal(turn: Turn, confirm: boolean) {
     turn.proposal = undefined
   })
 }
-const inventory = ref(false)
+const inventory = ref(true)
 const pending = ref('')
 const configuring = ref(false)
 const draft = ref('')
@@ -49,13 +55,7 @@ function clearChat() {
   error.value = ''
 }
 
-watch(
-  () => settings.value?.provider,
-  () => {
-    clearChat()
-    inventory.value = false
-  },
-)
+watch(() => settings.value?.provider, clearChat)
 
 function handleEnter(event: KeyboardEvent) {
   if (event.isComposing) return
@@ -93,7 +93,7 @@ async function send() {
   resize()
   await scrollChat()
   await run(async () => {
-    const result = await request<{ answer: string; proposal?: Proposal }>(
+    const result = await request<Pick<Turn, 'answer' | 'proposal' | 'usage'>>(
       '/assistant/chat',
       'POST',
       {
@@ -110,7 +110,7 @@ async function send() {
     )
     const proposal = inventory.value ? result.proposal : undefined
     const answer = proposal ? await review(proposal) : result.answer
-    turns.value.push({ question, answer, proposal, inventory: inventory.value })
+    turns.value.push({ question, answer, proposal, inventory: inventory.value, usage: result.usage })
   })
   pending.value = ''
   if (error.value) draft.value = question
@@ -133,7 +133,7 @@ async function send() {
     </PageHeader>
     <section ref="history" class="chat" role="log" :aria-label="t('AI助手')">
       <div v-if="!turns.length && !pending" class="intro">
-        <AppIcon name="assistant" :size="36" />
+        <img src="../assets/assistant-bot.svg" width="144" height="128" alt="" />
         <h2>{{ t('今天想了解什么？') }}</h2>
         <button v-if="!settings?.hasKey" @click="configuring = true">
           {{ t('请先在模型设置中填写 API Key') }}
@@ -145,6 +145,14 @@ async function send() {
           <strong>
             <AppIcon name="assistant" />
             {{ t('AI助手') }}
+            <small class="usage muted">
+              <template v-if="turn.usage?.total != null">
+                <span v-if="turn.usage.input != null">{{ t('输入') }} {{ turn.usage.input.toLocaleString(locale) }}</span>
+                <span v-if="turn.usage.output != null">{{ t('输出') }} {{ turn.usage.output.toLocaleString(locale) }}</span>
+                <b>{{ t('合计') }} {{ turn.usage.total.toLocaleString(locale) }} Tokens</b>
+              </template>
+              <template v-else>{{ t('本轮 Token 用量未知') }}</template>
+            </small>
           </strong>
           <p class="answer">{{ turn.answer }}</p>
           <div v-if="turn.proposal && inventory" class="actions">
@@ -184,7 +192,7 @@ async function send() {
         </button>
         <AppSwitch v-model="inventory" :label="t('允许 AI 访问库存')" :disabled="busy" />
         <span class="muted">
-          {{ settings?.context }} tokens
+          {{ t('上下文上限') }} {{ settings?.context }} tokens
           <template v-if="settings && !activeProvider?.fixedTemperature.includes(settings.model)">
             · T {{ settings.temperature }}
           </template>
@@ -220,8 +228,7 @@ async function send() {
 .intro button {
   white-space: normal;
 }
-.intro button,
-.intro svg {
+.intro button {
   color: var(--blue);
 }
 .toolbar {
@@ -310,8 +317,20 @@ textarea::placeholder {
   border: 1px solid var(--line);
   border-radius: 18px;
 }
+.usage {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.usage b {
+  color: var(--blue);
+}
 strong {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-bottom: 8px;

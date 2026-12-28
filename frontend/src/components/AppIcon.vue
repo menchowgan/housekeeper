@@ -1,5 +1,8 @@
 <script setup lang="ts">
 const paths = {
+  profile: 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2Z',
+  logout: 'M10 4H4v16h6M9 12h12m-5-5 5 5-5 5',
+  download: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
   lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
   check: 'M4 12l5 5L20 6',
   warning: 'M12 8v5m0 3v.2M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0',

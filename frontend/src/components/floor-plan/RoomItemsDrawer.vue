@@ -105,7 +105,12 @@ function add() {
       {{ error }}
       <button @click="refresh">{{ t('重试') }}</button>
     </p>
-    <ItemList v-else :list="list" @edit="selected = $event" />
+    <ItemList
+      v-else
+      :room-grid="!location.furnitureId"
+      :list="list"
+      @edit="selected = $event"
+    />
     <ItemDialog v-if="selected" :item="selected" @close="selected = undefined" />
   </BaseDialog>
 </template>

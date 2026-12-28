@@ -61,7 +61,7 @@ const stats = computed(() => [
 ])
 </script>
 <template>
-  <InventoryPage :subtitle="date" v-slot="{ edit }">
+  <InventoryPage exportable :subtitle="date" v-slot="{ edit }">
     <div class="stats">
       <button
         v-for="(s, i) in stats"

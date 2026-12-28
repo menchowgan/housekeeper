@@ -15,12 +15,36 @@ import { load, due, rooms, items, furniture } from './stores/house'
 import { useSubmit } from './composables/useSubmit'
 const { busy, error, run } = useSubmit()
 const changingPassword = ref(false)
+const menuOpen = ref(false)
+const menuRoot = ref<HTMLElement>()
+const menuButton = ref<HTMLButtonElement>()
+function closeMenu() {
+  menuOpen.value = false
+  menuButton.value?.focus()
+}
+watchEffect((cleanup) => {
+  if (!menuOpen.value) return
+  const outside = (event: Event) => {
+    if (!menuRoot.value?.contains(event.target as Node)) menuOpen.value = false
+  }
+  const desktop = window.matchMedia('(min-width: 821px)')
+  const reset = () => { menuOpen.value = false }
+  document.addEventListener('pointerdown', outside)
+  document.addEventListener('focusin', outside)
+  desktop.addEventListener('change', reset)
+  cleanup(() => {
+    document.removeEventListener('pointerdown', outside)
+    document.removeEventListener('focusin', outside)
+    desktop.removeEventListener('change', reset)
+  })
+})
 const visiblePages = computed(() =>
   pages.filter((page) => page.name !== 'users' || account.value?.role === 'ADMIN'),
 )
 watch(
   account,
   (user) => {
+    menuOpen.value = false
     if (!user) changingPassword.value = false
     furniture.value = []
     rooms.value = []
@@ -41,6 +65,7 @@ const config = useSubmit()
 watch(
   () => route.name,
   (name) => {
+    menuOpen.value = false
     if ((name === 'assistant' || name === 'settings') && account.value && !settings.value)
       config.run(() => configure())
   },
@@ -131,25 +156,43 @@ watchEffect(() => {
       >
         <AppIcon :name="dark ? 'sun' : 'moon'" />
       </button>
-      <button
-        :class="{ bell: due.length }"
-        :aria-label="t('到期提醒')"
-        @click="router.push('/expiry')"
-      >
-        <AppIcon name="expiry" />
-      </button>
-      <button
-        class="change-password"
-        :title="t('修改密码')"
-        :aria-label="t('修改密码')"
-        @click="changingPassword = true"
-      >
-        <AppIcon name="lock" :size="18" />
-        <span>{{ t('修改密码') }}</span>
-      </button>
-      <button :title="account.username" @click="logout">
-        {{ t('退出登录') }}
-      </button>
+      <div ref="menuRoot" class="account-menu" @keydown.esc="menuOpen && closeMenu()">
+        <button
+          ref="menuButton"
+          class="menu-toggle"
+          :class="{ bell: due.length }"
+          :aria-label="t('账户菜单')"
+          aria-controls="account-actions"
+          :aria-expanded="menuOpen"
+          @click="menuOpen = !menuOpen"
+        >
+          <AppIcon name="profile" />
+          <AppIcon name="down" :size="13" />
+        </button>
+        <div id="account-actions" :class="{ open: menuOpen }" @click="menuOpen && closeMenu()">
+          <button
+            :class="{ bell: due.length }"
+            :aria-label="t('到期提醒')"
+            @click="router.push('/expiry')"
+          >
+            <AppIcon name="expiry" />
+            <span class="mobile-only">{{ t('到期提醒') }}</span>
+          </button>
+          <button
+            class="change-password"
+            :title="t('修改密码')"
+            :aria-label="t('修改密码')"
+            @click="changingPassword = true"
+          >
+            <AppIcon name="lock" :size="18" />
+            <span>{{ t('修改密码') }}</span>
+          </button>
+          <button :title="account.username" @click="logout">
+            <AppIcon class="mobile-only" name="logout" :size="18" />
+            {{ t('退出登录') }}
+          </button>
+        </div>
+      </div>
     </header>
     <PasswordDialog
       v-if="changingPassword"
@@ -182,7 +225,61 @@ watchEffect(() => {
 </template>
 
 <style scoped>
-@media (max-width: 1150px) {
+.account-menu,
+#account-actions {
+  display: contents;
+}
+.menu-toggle,
+.mobile-only {
+  display: none;
+}
+@media (max-width: 820px) {
+  .account-menu {
+    display: block;
+    position: relative;
+  }
+  .menu-toggle {
+    display: inline-flex;
+    min-height: 44px;
+    gap: 3px;
+    padding: 6px;
+    color: var(--blue);
+  }
+  .menu-toggle[aria-expanded='true'] {
+    background: var(--tint);
+  }
+  .mobile-only {
+    display: block;
+  }
+  #account-actions {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 50;
+    min-width: 180px;
+    padding: 6px;
+    background: var(--surface);
+    border: 1px solid var(--outline);
+    border-radius: 14px;
+    box-shadow: 0 10px 30px #11234a24;
+  }
+  #account-actions.open {
+    display: grid;
+  }
+  #account-actions button {
+    min-height: 44px;
+    justify-content: flex-start;
+    padding-right: 26px;
+  }
+  #account-actions .bell::after {
+    top: calc(50% - 5px);
+  }
+  #account-actions button:last-child {
+    color: #df4954;
+  }
+}
+@media (min-width: 821px) and (max-width: 1150px) {
   .change-password span {
     display: none;
   }

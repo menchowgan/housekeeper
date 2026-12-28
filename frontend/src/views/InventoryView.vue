@@ -61,7 +61,7 @@ const filtered = computed(() => {
         />
         <button class="link" @click="router.replace(route.path)">{{ t('重置') }}</button>
       </div>
-      <ItemList :list="filtered" @edit="edit" />
+      <ItemList :room-grid="!!room && !expiry" :list="filtered" @edit="edit" />
     </section>
   </InventoryPage>
 </template>
