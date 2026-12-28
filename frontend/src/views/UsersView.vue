@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { account, type Account, type Role } from '../stores/account'
+import RecoveryCode from '../components/RecoveryCode.vue'
 import PageHeader from '../components/PageHeader.vue'
 import AppSelect from '../components/AppSelect.vue'
 import { request } from '../api/client'
@@ -43,7 +44,14 @@ async function assign(user: Account, role: Role) {
       <span>{{ t('角色') }}</span>
     </div>
     <div v-for="user in users" :key="user.id" class="entry">
-      <strong>{{ user.username }}</strong>
+      <div>
+        <strong>{{ user.username }}</strong>
+        <RecoveryCode
+          v-if="account?.username === 'admin' && user.role !== 'ADMIN' && user.status === 'ACTIVE'"
+          :user="user"
+          delegated
+        />
+      </div>
       <time :datetime="user.createdAt">{{ new Date(user.createdAt).toLocaleString(locale) }}</time>
       <span :class="user.status === 'ACTIVE' ? 'muted' : 'danger'">
         {{ user.status === 'ACTIVE' ? t('正常使用') : t('已禁用') }}

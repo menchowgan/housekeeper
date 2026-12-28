@@ -35,7 +35,7 @@ public interface UserMapper {
     void createConfig(long id);
 
     @Update("""
-        UPDATE users SET username=#{u.username}, status=COALESCE(#{u.status}, status),
+        UPDATE users SET recovery_hash=NULL, username=#{u.username}, status=COALESCE(#{u.status}, status),
             role=COALESCE(#{u.role}, role),
             password_version=password_version+CASE WHEN #{hash} IS NULL THEN 0 ELSE 1 END,
             password_hash=COALESCE(#{hash}, password_hash)
@@ -46,18 +46,31 @@ public interface UserMapper {
     @Insert("INSERT INTO user_roles(user_id,role_id) SELECT #{id},r.id FROM roles r JOIN users u ON r.code=u.role WHERE u.id=#{id}")
     void createRole(long id);
 
-    @Update("UPDATE users SET role=#{role}, updated_at=CURRENT_TIMESTAMP WHERE id=#{id}")
+    @Update("UPDATE users SET recovery_hash=NULL, role=#{role}, updated_at=CURRENT_TIMESTAMP WHERE id=#{id}")
     void updateRole(@Param("id") long id, @Param("role") String role);
 
     @Update("UPDATE user_roles SET role_id=(SELECT id FROM roles WHERE code=#{role}) WHERE user_id=#{id}")
     void setRole(@Param("id") long id, @Param("role") String role);
 
     @Update("""
-        UPDATE users SET password_hash=#{replacement}, password_version=password_version+1
+        UPDATE users SET recovery_hash=NULL, password_hash=#{replacement}, password_version=password_version+1
         WHERE id=#{id} AND status='ACTIVE' AND password_hash=#{previous}
         """)
     int changePassword(@Param("id") long id, @Param("previous") String previous,
                        @Param("replacement") String replacement);
+
+    @Update("""
+        UPDATE users SET recovery_hash=#{hash}, recovery_until=#{until}
+        WHERE id=#{id} AND status='ACTIVE' AND password_version=#{version} AND role=#{role}
+        """)
+    int issue(long id, long version, String role, String hash, long until);
+
+    @Update("""
+        UPDATE users SET recovery_hash=NULL, recovery_until=NULL, password_hash=#{replacement},
+            password_version=password_version+1
+        WHERE username=#{name} AND status='ACTIVE' AND recovery_hash=#{hash} AND recovery_until>#{now}
+        """)
+    int recover(String name, String hash, long now, String replacement);
 
     @Delete("DELETE FROM users WHERE id=#{id}")
     int delete(long id);

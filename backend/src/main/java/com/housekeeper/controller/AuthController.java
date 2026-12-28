@@ -6,6 +6,7 @@ import com.housekeeper.services.UserService;
 import com.housekeeper.services.CurrentAccount;
 import jakarta.servlet.http.*;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -42,6 +43,21 @@ public class AuthController {
     @PostMapping("/login")
     User login(@Valid @RequestBody Credentials input, HttpServletRequest request) {
         return establish(request, users.login(input.username(), input.password()));
+    }
+
+    record Recovery(@NotBlank @Size(max=64) String username,
+                    @NotBlank @Size(max=64) String code,
+                    @NotBlank @Size(min=8,max=128) String newPassword) {}
+
+    @PostMapping(value="/recovery-code/{id}", consumes="application/json")
+    java.util.Map<String,String> issue(@PathVariable long id) {
+        return java.util.Map.of("code", users.issue(account.user(), id));
+    }
+
+    @PutMapping("/recover")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void recover(@Valid @RequestBody Recovery input) {
+        users.recover(input.username(), input.code(), input.newPassword());
     }
 
     @GetMapping("/me")

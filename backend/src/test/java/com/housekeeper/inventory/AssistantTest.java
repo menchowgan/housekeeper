@@ -46,6 +46,21 @@ class AssistantTest {
                 byte[] response = """
                     {"choices":[{"message":{"content":"厨房"}}]}
                     """.getBytes(StandardCharsets.UTF_8);
+                var messages = sent.get().path("messages");
+                if (sent.get().has("tools") && messages.size()==4 && path.equals("/chat")) {
+                    assertFalse(messages.toString().contains("milk"));
+                    response = json.writeValueAsBytes(java.util.Map.of("choices",java.util.List.of(java.util.Map.of(
+                        "message",java.util.Map.of("role","assistant","tool_calls",java.util.List.of(java.util.Map.of(
+                            "id","a","type","function","function",java.util.Map.of("name","inventory","arguments",
+                            "{\"query\":\"search\",\"keyword\":\"milk\"}"))))))));
+                }
+                if (messages.size()==6 && messages.get(3).path("content").asString().equals("update")) {
+                    long id = json.readTree(messages.get(5).get("content").asString()).get("results").get(0).get("id").asLong();
+                    response = json.writeValueAsBytes(java.util.Map.of("choices",java.util.List.of(java.util.Map.of(
+                        "message",java.util.Map.of("tool_calls",java.util.List.of(java.util.Map.of(
+                            "function",java.util.Map.of("name","propose","arguments",
+                            json.writeValueAsString(java.util.Map.of("action","update","id",id,"quantity",3))))))))));
+                }
                 exchange.sendResponseHeaders(valid ? 200 : 401, response.length);
                 exchange.getResponseBody().write(response);
             }
@@ -99,10 +114,15 @@ class AssistantTest {
         call("POST","items","{\"name\":\"milk\"}",201);
         assertEquals("厨房",call("POST","assistant/chat",chat,200).get("answer").asString());
         var messages = sent.get().get("messages");
-        assertEquals(4,messages.size());
-        assertTrue(messages.get(0).get("content").asString().contains("milk"));
+        assertEquals(6,messages.size());
+        assertFalse(messages.get(0).get("content").asString().contains("milk"));
+        assertTrue(messages.get(5).get("content").asString().contains("milk"));
         assertEquals("hello",messages.get(1).get("content").asString());
+        var proposal = call("POST","assistant/chat",chat.replace("牛奶在哪","update"),200).get("proposal");
+        assertEquals(3,proposal.get("change").get("quantity").asInt());
+        assertEquals(1,call("GET","items/"+proposal.get("before").get("id").asLong(),"",200).get("quantity").asInt());
         call("POST","assistant/chat",chat.replace("true","false"),200);
+        assertFalse(sent.get().has("tools"));
         assertFalse(sent.get().toString().contains("milk"));
         call("PUT","assistant/settings",config.replace("test-secret","invalid"),200);
         call("POST","assistant/chat",chat,403);

@@ -6,11 +6,27 @@ import { account, settings, activeProvider, providerName } from '../stores/sessi
 import { request } from '../api/client'
 import { useSubmit } from '../composables/useSubmit'
 import PageHeader from '../components/PageHeader.vue'
+import AppSwitch from '../components/AppSwitch.vue'
 import AppIcon from '../components/AppIcon.vue'
+import { review, type Proposal } from './inventoryProposal'
 import { t } from '../i18n'
 
 const { busy, error, run } = useSubmit()
-const turns = ref<{ question: string; answer: string }[]>([])
+interface Turn {
+  question: string
+  answer: string
+  inventory: boolean
+  proposal?: Proposal
+}
+const turns = ref<Turn[]>([])
+function resolveProposal(turn: Turn, confirm: boolean) {
+  run(async () => {
+    if (!turn.proposal || !inventory.value) return
+    if (confirm) await review(turn.proposal, turn.answer)
+    turn.answer += '\n' + (confirm ? t('已执行') : t('已取消'))
+    turn.proposal = undefined
+  })
+}
 const inventory = ref(false)
 const pending = ref('')
 const configuring = ref(false)
@@ -52,6 +68,16 @@ async function scrollChat() {
   if (history.value) history.value.scrollTop = history.value.scrollHeight
 }
 
+function cancelPending() {
+  for (const turn of turns.value) {
+    if (turn.proposal) {
+      turn.answer += '\n' + t('已取消')
+      turn.proposal = undefined
+    }
+  }
+}
+watch(inventory, cancelPending)
+
 async function send() {
   const question = draft.value.trim()
   if (!question || busy.value) return
@@ -59,6 +85,7 @@ async function send() {
     configuring.value = true
     return
   }
+  cancelPending()
   pending.value = question
   draft.value = ''
   await nextTick()
@@ -66,7 +93,7 @@ async function send() {
   resize()
   await scrollChat()
   await run(async () => {
-    const result = await request<{ answer: string }>(
+    const result = await request<{ answer: string; proposal?: Proposal }>(
       '/assistant/chat',
       'POST',
       {
@@ -74,11 +101,16 @@ async function send() {
         provider: settings.value!.provider,
         model: settings.value!.model,
         inventory: inventory.value,
-        history: turns.value.slice(-Math.min(50, settings.value!.rounds)),
+        history: turns.value
+          .filter(turn => inventory.value || !turn.inventory)
+          .slice(-Math.min(50, settings.value!.rounds))
+          .map(({ question, answer }) => ({ question, answer })),
       },
       account.value?.id,
     )
-    turns.value.push({ question, answer: result.answer })
+    const proposal = inventory.value ? result.proposal : undefined
+    const answer = proposal ? await review(proposal) : result.answer
+    turns.value.push({ question, answer, proposal, inventory: inventory.value })
   })
   pending.value = ''
   if (error.value) draft.value = question
@@ -115,6 +147,16 @@ async function send() {
             {{ t('AI助手') }}
           </strong>
           <p class="answer">{{ turn.answer }}</p>
+          <div v-if="turn.proposal && inventory" class="actions">
+            <button :disabled="busy" @click="resolveProposal(turn, false)">{{ t('取消') }}</button>
+            <button
+              :class="turn.proposal.change.action === 'delete' ? 'danger' : 'primary'"
+              :disabled="busy"
+              @click="resolveProposal(turn, true)"
+            >
+              {{ turn.proposal.change.action === 'delete' ? t('确认删除') : t('确认执行') }}
+            </button>
+          </div>
         </div>
       </template>
       <template v-if="pending">
@@ -140,10 +182,7 @@ async function send() {
           <AppIcon name="settings" :size="18" />
           {{ t('模型设置') }}
         </button>
-        <label class="share">
-          <input type="checkbox" v-model="inventory" :disabled="busy" />
-          {{ t('附带库存') }}
-        </label>
+        <AppSwitch v-model="inventory" :label="t('允许 AI 访问库存')" :disabled="busy" />
         <span class="muted">
           {{ settings?.context }} tokens
           <template v-if="settings && !activeProvider?.fixedTemperature.includes(settings.model)">
@@ -160,7 +199,7 @@ async function send() {
         </button>
       </div>
       <small v-if="inventory" class="muted">
-        {{ t('将向模型发送物品名称、数量、分区、家具名称和到期信息') }}
+        {{ t('按需发送物品、位置及到期信息，变更需确认。发送新消息会取消待确认操作。') }}
       </small>
     </form>
   </div>
@@ -184,12 +223,6 @@ async function send() {
 .intro button,
 .intro svg {
   color: var(--blue);
-}
-.share {
-  display: flex;
-  align-items: center;
-  margin: 0;
-  cursor: pointer;
 }
 .toolbar {
   flex-wrap: wrap;
@@ -262,7 +295,7 @@ textarea::placeholder {
   border-radius: 50%;
 }
 @media (max-width: 540px) {
-  .toolbar span {
+  .toolbar > .muted {
     display: none;
   }
 }

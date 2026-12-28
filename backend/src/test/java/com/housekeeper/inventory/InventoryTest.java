@@ -53,6 +53,21 @@ class InventoryTest {
         request("POST","auth/login",login,401);
         var user = request("POST","auth/login",login.replace("old-password","new-password"),200);
         assertFalse(user.toString().contains("passwordVersion"));
+        String issue = "auth/recovery-code/" + user.get("id").asLong();
+        request("POST","auth/recovery-code/1","{}",403);
+        String first = request("POST",issue,"{}",200).get("code").asText();
+        request("POST","auth/login",admin,200);
+        String code = request("POST",issue,"{}",200).get("code").asText();
+        request("POST","auth/logout","{}",204);
+        String body = """
+            {"username":"password-test","code":"%s","newPassword":"final-password"}
+            """.formatted(code);
+        request("PUT","auth/recover",body.replace(code,first),400);
+        request("PUT","auth/recover",body.replace("password-test","admin"),400);
+        request("PUT","auth/recover",body,204);
+        request("PUT","auth/recover",body,400);
+        request("POST","auth/login",login.replace("old-password","new-password"),401);
+        request("POST","auth/login",login.replace("old-password","final-password"),200);
     }
 
     @Test void isolation() throws Exception {

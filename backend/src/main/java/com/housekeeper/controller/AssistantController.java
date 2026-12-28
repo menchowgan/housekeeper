@@ -29,7 +29,7 @@ public class AssistantController {
     }
 
     @PostMapping("/chat")
-    Map<String, String> chat(@Valid @RequestBody ChatInput input) {
-        return Map.of("answer", assistant.chat(account.id(), input));
+    AssistantService.Reply chat(@Valid @RequestBody ChatInput input) {
+        return assistant.chat(account.id(), input);
     }
 }

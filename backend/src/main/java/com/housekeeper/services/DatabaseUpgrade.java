@@ -31,6 +31,10 @@ public class DatabaseUpgrade {
             db.execute("ALTER TABLE floor_plan_elements ADD COLUMN furniture_style VARCHAR(20)");
         if (!hasColumn("floor_plan_elements", "quarter_turns"))
             db.execute("ALTER TABLE floor_plan_elements ADD COLUMN quarter_turns INT");
+        if (!hasColumn("users", "recovery_hash"))
+            db.execute("ALTER TABLE users ADD COLUMN recovery_hash VARCHAR(64)");
+        if (!hasColumn("users", "recovery_until"))
+            db.execute("ALTER TABLE users ADD COLUMN recovery_until BIGINT");
         if (!hasColumn("users", "password_version"))
             db.execute("ALTER TABLE users ADD COLUMN password_version BIGINT NOT NULL DEFAULT 0");
         if (!password.isBlank() && db.queryForObject(

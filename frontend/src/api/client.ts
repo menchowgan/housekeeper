@@ -32,6 +32,7 @@ export async function request<T = void>(
       throw new Error(t('会话已过期，请重新登录'))
     }
     if (res.status === 401) throw new Error(t('请检查账号和密码'))
+    if (res.status === 400 && path === '/auth/recover') throw new Error(t('用户名或找回码有误，或找回码已失效'))
     if (res.status === 400 && path === '/auth/password')
       throw new Error(t('请检查当前密码和新密码'))
     if (path === '/assistant/chat') {

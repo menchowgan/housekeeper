@@ -23,6 +23,34 @@ public class UserService {
         return user != null && passwords.matches(password, users.hash(user.id())) ? user : null;
     }
 
+    private String digest(String code) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(code.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    public String issue(User actor, long id) {
+        if (id != actor.id() && (!"admin".equals(actor.username()) || !"ADMIN".equals(actor.role())))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN);
+        User target = id == actor.id() ? actor : find(id);
+        if (id != actor.id() && (
+                "ADMIN".equals(target.role()) || "admin".equalsIgnoreCase(target.username())))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN);
+        String code = java.util.UUID.randomUUID().toString().replace("-", "");
+        if (users.issue(id, target.passwordVersion(), target.role(), digest(code),
+                System.currentTimeMillis() + 900_000L) != 1) throw new InvalidPassword();
+        return code;
+    }
+
+    public void recover(String name, String code, String password) {
+        String hash = passwords.encode(password);
+        if (users.recover(name.strip(), digest(code), System.currentTimeMillis(), hash) != 1)
+            throw new InvalidPassword();
+    }
+
     public static class InvalidPassword extends RuntimeException {}
 
     @Transactional
