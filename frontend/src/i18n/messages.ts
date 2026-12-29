@@ -885,6 +885,33 @@ export const messages = {
     en: 'File exceeds 5 MB. Export one plan at a time.',
     fr: 'Le fichier dépasse 5 Mo. Exportez les plans séparément.',
   },
+  插件管理: { en: 'Plugins', fr: 'Extensions' },
+  语音播报: { en: 'Read aloud', fr: 'Lecture vocale' },
+  '回复完成后自动朗读，跳过代码块和网址。使用浏览器语音，部分系统声音可能联网处理正文。': {
+    en: 'Read completed replies aloud, skipping code blocks and URLs. Some browser voices may process text online.',
+    fr: 'Lit les réponses terminées, sauf les blocs de code et les URL. Certaines voix du navigateur peuvent traiter le texte en ligne.',
+  },
+  没有可朗读的正文: { en: 'No text to read aloud', fr: 'Aucun texte à lire' },
+  '无法播报，请检查浏览器语音权限与系统语音包。': {
+    en: 'Check browser audio permissions and installed voices.',
+    fr: 'Vérifiez les autorisations audio et les voix installées.',
+  },
+  '当前浏览器不支持此插件。': {
+    en: 'This browser does not support this plugin.',
+    fr: 'Ce navigateur ne prend pas en charge cette extension.',
+  },
+  '插件偏好仅保存在此浏览器的当前账号下。': {
+    en: 'Plugin preferences are saved in this browser for this account.',
+    fr: 'Les préférences sont enregistrées dans ce navigateur pour ce compte.',
+  },
+  语速: { en: 'Speed', fr: 'Débit' },
+  试听: { en: 'Preview', fr: 'Écouter' },
+  朗读: { en: 'Read aloud', fr: 'Lire' },
+  停止朗读: { en: 'Stop reading', fr: 'Arrêter la lecture' },
+  '你好，我是你的家庭助手。语音播报已开启。': {
+    en: 'Hello, I’m your home assistant. Read aloud is on.',
+    fr: 'Bonjour, je suis votre assistant domestique. La lecture vocale est activée.',
+  },
   导出全部物品: { en: 'Export all items', fr: 'Exporter tout le stock' },
   '导出中…': { en: 'Exporting…', fr: 'Export en cours…' },
   '导出失败，请重试': { en: 'Export failed. Please retry.', fr: 'Échec de l’export. Réessayez.' },

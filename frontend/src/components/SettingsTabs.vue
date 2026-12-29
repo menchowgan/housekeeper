@@ -17,7 +17,8 @@ import {
   setMemory,
 } from '../stores/assistantPreferences'
 import { t } from '../i18n'
-const tabs = ['model', 'tasks', 'assistant', 'context', 'prompts'] as const
+import { plugins } from '../plugins'
+const tabs = ['model', 'tasks', 'assistant', 'context', 'prompts', 'plugins'] as const
 export type SettingsTab = (typeof tabs)[number]
 const labels = {
   model: '模型设置',
@@ -25,6 +26,7 @@ const labels = {
   assistant: 'AI 助手设置',
   context: '检索与预算',
   prompts: '提示词管理',
+  plugins: '插件管理',
 } as const
 const tab = defineModel<SettingsTab>({ required: true })
 defineEmits<{ saved: [] }>()
@@ -157,11 +159,30 @@ function navigate(event: KeyboardEvent) {
       />
     </KeepAlive>
   </div>
+  <div
+    v-if="tab === 'plugins'"
+    role="tabpanel"
+    :id="id + '-panel-plugins'"
+    :aria-labelledby="id + '-plugins'"
+  >
+    <small class="muted">{{ t('插件偏好仅保存在此浏览器的当前账号下。') }}</small>
+    <section class="assistant-preference" v-for="plugin in plugins" :key="plugin.id">
+      <AppSwitch
+        :label="t(plugin.name)"
+        :disabled="!plugin.available"
+        :model-value="plugin.enabled.value"
+        @update:model-value="plugin.setEnabled"
+      />
+      <p class="muted">{{ t(plugin.description) }}</p>
+      <p v-if="!plugin.available" role="status">{{ t('当前浏览器不支持此插件。') }}</p>
+      <component v-if="plugin.enabled.value && plugin.settings" :is="plugin.settings" />
+    </section>
+  </div>
 </template>
 <style scoped>
 .settings-tabs {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   background: var(--tint);
   border-radius: 14px;
   padding: 4px;

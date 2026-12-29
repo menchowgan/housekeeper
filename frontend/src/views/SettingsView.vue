@@ -11,6 +11,7 @@ const tab = computed<SettingsTab>({
     route.query.tab === 'assistant' ||
     route.query.tab === 'tasks' ||
     route.query.tab === 'context' ||
+    route.query.tab === 'plugins' ||
     route.query.tab === 'prompts'
       ? route.query.tab
       : 'model',

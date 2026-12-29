@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { activePlugins, replyCompleted, stopPlugins } from '../plugins'
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import ChatAuditPanel, { type ChatTrace, type DebugTurn } from '../components/ChatAuditPanel.vue'
 import MarkdownReply from '../components/MarkdownReply.vue'
@@ -82,6 +83,7 @@ function stopGeneration() {
   controller?.abort()
 }
 function resetInteraction() {
+  stopPlugins()
   interrupted.value = undefined
   copied.value = undefined
   manualCopy.value = ''
@@ -191,6 +193,14 @@ const {
   interrupt: interruptVoice,
   cancel: cancelVoice,
 } = useDictation(draft)
+watch(
+  dictating,
+  (active) => {
+    if (active) stopPlugins()
+  },
+  { flush: 'sync' },
+)
+onBeforeUnmount(stopPlugins)
 
 watch(
   draft,
@@ -444,6 +454,7 @@ async function send(replace = false) {
     openSettings('model')
     return
   }
+  stopPlugins()
   interrupted.value = undefined
   failedStage.value = ''
   cancelPending()
@@ -560,6 +571,7 @@ async function send(replace = false) {
       summaryFailed: note?.unavailable,
       diagnostic,
     })
+    replyCompleted(answer, turns.value.length - 1)
   })
   if (turns.value.length > 20) turns.value[turns.value.length - 21].diagnostic = undefined
   const stopped = controller?.signal.aborted ?? false
@@ -714,20 +726,31 @@ async function send(replace = false) {
               />
               <p v-else-if="turn.proposal" class="answer">{{ turn.answer }}</p>
               <MarkdownReply v-else :source="turn.answer" />
-              <div v-if="turn.proposal?.change.action !== 'add'" class="reply-actions">
-                <button @click="copyReply(turn)">
-                  {{ copied === turn ? t('已复制') : t('复制回复') }}
-                </button>
-                <template v-if="index === turns.length - 1 && !turn.proposal">
+              <div class="reply-actions">
+                <template v-for="plugin in activePlugins" :key="plugin.id">
                   <button
-                    :disabled="busy || dictating || !!draft.trim()"
-                    @click="fill(turn.question)"
+                    v-if="plugin.action && plugin.onAction"
+                    :disabled="generating || dictating"
+                    @click="plugin.onAction(turn.answer, index)"
                   >
-                    {{ t('编辑后追问') }}
+                    {{ t(plugin.action(index)) }}
                   </button>
-                  <button :disabled="busy || dictating || !!draft.trim()" @click="send(true)">
-                    {{ t('重新生成') }}
+                </template>
+                <template v-if="turn.proposal?.change.action !== 'add'">
+                  <button @click="copyReply(turn)">
+                    {{ copied === turn ? t('已复制') : t('复制回复') }}
                   </button>
+                  <template v-if="index === turns.length - 1 && !turn.proposal">
+                    <button
+                      :disabled="busy || dictating || !!draft.trim()"
+                      @click="fill(turn.question)"
+                    >
+                      {{ t('编辑后追问') }}
+                    </button>
+                    <button :disabled="busy || dictating || !!draft.trim()" @click="send(true)">
+                      {{ t('重新生成') }}
+                    </button>
+                  </template>
                 </template>
               </div>
               <div v-if="summarize && (turn.digest || turn.summaryFailed)" class="recall muted">

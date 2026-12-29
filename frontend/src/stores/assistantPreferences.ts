@@ -1,7 +1,7 @@
 import { ref, watch } from 'vue'
 import { account, settings } from './session'
 
-function preference(key: () => string, fallback: boolean) {
+export function preference(key: () => string, fallback: boolean) {
   const value = ref(fallback)
   function read() {
     try {
