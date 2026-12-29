@@ -10,9 +10,7 @@ const previous = document.activeElement as HTMLElement | null
 let background: HTMLElement | null
 function focusable() {
   return [
-    ...panel.value!.querySelectorAll<HTMLElement>(
-      'button:enabled,input:enabled,select:enabled,[tabindex="0"]',
-    ),
+    ...panel.value!.querySelectorAll<HTMLElement>('button:enabled,input:enabled,[tabindex="0"]'),
   ].filter((el) => el.getClientRects().length)
 }
 function trap(event: KeyboardEvent) {
@@ -30,7 +28,7 @@ onMounted(() => {
   if (background) background.inert = true
   const target =
     panel.value!.querySelector<HTMLElement>(
-      '[data-initial],select:enabled,input:not([type=hidden])',
+      '[data-initial],button[role=combobox]:enabled,input:enabled:not([type=hidden])',
     ) ?? focusable()[0]
   target?.focus({ preventScroll: true })
 })

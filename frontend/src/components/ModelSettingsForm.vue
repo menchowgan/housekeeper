@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSelect from './AppSelect.vue'
 import { validate, notify } from '../composables/feedback'
 import NumberField from './NumberField.vue'
 import { t } from '../i18n'
@@ -61,17 +62,26 @@ async function save() {
   <form novalidate @submit.prevent="validate($event) && run(save)">
     <label>
       {{ t('模型服务商') }}
-      <select v-model="draft.provider" :disabled="busy">
-        <option v-for="p in settings?.providers" :key="p.id" :value="p.id">
-          {{ providerName(p.id) }}{{ p.hasKey ? ' · ' + t('已配置密钥') : '' }}
-        </option>
-      </select>
+      <AppSelect
+        v-model="draft.provider"
+        :disabled="busy"
+        :label="t('模型服务商')"
+        :options="
+          (settings?.providers ?? []).map((p) => ({
+            value: p.id,
+            label: providerName(p.id) + (p.hasKey ? ' · ' + t('已配置密钥') : ''),
+          }))
+        "
+      />
     </label>
     <label>
       {{ t('主对话模型') }}
-      <select v-model="draft.model" :disabled="busy">
-        <option v-for="id in selected.models" :value="id" :key="id">{{ id }}</option>
-      </select>
+      <AppSelect
+        v-model="draft.model"
+        :disabled="busy"
+        :label="t('主对话模型')"
+        :options="selected.models.map((value) => ({ value, label: value }))"
+      />
     </label>
     <p class="muted endpoint">{{ selected.host }}</p>
     <p v-if="settings?.provider !== draft.provider" class="muted">
@@ -112,16 +122,6 @@ async function save() {
 </template>
 
 <style scoped>
-select {
-  font: inherit;
-  color: inherit;
-  background: var(--control-bg);
-  padding: 10px;
-  width: 100%;
-  min-width: 0;
-  border: 1px solid var(--outline);
-  border-radius: 10px;
-}
 .endpoint {
   overflow-wrap: anywhere;
 }

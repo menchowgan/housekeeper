@@ -132,6 +132,14 @@ A layout can contain at most 500 elements; coordinates are integer canvas units,
 
 Open **Settings → Prompts** to edit conversation, inventory, summary and memory-extraction instructions for the current account and provider. Save all changes to apply them to subsequent calls. Reset individual prompts and save to follow future application defaults. Inventory instructions apply only with inventory access. Permission checks, confirmation, summary length and extraction format remain application-managed. Instructions go to the assigned model and use context space. Keep them concise and do not include secrets. Existing summaries and memories are not regenerated.
 
+### Presets and dynamic entries
+
+The first visit seeds a household preset from your four existing instructions. Save the library to persist all drafts for this account and provider. Create or duplicate presets, drag groups and entries, or use arrow buttons. From the composer, pin one preset per session or follow the current default. Removing a preset returns its sessions to the default. Old single-prompt clients cannot overwrite a saved library.
+
+Entries run in display order within the relevant task. Stock entries require inventory access. Intent triggers use keyword heuristics, including a separate batch-stocking rule. Custom keywords are comma-separated alternatives, case insensitive. Disabling a prompt entry does not disable the corresponding service. Use assistant permissions to disable access. There are up to 24 presets, 20 groups per preset, 40 entries per group and 80 entries total per preset.
+
+Insert variables such as {{date}}, {{user.name}}, {{assistant.name}} (preset name) and {{room.list}}. Dates use Asia/Shanghai. Inventory counts measure records, expiry includes today through day seven, and room names are limited to 50. Inventory variables are excluded from summary and extraction. Unavailable variables skip the containing entry. Preview estimates an empty chat without any model call or retrieval. It uses a placeholder session ID and lists background instructions separately. Check the chat debug panel for actual history, memories and tool calls.
+
 ## Optional chat memory
 
 Open **Settings → AI assistant** from the navigation or composer to manage **Recall history** and **Allow inventory access**. Inventory access defaults to on and is remembered per browser and account. Enable **Recall history** to use long-term memory. The switch defaults to off and is remembered per browser, account and chat provider. Enabling it queues newly saved user messages for local extraction. Selected memory excerpts go to the chat provider when relevant. Turning it off stops new extraction requests and recall, but queued jobs can finish. Recent chat context remains separate.

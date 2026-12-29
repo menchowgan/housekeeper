@@ -441,6 +441,58 @@ class AssistantTest {
         assertFalse(call("POST",api,query,200).at("/recall/hits").isEmpty());
     }
 
+    @Test void presetLibrary() throws Exception {
+        call("POST","auth/register",first.replace("alice","presetowner"),201);
+        call("PUT","assistant/settings",config,200);
+        String root="assistant/presets",query="?provider=custom";
+        call("PUT","assistant/prompts"+query,"""
+                {"revision":0,"current":{"chat":"沿用原文","stock":"位置","summary":"数量","fact":"偏好"}}
+                """,200);
+        var initial=call("GET",root+query,"",200);
+        var base=initial.at("/book/presets/0");
+        assertEquals("沿用原文",base.at("/groups/0/entries/0/text").asString());
+        String preset="""
+                {"id":"second","name":"小拾","groups":[{"name":"规则","enabled":true,"entries":[
+                  {"title":"角色","task":"chat","text":"我是{{assistant.name}}，用户{{user.name}}。","enabled":true,"trigger":"always","keywords":""},
+                  {"title":"数量","task":"stock","text":"库存={{inventory.count}}","enabled":true,"trigger":"always","keywords":""},
+                  {"title":"位置","task":"chat","text":"区域={{room.count}}","enabled":true,"trigger":"always","keywords":""},
+                  {"title":"提醒","task":"chat","text":"检查数量","enabled":true,"trigger":"keyword","keywords":"牛奶,咖啡"},
+                  {"title":"停用","task":"chat","text":"不会出现","enabled":false,"trigger":"always","keywords":""}
+                ]}]}
+                """;
+        String book=json.writeValueAsString(java.util.Map.of("revision",1,"defaultId","base","presets",java.util.List.of(base,json.readTree(preset))));
+        call("PUT",root+query,book,200);
+        call("PUT",root+query,book,409);
+        String session=call("POST","assistant/sessions","{\"provider\":\"custom\"}",201).get("id").asString();
+        String link=json.writeValueAsString(java.util.Map.of("session",session,"id","second"));
+        call("PUT",root+"/binding"+query,link,200);
+        String request=chat.replace("true","false").replaceFirst("\\{","{\"sessionId\":\""+session+"\",");
+        call("POST","assistant/chat",request,200);
+        String system=sent.get().at("/messages/0/content").asString();
+        assertTrue(system.contains("我是小拾，用户presetowner。") && system.contains("检查数量"));
+        assertFalse(system.contains("库存=") || system.contains("区域=") || system.contains("不会出现"));
+        String trial="{\"question\":\"牛奶在哪\",\"preset\":"+preset+"}";
+        var preview=call("POST",root+"/preview"+query,trial,200);
+        assertEquals(system,preview.at("/messages/0/content").asString());
+        assertTrue(preview.at("/tokens/system").asInt()>0);
+        preview=call("POST",root+"/preview"+query,trial.replace("牛奶在哪","你好").replaceFirst("\\{","{\"inventory\":true,"),200);
+        system=preview.at("/messages/0/content").asString();
+        assertTrue(system.contains("库存=0") && system.contains("区域=0") && !system.contains("检查数量"));
+        var batch=trial.replace("牛奶在哪","入库牛奶和鸡蛋").replace("\"keyword\"","\"batch\"")
+                .replaceFirst("\\{","{\"inventory\":true,");
+        assertTrue(call("POST",root+"/preview"+query,batch,200).at("/messages/0/content").asString().contains("检查数量"));
+        assertFalse(call("POST",root+"/preview"+query,batch.replace("和鸡蛋",""),200).at("/messages/0/content").asString().contains("检查数量"));
+        call("POST","auth/register",first.replace("alice","presetguest"),201);
+        call("PUT","assistant/settings",config,200);
+        call("POST","assistant/chat",request,404);
+        call("GET",root+"/binding"+query+"&session="+session,"",404);
+        call("POST","auth/login",first.replace("alice","presetowner"),200);
+        call("PUT",root+query,json.writeValueAsString(java.util.Map.of("revision",2,"defaultId","base","presets",java.util.List.of(base))),200);
+        assertEquals("",call("GET",root+"/binding"+query+"&session="+session,"",200).path("selected").asString());
+        call("POST","assistant/chat",request,200);
+        assertTrue(sent.get().at("/messages/0/content").asString().contains("沿用原文"));
+    }
+
     @Test void customPrompts() throws Exception {
         call("POST","auth/register",first.replace("alice","promptowner"),201);
         call("PUT","assistant/settings",config,200);

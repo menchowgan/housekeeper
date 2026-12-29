@@ -1,220 +1,604 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import AppSelect from './AppSelect.vue'
+import { computed, ref, onMounted, nextTick } from 'vue'
 import { request } from '../api/client'
 import { useSubmit } from '../composables/useSubmit'
 import { notify } from '../composables/feedback'
 import { providerName } from '../stores/session'
 import { t } from '../i18n'
+import PromptPreview from './PromptPreview.vue'
+import {
+  tasks,
+  triggers,
+  variables,
+  valid,
+  type Book,
+  type Group,
+  type Entry,
+  type Preset,
+} from './promptLibrary'
 
+const taskOptions = computed(() =>
+  (Object.keys(tasks) as Entry['task'][]).map((value) => ({ value, label: t(tasks[value]) })),
+)
+const triggerOptions = computed(() =>
+  (Object.keys(triggers) as Entry['trigger'][]).map((value) => ({
+    value,
+    label: t(triggers[value]),
+  })),
+)
 const props = defineProps<{ provider: string }>()
-const path = '/assistant/prompts?provider=' + encodeURIComponent(props.provider)
-const tasks = [
-  { key: 'chat', name: '日常对话', help: '设定助手角色、回答语言、语气和排版。' },
-  {
-    key: 'stock',
-    name: '库存操作',
-    help: '仅在允许访问库存时追加。可指定查询结果的排序和展示方式。',
-  },
-  {
-    key: 'summary',
-    name: '上下文总结',
-    help: '指定长对话中需要保留的内容，例如数量、位置和待办事项。',
-  },
-  {
-    key: 'fact',
-    name: '记忆提取',
-    help: '指定从用户原话中提取哪些长期偏好。不会重新处理已完成的记忆。',
-  },
-] as const
-type Key = (typeof tasks)[number]['key']
-type Texts = Record<Key, string>
-interface Profile {
-  revision: number
-  current: Texts
-  defaults: Texts
-}
-const profile = ref<Profile>()
-const draft = ref<Texts>({ chat: '', stock: '', summary: '', fact: '' })
-const selected = ref<Key>('chat')
-const active = computed(() => tasks.find((x) => x.key === selected.value)!)
+const path = '/assistant/presets?provider=' + encodeURIComponent(props.provider)
 const { busy, error, run } = useSubmit()
-const changed = (k: Key) => draft.value[k] !== profile.value?.current[k]
-const invalid = (k: Key) => !draft.value[k].trim() || draft.value[k].length > max(k)
-const max = (k: Key) => (k === 'chat' ? 3000 : 1500)
-const dirty = computed(() => tasks.some((x) => changed(x.key)))
-function apply(data: Profile) {
-  profile.value = data
-  draft.value = { ...data.current }
+const book = ref<Book>()
+const template = ref<Preset>()
+const saved = ref('')
+const selected = ref('')
+const preset = computed(() => book.value?.presets.find((p) => p.id === selected.value))
+const entry = ref<Entry>()
+const editor = ref<HTMLTextAreaElement>()
+const dirty = computed(() => book.value && JSON.stringify(book.value) !== saved.value)
+const bad = computed(() => book.value?.presets.find((p) => !valid(p)))
+const standard = computed(
+  () =>
+    template.value?.groups.flatMap((g) => g.entries).find((e) => e.task === entry.value?.task)
+      ?.text,
+)
+const confirmation = ref<HTMLElement>()
+const deleteTarget = ref<Preset | Group | Entry>()
+const idMap = new WeakMap<object, number>()
+let nextId = 0
+function key(item: object) {
+  if (!idMap.has(item)) idMap.set(item, ++nextId)
+  return idMap.get(item)
+}
+function choose(id: string) {
+  selected.value = id
+  entry.value = preset.value?.groups[0]?.entries[0]
+  deleteTarget.value = undefined
+}
+function apply(data: Book) {
+  saved.value = JSON.stringify(data)
+  book.value = data
+  choose(data.presets.some((p) => p.id === selected.value) ? selected.value : data.defaultId)
 }
 function load() {
-  void run(async () => apply(await request<Profile>(path)))
+  void run(async () => {
+    const data = await request<{ book: Book; template: Preset }>(path)
+    template.value = data.template
+    apply(data.book)
+  })
 }
 onMounted(load)
 function save() {
-  if (!profile.value || !dirty.value || tasks.some((x) => invalid(x.key))) return
-  const revision = profile.value.revision
+  if (!book.value || bad.value || !dirty.value) return
   void run(async () => {
-    apply(await request<Profile>(path, 'PUT', { revision, current: draft.value }))
+    const data = await request<Book>(path, 'PUT', book.value)
+    apply(data)
+    window.dispatchEvent(new Event('hk-prompts-saved'))
     notify(t('已保存设置'))
   })
 }
+function create(copy: boolean) {
+  const source = copy ? preset.value : template.value
+  if (!source || !book.value) return
+  const next: Preset = JSON.parse(JSON.stringify(source))
+  next.id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
+  next.name = copy
+    ? source.name.slice(0, 50) + ' · ' + t('副本')
+    : t('新预设') + ' ' + (book.value.presets.length + 1)
+  book.value.presets.push(next)
+  choose(next.id)
+}
+function confirmRemove(item: Preset | Group | Entry) {
+  deleteTarget.value = item
+  void nextTick(() => confirmation.value?.scrollIntoView({ block: 'nearest' }))
+}
+function remove() {
+  const target = deleteTarget.value
+  const draft = book.value
+  const current = preset.value
+  if (!target || !draft || !current) return
+  if ('groups' in target) {
+    if (draft.presets.length <= 1) return
+    draft.presets = draft.presets.filter((p) => p !== target)
+    if (draft.defaultId === target.id) draft.defaultId = draft.presets[0].id
+    choose(draft.defaultId)
+  } else if ('entries' in target) {
+    if (current.groups.length <= 1) return
+    current.groups = current.groups.filter((g) => g !== target)
+    if (entry.value && target.entries.includes(entry.value)) entry.value = undefined
+  } else {
+    for (const g of current.groups) g.entries = g.entries.filter((e) => e !== target)
+    if (entry.value === target) entry.value = undefined
+  }
+  deleteTarget.value = undefined
+}
+function addEntry(group: Group) {
+  group.entries.push({
+    title: t('新条目'),
+    text: '',
+    task: 'chat',
+    enabled: true,
+    trigger: 'always',
+    keywords: '',
+  })
+  entry.value = group.entries[group.entries.length - 1]
+  void nextTick(() => editor.value?.focus())
+}
+function addGroup() {
+  const groups = preset.value!.groups
+  groups.push({ name: t('新分组'), entries: [], enabled: true })
+  addEntry(groups[groups.length - 1])
+}
+function insert(name: string) {
+  const area = editor.value
+  if (!area || !entry.value) return
+  const macro = '{{' + name + '}}'
+  if (area.value.length + macro.length - (area.selectionEnd - area.selectionStart) > 3000) return
+  area.setRangeText(macro, area.selectionStart, area.selectionEnd, 'end')
+  entry.value.text = area.value
+  area.focus()
+}
+function move<T>(list: T[], from: number, to: number) {
+  if (to < 0 || to >= list.length || from === to) return
+  list.splice(to, 0, list.splice(from, 1)[0])
+}
+let drag: { group: number; index?: number } | undefined
+function start(e: DragEvent, group: number, index?: number) {
+  drag = { group, index }
+  e.dataTransfer?.setData('text/plain', 'prompt')
+}
+function drop(group: number, index?: number) {
+  const groups = preset.value!.groups
+  if (!drag) return
+  const from = drag
+  drag = undefined
+  if (from.index === undefined) move(groups, from.group, group)
+  else if (from.group === group)
+    move(groups[group].entries, from.index, index ?? groups[group].entries.length - 1)
+  else if (groups[group].entries.length < 40) {
+    const list = groups[group].entries
+    list.splice(index ?? list.length, 0, groups[from.group].entries.splice(from.index, 1)[0])
+  }
+}
 </script>
 <template>
-  <section class="prompts">
-    <div class="line">
-      <strong>{{ t('提示词管理') }}</strong>
-      <small>{{ providerName(provider) }}</small>
-    </div>
-    <div v-if="error" role="alert">
-      {{ error }}
-      <button v-if="!profile" @click="load">{{ t('重试') }}</button>
-    </div>
-    <p v-if="!profile && busy">{{ t('加载中') }}</p>
-    <form v-if="profile" @submit.prevent="save">
-      <div class="choices">
-        <button
-          v-for="item in tasks"
-          :key="item.key"
-          type="button"
-          :aria-pressed="selected === item.key"
-          @click="selected = item.key"
-        >
-          <strong>{{ t(item.name) }}</strong>
-          <small :class="{ warn: changed(item.key) }">
-            {{
-              invalid(item.key)
-                ? t('请填写内容')
-                : changed(item.key)
-                  ? t('待保存')
-                  : draft[item.key] === profile.defaults[item.key]
-                    ? t('系统默认')
-                    : t('已自定义')
-            }}
-          </small>
-        </button>
+  <div class="prompt-container">
+    <section class="studio">
+      <div class="row">
+        <strong>{{ t('提示词管理') }}</strong>
+        <small>{{ providerName(provider) }} · {{ dirty ? t('待保存') : t('使用中') }}</small>
       </div>
-      <p class="muted">{{ t(active.help) }}</p>
-      <div class="line">
-        <label for="prompt-editor">{{ t(active.name) }}</label>
-        <small>{{ draft[selected].length }} / {{ max(selected) }}</small>
-      </div>
-      <textarea
-        id="prompt-editor"
-        :key="selected"
-        v-model="draft[selected]"
-        :maxlength="max(selected)"
-        :disabled="busy"
-        rows="7"
-        required
-      />
-      <details :key="selected + '-default'">
-        <summary>{{ t('查看默认提示词') }}</summary>
-        <p>{{ profile.defaults[selected] }}</p>
-      </details>
-      <p class="muted">
-        {{ t('权限、入库确认和输出格式规则由系统附加。提示词会发送给对应模型，请勿填写密钥。') }}
+      <p v-if="error" role="alert">
+        {{ error }}
+        <button v-if="!book" @click="load">{{ t('重试') }}</button>
       </p>
-      <div class="actions">
-        <button
-          type="button"
-          :disabled="busy || draft[selected] === profile.defaults[selected]"
-          @click="draft[selected] = profile.defaults[selected]"
+      <p v-if="!book && busy">{{ t('加载中') }}</p>
+      <fieldset v-if="book && preset" :disabled="busy">
+        <div class="row">
+          <AppSelect
+            class="grow"
+            :label="t('提示词预设')"
+            :model-value="selected"
+            @update:model-value="choose"
+            :options="
+              book.presets.map((p) => ({
+                value: p.id,
+                label: (p.id === book!.defaultId ? '★ ' : '') + p.name,
+              }))
+            "
+          />
+          <button :disabled="book.presets.length >= 24" @click="create(false)">
+            ＋ {{ t('新建预设') }}
+          </button>
+          <button :disabled="book.presets.length >= 24" @click="create(true)">
+            {{ t('复制预设') }}
+          </button>
+        </div>
+        <div class="row">
+          <input
+            v-model="preset.name"
+            class="grow"
+            maxlength="60"
+            :aria-label="t('预设名称')"
+            :placeholder="t('预设名称')"
+          />
+          <button :disabled="preset.id === book.defaultId" @click="book.defaultId = preset.id">
+            {{ t(preset.id === book.defaultId ? '已设为默认' : '设为默认') }}
+          </button>
+          <button :disabled="book.presets.length <= 1" @click="confirmRemove(preset)">
+            {{ t('删除预设') }}
+          </button>
+        </div>
+        <aside v-if="deleteTarget" ref="confirmation" role="alert">
+          {{ t('确认删除') }} ·
+          {{ 'title' in deleteTarget ? deleteTarget.title : deleteTarget.name }}
+          <p v-if="'groups' in deleteTarget">{{ t('保存后，绑定此预设的会话将跟随默认预设。') }}</p>
+          <div class="row">
+            <button @click="deleteTarget = undefined">{{ t('取消') }}</button>
+            <button class="danger" @click="remove">{{ t('确认删除') }}</button>
+          </div>
+        </aside>
+        <div class="row">
+          <small>{{ t('拖动手柄排序，或使用上下箭头。') }}</small>
+          <button :disabled="preset.groups.length >= 20" @click="addGroup">
+            ＋ {{ t('新增分组') }}
+          </button>
+        </div>
+        <section
+          class="group"
+          v-for="(g, i) in preset.groups"
+          :key="key(g)"
+          @dragover.prevent
+          @drop.stop.prevent="drop(i)"
         >
-          {{ t('恢复本项默认') }}
-        </button>
-        <button
-          type="button"
-          :disabled="busy || !changed(selected)"
-          @click="draft[selected] = profile.current[selected]"
-        >
-          {{ t('撤销') }}
-        </button>
-        <button class="primary" :disabled="busy || !dirty || tasks.some((x) => invalid(x.key))">
-          {{ t('保存全部修改') }}
-        </button>
-      </div>
-    </form>
-  </section>
+          <div class="row grouphead">
+            <span
+              class="grip"
+              draggable="true"
+              @dragstart="start($event, i)"
+              @dragend="drag = undefined"
+            >
+              ⠿
+            </span>
+            <input type="checkbox" v-model="g.enabled" :aria-label="t('启用分组') + g.name" />
+            <input
+              class="grow"
+              v-model="g.name"
+              :aria-label="t('分组名称')"
+              :placeholder="t('分组名称')"
+              maxlength="60"
+            />
+            <button
+              :aria-label="t('上移')"
+              :disabled="i === 0"
+              @click="move(preset.groups, i, i - 1)"
+            >
+              ↑
+            </button>
+            <button
+              :aria-label="t('下移')"
+              :disabled="i === preset.groups.length - 1"
+              @click="move(preset.groups, i, i + 1)"
+            >
+              ↓
+            </button>
+            <button
+              :aria-label="t('删除分组')"
+              :disabled="preset.groups.length <= 1"
+              @click="confirmRemove(g)"
+            >
+              ×
+            </button>
+          </div>
+          <div
+            v-for="(item, j) in g.entries"
+            :key="key(item)"
+            class="module"
+            @dragover.prevent
+            @drop.stop.prevent="drop(i, j)"
+          >
+            <div
+              class="row item"
+              :class="{ active: entry === item, dim: !g.enabled || !item.enabled }"
+            >
+              <span
+                class="grip"
+                draggable="true"
+                @dragstart="start($event, i, j)"
+                @dragend="drag = undefined"
+              >
+                ⠿
+              </span>
+              <input
+                type="checkbox"
+                v-model="item.enabled"
+                :aria-label="t('启用条目') + item.title"
+              />
+              <button
+                class="grow title"
+                :aria-expanded="entry === item"
+                @click="entry = entry === item ? undefined : item"
+              >
+                {{ item.title || t('新条目') }}
+                <small v-if="item.title !== t(tasks[item.task])">{{ t(tasks[item.task]) }}</small>
+              </button>
+              <button :aria-label="t('上移')" :disabled="!j" @click="move(g.entries, j, j - 1)">
+                ↑
+              </button>
+              <button
+                :aria-label="t('下移')"
+                :disabled="j === g.entries.length - 1"
+                @click="move(g.entries, j, j + 1)"
+              >
+                ↓
+              </button>
+              <button :aria-label="t('删除条目')" @click="confirmRemove(item)">×</button>
+            </div>
+            <div v-if="entry === item" class="edit">
+              <input
+                v-model="item.title"
+                maxlength="60"
+                :aria-label="t('条目名称')"
+                :placeholder="t('条目名称')"
+              />
+              <div class="pair">
+                <label>
+                  {{ t('任务类型') }}
+                  <AppSelect v-model="item.task" :label="t('任务类型')" :options="taskOptions" />
+                </label>
+                <label>
+                  {{ t('触发条件') }}
+                  <AppSelect
+                    v-model="item.trigger"
+                    :label="t('触发条件')"
+                    :options="triggerOptions"
+                  />
+                </label>
+              </div>
+              <input
+                v-if="item.trigger === 'keyword'"
+                v-model="item.keywords"
+                maxlength="160"
+                :placeholder="t('多个关键词用逗号分隔，任一命中即可')"
+                :aria-label="t('包含关键词')"
+              />
+              <textarea
+                :ref="
+                  (el) => {
+                    if (el) editor = el as HTMLTextAreaElement
+                  }
+                "
+                id="prompt-editor"
+                :aria-label="t('系统提示词')"
+                rows="5"
+                v-model="item.text"
+                maxlength="3000"
+              />
+              <div class="row">
+                <AppSelect
+                  class="grow"
+                  :label="t('插入变量')"
+                  :placeholder="'＋ ' + t('插入变量')"
+                  model-value=""
+                  @update:model-value="insert"
+                  :options="
+                    Object.entries(variables).map(([value, name]) => ({
+                      value,
+                      label: t(name) + ' · ' + value,
+                    }))
+                  "
+                />
+                <small>{{ item.text.length }} / 3000</small>
+              </div>
+              <details>
+                <summary>{{ t('查看默认提示词') }}</summary>
+                <p>{{ standard }}</p>
+                <button @click="item.text = standard || ''">{{ t('恢复本项默认') }}</button>
+              </details>
+            </div>
+          </div>
+          <button class="add" :disabled="g.entries.length >= 40" @click="addEntry(g)">
+            ＋ {{ t('新增条目') }}
+          </button>
+        </section>
+        <p>{{ t('条件按关键词匹配。库存变量仅用于获授权的对话，分区列表最多 50 项。') }}</p>
+        <p>
+          {{ t('权限、入库确认和输出格式规则由系统附加。提示词会发送给对应模型，请勿填写密钥。') }}
+        </p>
+        <p role="alert" v-if="bad">
+          {{ bad.name }} · {{ t('请填写名称、正文及触发关键词，每套最多 80 条。') }}
+        </p>
+        <div class="row save">
+          <button :disabled="!dirty" @click="apply(JSON.parse(saved))">
+            {{ t('撤销全部修改') }}
+          </button>
+          <button class="primary" :disabled="!!bad || !dirty" @click="save">
+            {{ t('保存全部修改') }}
+          </button>
+        </div>
+      </fieldset>
+      <PromptPreview v-if="preset" :preset="preset" :provider="provider" />
+    </section>
+  </div>
 </template>
 <style scoped>
-.prompts,
-form {
+.studio,
+fieldset,
+.edit {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+  font-size: 14px;
+  overflow-wrap: anywhere;
 }
-.line,
-.choices button {
+.row {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+  justify-content: space-between;
   flex-wrap: wrap;
 }
-.choices {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+.grow {
+  flex: 1;
+  min-width: 0;
 }
-.choices button {
-  background: var(--surface);
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+}
+input:not([type]),
+textarea {
+  width: 100%;
   border: 1px solid var(--outline);
-  border-radius: 12px;
-  padding: 12px;
-  text-align: left;
-  font-size: 14px;
-  white-space: normal;
+  padding: 10px;
+  background: var(--surface);
+  border-radius: 10px;
 }
-.choices button[aria-pressed='true'] {
-  border-color: var(--blue);
-  color: var(--blue);
-  background: var(--tint);
+input[type='checkbox'] {
+  accent-color: var(--blue);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+textarea {
+  resize: vertical;
+  line-height: 1.65;
+}
+button {
+  padding: 9px 10px;
+  font-size: 13px;
+}
+button.primary {
+  color: white;
 }
 small,
 p,
 details {
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--muted);
 }
-.warn,
-summary {
+summary,
+.add {
   color: var(--blue);
-}
-summary {
   cursor: pointer;
 }
-details p {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  padding: 12px;
-  background: var(--tint);
-  border-radius: 10px;
-  margin-top: 8px;
-}
-textarea {
-  width: 100%;
-  min-width: 0;
-  resize: vertical;
-  line-height: 1.65;
-  padding: 12px;
-  border-radius: 12px;
-  background: var(--surface);
+.group,
+aside {
   border: 1px solid var(--outline);
-  color: inherit;
-  font-family: inherit;
-  font-size: 15px;
+  border-radius: 14px;
+  overflow: hidden;
 }
-.actions {
-  display: flex;
-  flex-wrap: wrap;
+aside {
+  background: var(--surface);
+  padding: 14px;
+  position: sticky;
+  top: 8px;
+  z-index: 2;
+}
+.grouphead,
+.item {
+  padding: 7px 10px;
+  flex-wrap: nowrap;
   gap: 6px;
-  margin: 0;
 }
-.actions button {
+.grouphead {
+  background: var(--tint);
+}
+.grouphead input.grow {
+  background: transparent;
+  border-color: transparent;
+  font-weight: 650;
+  padding: 5px;
+}
+.grouphead input.grow:focus {
+  border-color: var(--blue);
+}
+.grip {
+  font-size: 21px;
+  cursor: grab;
+  color: var(--muted);
+  user-select: none;
+}
+.grouphead button,
+.item button {
+  background: none;
+  box-shadow: none;
+  padding: 5px;
+  border: none;
+  min-width: 24px;
+  font-size: 16px;
+}
+.item .title {
+  font-size: 14px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.item.active .title {
+  color: var(--blue);
+  font-weight: 600;
+}
+.dim .title {
+  opacity: 0.6;
+}
+.module {
+  border-bottom: 1px solid var(--outline);
+}
+.edit {
+  padding: 6px 14px 14px;
+  gap: 9px;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+label {
+  display: grid;
+  gap: 5px;
   font-size: 13px;
-  padding: 9px 12px;
+  min-width: 0;
 }
-.primary {
-  margin-left: auto;
+.add {
+  background: transparent;
+  box-shadow: none;
+  margin: 2px 8px;
+}
+.save {
+  background: var(--surface);
+  padding: 6px 0;
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+}
+@media (max-width: 540px) {
+  .studio > fieldset > .row > .grow {
+    flex-basis: 100%;
+  }
+  .row {
+    gap: 4px;
+  }
+  .item,
+  .grouphead {
+    padding: 6px;
+  }
+  .edit {
+    padding: 6px 9px 10px;
+  }
+}
+.prompt-container {
+  container-type: inline-size;
+}
+@container (min-width:810px) {
+  .studio {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    column-gap: 24px;
+    align-items: start;
+  }
+  .studio > .row,
+  .studio > p {
+    grid-column: 1/-1;
+  }
+  .studio > .preview {
+    position: sticky;
+    top: 84px;
+    max-height: calc(100dvh - 108px);
+    overflow: auto;
+  }
+}
+@media (max-width: 820px) {
+  .save {
+    bottom: 66px;
+  }
 }
 </style>

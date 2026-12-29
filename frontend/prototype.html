@@ -1,8 +1,14 @@
 <!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>拾居 · 家庭物品管理</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f6f8fc;color:#202c45;font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",sans-serif;--blue:#3867eb;--line:#e8edf5;--muted:#78869e}button,input,select{font:inherit;color:inherit;border:0;background:none;border-radius:10px}button{display:inline-flex;align-items:center;justify-content:center;gap:9px;cursor:pointer;padding:9px 12px;white-space:nowrap}button:hover{background:#edf2ff;color:var(--blue)}svg{display:block;flex:none}aside,header,.card,dialog{background:white}aside{position:fixed;inset:0 auto 0 0;width:218px;display:flex;flex-direction:column;padding:0 18px;border-right:1px solid var(--line);z-index:2}.brand{display:flex;align-items:center;gap:11px;font-size:23px;font-weight:750;letter-spacing:2px;height:88px;padding-left:13px}.brand small{font-size:10px;letter-spacing:1px;display:block;line-height:1;color:var(--muted)}nav button,aside>button{width:100%;justify-content:flex-start;padding:13px 17px;gap:15px;color:#56647c;font-size:15px;margin-bottom:5px}nav button.active{background:#eaf0ff;color:var(--blue);font-weight:600}aside p{margin:27px 16px 12px;color:#96a1b5;font-size:12px}.account{margin-top:auto;border-top:1px solid var(--line);border-radius:0;padding:22px 7px;text-align:left}.avatar{background:#ffe1b7;color:#865526;border-radius:50%;padding:7px 10px}small,.muted,time{color:var(--muted);font-weight:400}header,main{margin-left:218px}header,.row,.between,.item{display:flex;align-items:center;gap:12px}header{height:72px;padding:0 3%;border-bottom:1px solid var(--line)}.between{justify-content:space-between}.push{margin-left:auto}.search{display:flex;align-items:center;gap:9px;padding:0 13px;background:#f5f7fb;border-radius:10px;color:#8491a8}.search input{width:clamp(140px,19vw,320px);padding:10px 0;outline:none;color:#202c45}.bell{position:relative}.bell:after{content:'';position:absolute;width:7px;height:7px;background:#ff735e;border:2px solid white;border-radius:100%;top:6px;right:9px}main{padding:28px 3% 48px}.wrap{max-width:1480px;margin:auto}h1,h2,h3,p{margin:0}h1{font-size:27px;margin-bottom:3px}h2{font-size:18px}h3{font-size:16px}.primary{background:var(--blue);color:white;padding:11px 18px;font-weight:500}.primary:hover{background:#2956d7;color:white}.stats,.columns,.rooms{display:grid;gap:18px;margin-top:24px;grid-template-columns:repeat(4,1fr)}.stats button{position:relative;overflow:hidden;text-align:left;display:block;padding:21px 9%;background:var(--bg);border-radius:17px;color:var(--ink)}.stats button:hover{transform:translateY(-2px)}.stats b{display:block;font-size:34px;line-height:1.25;margin-top:6px;letter-spacing:-1px}.stats svg{position:absolute;width:40%;max-width:108px;right:4%;bottom:12%}.columns{grid-template-columns:1.52fr 1fr;margin-top:20px}.card{border:1px solid var(--line);border-radius:18px;padding:21px 23px;min-width:0}.link{color:var(--blue);padding:4px;font-size:13px;gap:4px}.plan{background:radial-gradient(#dfe5f0 .8px,transparent 1px) 0 0/15px 15px,#f9fbfe;border-radius:12px;margin-top:18px;display:grid;place-items:center;min-height:345px;flex:1}.plan svg{width:100%;max-height:460px;touch-action:none}.zone{cursor:pointer}.zone:hover .floor{filter:brightness(.94)}.vertical{display:flex;flex-direction:column}.item{padding:14px 0;border-bottom:1px solid #eef1f6;cursor:pointer}.item:hover{background:#f8faff}.item:last-child{border:none}.item b{font-weight:550}.item small{display:block;font-size:12px;margin-top:3px}.thumb{width:47px;height:47px;border-radius:12px;display:grid;place-items:center;flex:none}.tag{font-size:12px;color:#de801e;background:#fff4df;border-radius:7px;padding:4px 9px;white-space:nowrap}.red{background:#ffedeb;color:#ec564d}.green{background:#e5f8f0;color:#17916c}.section{margin-top:20px}.filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}select,input:not(.search input){border:1px solid #dae1ee;padding:10px;background:white;min-width:0}.rooms{grid-template-columns:repeat(auto-fit,minmax(215px,1fr))}.rooms h2{margin:18px 0 6px}dialog{border:0;border-radius:20px;padding:26px;width:min(420px,94vw);color:inherit}dialog::backdrop{background:#17284d55}label{display:grid;gap:6px;margin:15px 0}form .primary{width:100%;margin-top:10px}.danger{color:#e05252}.full{width:100%}.count{width:15%;text-align:center}.edit{cursor:crosshair}.edit [data-id]{cursor:grab}.edit [data-id]:active{cursor:grabbing}.edit svg{max-height:65vh;user-select:none}.filters .active{background:#eaf0ff;color:var(--blue)}#hint{font-size:13px;color:#60708e}
+*{box-sizing:border-box}body{margin:0;background:#f6f8fc;color:#202c45;font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",sans-serif;--blue:#3867eb;--line:#e8edf5;--muted:#78869e}button,input{font:inherit;color:inherit;border:0;background:none;border-radius:10px}button{display:inline-flex;align-items:center;justify-content:center;gap:9px;cursor:pointer;padding:9px 12px;white-space:nowrap}button:hover{background:#edf2ff;color:var(--blue)}svg{display:block;flex:none}aside,header,.card,dialog{background:white}aside{position:fixed;inset:0 auto 0 0;width:218px;display:flex;flex-direction:column;padding:0 18px;border-right:1px solid var(--line);z-index:2}.brand{display:flex;align-items:center;gap:11px;font-size:23px;font-weight:750;letter-spacing:2px;height:88px;padding-left:13px}.brand small{font-size:10px;letter-spacing:1px;display:block;line-height:1;color:var(--muted)}nav button,aside>button{width:100%;justify-content:flex-start;padding:13px 17px;gap:15px;color:#56647c;font-size:15px;margin-bottom:5px}nav button.active{background:#eaf0ff;color:var(--blue);font-weight:600}aside p{margin:27px 16px 12px;color:#96a1b5;font-size:12px}.account{margin-top:auto;border-top:1px solid var(--line);border-radius:0;padding:22px 7px;text-align:left}.avatar{background:#ffe1b7;color:#865526;border-radius:50%;padding:7px 10px}small,.muted,time{color:var(--muted);font-weight:400}header,main{margin-left:218px}header,.row,.between,.item{display:flex;align-items:center;gap:12px}header{height:72px;padding:0 3%;border-bottom:1px solid var(--line)}.between{justify-content:space-between}.push{margin-left:auto}.search{display:flex;align-items:center;gap:9px;padding:0 13px;background:#f5f7fb;border-radius:10px;color:#8491a8}.search input{width:clamp(140px,19vw,320px);padding:10px 0;outline:none;color:#202c45}.bell{position:relative}.bell:after{content:'';position:absolute;width:7px;height:7px;background:#ff735e;border:2px solid white;border-radius:100%;top:6px;right:9px}main{padding:28px 3% 48px}.wrap{max-width:1480px;margin:auto}h1,h2,h3,p{margin:0}h1{font-size:27px;margin-bottom:3px}h2{font-size:18px}h3{font-size:16px}.primary{background:var(--blue);color:white;padding:11px 18px;font-weight:500}.primary:hover{background:#2956d7;color:white}.stats,.columns,.rooms{display:grid;gap:18px;margin-top:24px;grid-template-columns:repeat(4,1fr)}.stats button{position:relative;overflow:hidden;text-align:left;display:block;padding:21px 9%;background:var(--bg);border-radius:17px;color:var(--ink)}.stats button:hover{transform:translateY(-2px)}.stats b{display:block;font-size:34px;line-height:1.25;margin-top:6px;letter-spacing:-1px}.stats svg{position:absolute;width:40%;max-width:108px;right:4%;bottom:12%}.columns{grid-template-columns:1.52fr 1fr;margin-top:20px}.card{border:1px solid var(--line);border-radius:18px;padding:21px 23px;min-width:0}.link{color:var(--blue);padding:4px;font-size:13px;gap:4px}.plan{background:radial-gradient(#dfe5f0 .8px,transparent 1px) 0 0/15px 15px,#f9fbfe;border-radius:12px;margin-top:18px;display:grid;place-items:center;min-height:345px;flex:1}.plan svg{width:100%;max-height:460px;touch-action:none}.zone{cursor:pointer}.zone:hover .floor{filter:brightness(.94)}.vertical{display:flex;flex-direction:column}.item{padding:14px 0;border-bottom:1px solid #eef1f6;cursor:pointer}.item:hover{background:#f8faff}.item:last-child{border:none}.item b{font-weight:550}.item small{display:block;font-size:12px;margin-top:3px}.thumb{width:47px;height:47px;border-radius:12px;display:grid;place-items:center;flex:none}.tag{font-size:12px;color:#de801e;background:#fff4df;border-radius:7px;padding:4px 9px;white-space:nowrap}.red{background:#ffedeb;color:#ec564d}.green{background:#e5f8f0;color:#17916c}.section{margin-top:20px}.filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}input:not(.search input){border:1px solid #dae1ee;padding:10px;background:white;min-width:0}.rooms{grid-template-columns:repeat(auto-fit,minmax(215px,1fr))}.rooms h2{margin:18px 0 6px}dialog{border:0;border-radius:20px;padding:26px;width:min(420px,94vw);color:inherit}dialog::backdrop{background:#17284d55}label{display:grid;gap:6px;margin:15px 0}form .primary{width:100%;margin-top:10px}.danger{color:#e05252}.full{width:100%}.count{width:15%;text-align:center}.edit{cursor:crosshair}.edit [data-id]{cursor:grab}.edit [data-id]:active{cursor:grabbing}.edit svg{max-height:65vh;user-select:none}.filters .active{background:#eaf0ff;color:var(--blue)}#hint{font-size:13px;color:#60708e}
 @media(max-width:1100px){aside{width:78px;padding:0 10px}aside span,aside p,.account div{display:none}aside button,.brand{justify-content:center!important;padding-left:0!important;padding-right:0!important}.account .avatar{display:block}header,main{margin-left:78px}.columns{grid-template-columns:1.3fr 1fr}.card{padding:17px}.stats,.columns{gap:12px}}
 @media(max-width:820px){.columns,.stats{grid-template-columns:1fr 1fr}.columns{display:block}.columns .card+.card{margin-top:15px}.plan{min-height:0}.stats svg{max-width:85px}aside{inset:auto 0 0;width:100%;border-top:1px solid var(--line);padding:5px 3px 10px}nav{display:flex;justify-content:space-around}nav button{font-size:11px;flex-direction:column;gap:4px;padding:5px 0;margin:0}nav span{display:block}.brand,.account,nav button:nth-of-type(4),header .muted,.count{display:none}header,main{margin:0}main{padding:20px 4% 100px}header{height:60px;gap:2px}.search input{width:112px}.stats button{padding:14px}.stats b{font-size:27px}h1{font-size:23px}.primary{padding:10px 13px}.item{gap:8px}.card{padding:14px}.stats{margin-top:18px}}
+button.control{justify-content:space-between;min-height:43px;min-width:125px;max-width:100%;border:1px solid #dae1ee;background:white;border-radius:11px}
+.control span{overflow:hidden;text-overflow:ellipsis}.control svg{color:var(--muted)}
+.control:hover,.control[aria-expanded=true]{border-color:var(--blue)}
+.option-list{position:fixed;inset:auto;margin:0;padding:5px;border:1px solid var(--line);background:white;color:inherit;box-shadow:0 8px 32px #14254324;border-radius:14px;overflow:auto;overscroll-behavior:contain}
+.option-list [role=option]{display:flex;gap:9px;justify-content:space-between;cursor:pointer;padding:9px 11px;border-radius:9px;overflow-wrap:anywhere}
+.option-list .highlight{background:#edf2ff}.option-list [aria-selected=true]{color:var(--blue);font-weight:600}.option-list [aria-selected=true]:after{content:'✓'}
 </style>
 <aside><div class="brand"><svg width="39" height="42" viewBox="0 0 40 42"><path fill="#3969ee" d="M2 17Q2 14 5 12L17 3Q20 1 23 3L36 13Q38 14 38 18V34Q38 39 33 39H7Q2 39 2 34Z"/><path fill="white" d="M10 19L20 14 30 19 20 24ZM10 21L19 26V35L10 30ZM30 21L21 26V35L30 30Z"/></svg><span>拾居<small>HOUSEKEEPER</small></span></div><nav></nav><button class="account" onclick="auth()"></button></aside>
 <header><button id="home" onclick="go(2)"></button><div class="push search"><i id="searchIcon"></i><input id="query" placeholder="搜索物品…" aria-label="搜索物品"></div><button class="bell" aria-label="到期提醒" onclick="go(3)"></button></header>
@@ -70,7 +76,68 @@ let [x,y,w,h]=box,c=colors[i%6],cx=w/2,cy=h/2+[0,16,25,19,21,0][i%6]
 if(custom||i>=6)cy=h/2
 return '<g class="zone" data-id="'+i+'" transform="translate('+x+' '+y+')" onclick="if(!drawing)go(1,'+i+')"><rect class="floor" width="'+w+'" height="'+h+'" fill="'+c+'" stroke="#576986" stroke-width="5"/><g stroke="#576986" fill="#a3b6ce" stroke-opacity=".32" stroke-width="1.6" color="'+c+'">'+(w>=200&&h>=115&&!custom?furniture(i):"")+'</g><g transform="translate('+cx+' '+cy+')" text-anchor="middle" fill="#293955"><rect x="-44" y="-27" width="88" height="54" rx="12" fill="#fff" opacity=".94"/><text y="-3" font-size="16" font-weight="600">'+esc(name.slice(0,5))+'</text><text y="17" fill="#62718a" font-size="14">'+total(inside(i))+' 件</text></g></g>'
 }).join('')+(!drawing&&!custom&&rooms.slice(0,6).every(r=>r.box)?'<path stroke="white" stroke-width="6" d="M218 90v43M218 197v41M462 164v40M462 279v38M290 257h100"/><path fill="none" stroke="#8896ad" stroke-width="2" d="M218 90h-43a43 43 0 0 0 43 43M218 197h-41a41 41 0 0 0 41 41M462 164h40a40 40 0 0 1-40 40M462 279h38a38 38 0 0 1-38 38M290 257h100"/>':'')+'</svg></div>'}
-const opts=i=>rooms.map((r,j)=>'<option value="'+j+'" '+(i==j?'selected':'')+'>'+esc(r.name)+'</option>').join('')
+const roomOptions=()=>rooms.map((r,i)=>[i,r.name])
+function picker(id,label,value,options){
+  const current=options.find(o=>o[0]===value)||options[0]
+  return '<button class="control" type="button" id="'+id+'" role="combobox" aria-label="'+label+'" aria-haspopup="listbox" aria-expanded="false" aria-controls="'+id+'-list" onclick="togglePicker(this)" onkeydown="pickerKey(event,this)"><span>'+esc(current[1])+'</span>'+icon(9,16)+'</button>'+
+    '<input type="hidden" value="'+esc(current[0])+'"><div popover id="'+id+'-list" role="listbox" class="option-list" onbeforetoggle="pickerState(this,event.newState)">'+
+    options.map(([v,name],i)=>'<div role="option" id="'+id+'-option-'+i+'" data-value="'+esc(v)+'" aria-selected="'+(v===current[0])+'" onpointermove="highlight(this)" onmousedown="event.preventDefault()" onclick="choosePicker(event,this)">'+esc(name)+'</div>').join('')+'</div>'
+}
+function pickerState(list,state){
+  const button=list.previousElementSibling.previousElementSibling
+  button.setAttribute('aria-expanded',state==='open')
+  if(state==='closed') button.removeAttribute('aria-activedescendant')
+}
+function highlight(option){
+  const list=option.parentElement
+  list.querySelector('.highlight')?.classList.remove('highlight')
+  option.classList.add('highlight')
+  list.previousElementSibling.previousElementSibling.setAttribute('aria-activedescendant',option.id)
+}
+function togglePicker(button){
+  const list=button.nextElementSibling.nextElementSibling
+  if(list.matches(':popover-open'))return list.hidePopover()
+  const r=button.getBoundingClientRect(), space=innerHeight-r.bottom, above=space<220&&r.top>space
+  const width=Math.min(innerWidth-24,Math.max(165,r.width))
+  Object.assign(list.style,{width:width+'px',left:Math.max(12,Math.min(r.left,innerWidth-width-12))+'px',top:above?'auto':r.bottom+6+'px',bottom:above?innerHeight-r.top+6+'px':'auto',maxHeight:Math.min(270,(above?r.top:space)-16)+'px'})
+  list.showPopover()
+  const option=list.querySelector('[aria-selected=true]')
+  highlight(option)
+  option.scrollIntoView({block:'nearest'})
+}
+function pickerKey(e,button){
+  const list=button.nextElementSibling.nextElementSibling
+  if(e.key==='Tab'){list.hidePopover();return}
+  if(!['ArrowUp','ArrowDown','Home','End',' ','Enter','Escape'].includes(e.key))return
+  if(e.key==='Escape'&&!list.matches(':popover-open'))return
+  e.preventDefault()
+  if(e.key==='Escape')return list.hidePopover()
+  if(!list.matches(':popover-open'))return togglePicker(button)
+  const options=[...list.children],i=options.indexOf(list.querySelector('.highlight'))
+  if(e.key==='Enter'||e.key===' ')return options[i].click()
+  const n=options.length, target=options[e.key==='Home'?0:e.key==='End'?n-1:(i+n+(e.key==='ArrowUp'?-1:1))%n]
+  highlight(target)
+  target.scrollIntoView({block:'nearest'})
+}
+function choosePicker(event,option){
+  event.preventDefault()
+  const list=option.parentElement,input=list.previousElementSibling,button=input.previousElementSibling
+  list.hidePopover()
+  input.value=option.dataset.value
+  if(button.id==='roomPicker'){
+    list.querySelector('[aria-selected=true]').setAttribute('aria-selected','false')
+    option.setAttribute('aria-selected','true')
+    button.firstChild.textContent=option.textContent
+  }else{
+    if(button.id==='pick')pick=+input.value
+    if(button.id==='filterRoom')filter=+input.value
+    if(button.id==='filterState')state=input.value
+    render()
+  }
+  document.getElementById(button.id)?.focus()
+}
+for(const type of ['scroll','resize'])window.addEventListener(type,()=>document.querySelector('.option-list:popover-open')?.hidePopover())
+
 const add=(s,fn)=>'<button class="primary" onclick="'+fn+'">'+icon(7,18)+s+'</button>'
 const head=(s,p,t='查看全部')=>'<div class="between"><h2>'+s+'</h2><button class="link" onclick="go('+p+')">'+t+icon(8,15)+'</button></div>'
 function render(){
@@ -83,7 +150,7 @@ if(!page){
 html+='<div class="stats">'+['物品总数','房屋分区','即将到期','已过期'].map((t,i)=>'<button style="--bg:'+colors[[0,1,2,4][i]]+';--ink:'+['#2857bf','#a76216','#197d69','#c64c4c'][i]+'" onclick="go('+['1','2',"3,-1,\'soon\'","3,-1,\'late\'"][i]+')">'+t+'<b>'+[total(items),rooms.length,total(due)-total(late),total(late)][i]+'</b>'+art(i)+'</button>').join('')+'</div><div class="columns"><section class="card vertical">'+head('房屋平面图',4,'管理布局')+plan()+'</section><section class="card">'+head('到期提醒',3)+'<div style="margin-top:6px">'+list(due.slice(0,5),true)+'</div></section></div><section class="card section">'+head('最近添加',1)+list(items.slice(-4).reverse())+'</section>'
 }else if(page===1||page===3){
 let a=(page===3?due:items).filter(o=>(filter<0||filter===o.r)&&match(o,state)&&o.name.toLowerCase().includes($('#query').value.trim().toLowerCase()))
-html+='<section class="card section"><div class="filters"><select aria-label="分区" onchange="filter=+this.value;render()"><option value="-1">全部分区</option>'+opts(filter)+'</select><select aria-label="状态" onchange="state=this.value;render()">'+['','soon','late'].map((s,i)=>'<option value="'+s+'" '+(s===state?'selected':'')+'>'+['全部状态','即将到期','已过期'][i]+'</option>').join('')+'</select><button class="link" onclick="go(page)">重置</button></div>'+list(a)+'</section>'
+html+='<section class="card section"><div class="filters">'+picker('filterRoom','分区',filter,[[-1,'全部分区'],...roomOptions()])+picker('filterState','状态',state,[['','全部状态'],['soon','即将到期'],['late','已过期']])+'<button class="link" onclick="go(page)">重置</button></div>'+list(a)+'</section>'
 }else if(page===2){
 html+='<div class="rooms">'+rooms.map((r,i)=>'<section class="card"><div class="between"><div class="thumb" style="background:'+colors[i%6]+'">'+icon(2)+'</div><button onclick="room('+i+')">'+icon(11,17)+'</button></div><h2>'+esc(r.name)+'</h2><div class="between"><span>'+total(inside(i))+' 件物品</span><button class="link" onclick="go(1,'+i+')">查看物品 '+icon(8,15)+'</button></div></section>').join('')+'</div>'
 }else if(page===4){
@@ -99,12 +166,12 @@ const field=(label,v='',type='text',extra='required')=>'<label>'+label+'<input t
 function popup(title,body,save,action='保存'){
 let m=$('#modal')
 m.innerHTML='<div class="between"><h2>'+title+'</h2><button onclick="modal.close()">'+icon(10)+'</button></div><form>'+body+'<button class="primary">'+action+'</button></form>'
-m.querySelector('form').onsubmit=e=>{e.preventDefault();if(save(...Array.from(e.target.querySelectorAll('input,select'),x=>x.value.trim()))===false)return;m.close();render()}
+m.querySelector('form').onsubmit=e=>{e.preventDefault();if(save(...Array.from(e.target.querySelectorAll('input'),x=>x.value.trim()))===false)return;m.close();render()}
 m.showModal()
 }
 function edit(i=-1){
 let o=items[i]||{name:'',r:Math.max(0,filter),qty:1,end:''}
-popup(i<0?'添加物品':'编辑物品',field('物品名称',o.name,'text','required maxlength="30"')+'<label>房屋分区<select>'+opts(o.r)+'</select></label>'+field('数量',o.qty,'number','required min="1"')+field('到期日期（选填）',o.end,'date','')+(i<0?'':'<button type="button" class="danger" onclick="removeItem('+i+')">删除物品</button>'),(name,r,qty,end)=>{
+popup(i<0?'添加物品':'编辑物品',field('物品名称',o.name,'text','required maxlength="30"')+'<label>房屋分区'+picker('roomPicker','房屋分区',o.r,roomOptions())+'</label>'+field('数量',o.qty,'number','required min="1"')+field('到期日期（选填）',o.end,'date','')+(i<0?'':'<button type="button" class="danger" onclick="removeItem('+i+')">删除物品</button>'),(name,r,qty,end)=>{
 if(!name)return false
 Object.assign(o,{name,r:+r,qty:+qty,end})
 if(i<0)items.push(o)
@@ -130,10 +197,7 @@ function hallSvg({box:[x,y,w,h]},j){
 }
 function toolbar(){
   return `<div class="filters">
-    <select id="pick" aria-label="绘制模块" onchange="pick=+this.value;render()">
-      ${opts(pick)}<option value="-1" ${pick===-1?'selected':''}>新走廊</option>
-      ${halls.map((_,j)=>`<option value="${rooms.length+j}" ${pick===rooms.length+j?'selected':''}>走廊 ${j+1}</option>`).join('')}
-    </select>
+    ${picker('pick','绘制模块',pick,[...roomOptions(),[-1,'新走廊'],...halls.map((_,j)=>[rooms.length+j,'走廊 '+(j+1)])])}
     <button class="${pick===-1?'active':'link'}" onclick="pick=-1;render()">${icon(7,16)}绘制走廊</button>
     <button onclick="removeBlock()" ${!blocks()[pick]?.box?'disabled':''}>移除所选</button>
     <button class="danger" onclick="clearMap()">清空画布</button>

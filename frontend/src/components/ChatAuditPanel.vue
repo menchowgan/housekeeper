@@ -14,6 +14,7 @@ const stages = {
   sources: '读取记忆',
 } as const
 export interface ChatTrace extends BudgetReport {
+  preset?: string
   provider: string
   model: string
   temperature?: number
@@ -100,6 +101,7 @@ async function copy() {
     <div class="audit">
       <div class="meta">
         <b>{{ a.provider }} · {{ a.model }}</b>
+        <span v-if="a.preset">{{ t('提示词预设') }} · {{ a.preset }}</span>
         <span v-if="a.temperature != null">T {{ a.temperature }}</span>
         <span>{{ t('库存权限') }} {{ a.inventory ? '✓' : '–' }}</span>
         <span>{{ t('记忆召回') }} {{ a.memory ? '✓' : '–' }}</span>

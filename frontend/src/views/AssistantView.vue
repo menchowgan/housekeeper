@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import ChatAuditPanel, { type ChatTrace, type DebugTurn } from '../components/ChatAuditPanel.vue'
 import MarkdownReply from '../components/MarkdownReply.vue'
+import PromptBinding from '../components/PromptBinding.vue'
 import MemoryPanel from '../components/MemoryPanel.vue'
 import SessionList, { type Session } from '../components/SessionList.vue'
 import BaseDialog from '../components/BaseDialog.vue'
@@ -306,6 +307,13 @@ async function createSession() {
   showSession(session.id)
 }
 
+async function ensurePromptSession() {
+  const original = draft.value
+  if (!current.value) await createSession()
+  draft.value = original
+  return current.value
+}
+
 async function saveSession(extract = memory.value) {
   try {
     // Unconfirmed inventory actions must never become executable after reopening.
@@ -485,6 +493,8 @@ async function send(replace = false) {
       'POST',
       {
         question,
+        sessionId: current.value,
+        regenerate: !!replace,
         provider: settings.value!.provider,
         model: settings.value!.model,
         inventory: inventoryAtSend,
@@ -871,6 +881,14 @@ async function send(replace = false) {
               <AppIcon name="settings" :size="18" />
               {{ t('设置') }}
             </button>
+            <PromptBinding
+              v-if="settings"
+              :provider="settings.provider"
+              :session="current"
+              :ensure="ensurePromptSession"
+              :run="run"
+              :locked="busy || !!unsaved"
+            />
             <span class="muted">
               {{ t('上下文上限') }} {{ settings?.context }} tokens
               <template

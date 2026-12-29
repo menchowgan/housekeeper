@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import AppSelect from './AppSelect.vue'
 import MemoryServiceEditor from './MemoryServiceEditor.vue'
 import type { MemoryDraft } from '../stores/session'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { notify } from '../composables/feedback'
 import { useSubmit } from '../composables/useSubmit'
 import { settings, activeProvider as selected, configure, providerName } from '../stores/session'
@@ -30,6 +31,10 @@ function reset() {
   embed.value = draft()
 }
 const tasks = ref(defaults())
+const mainOptions = computed(() => [
+  { value: '', label: t('跟随主模型') + ' · ' + selected.value?.model },
+  ...(selected.value?.models ?? []).map((value) => ({ value, label: value })),
+])
 watch(
   selected,
   () => {
@@ -68,17 +73,11 @@ async function save() {
       <p class="muted">{{ t('主模型负责首轮对话和工具选择，以下设置按服务商分别保存。') }}</p>
       <label>
         {{ t('库存查询后处理') }}
-        <select v-model="tasks.inventory">
-          <option value="">{{ t('跟随主模型') }} · {{ selected.model }}</option>
-          <option v-for="m in selected.models" :key="m" :value="m">{{ m }}</option>
-        </select>
+        <AppSelect v-model="tasks.inventory" :label="t('库存查询后处理')" :options="mainOptions" />
       </label>
       <label>
         {{ t('上下文总结') }}
-        <select v-model="tasks.summary">
-          <option value="">{{ t('跟随主模型') }} · {{ selected.model }}</option>
-          <option v-for="m in selected.models" :key="m" :value="m">{{ m }}</option>
-        </select>
+        <AppSelect v-model="tasks.summary" :label="t('上下文总结')" :options="mainOptions" />
       </label>
       <MemoryServiceEditor
         v-model="fact"
@@ -88,12 +87,17 @@ async function save() {
       >
         <label>
           {{ t('模型名称') }}
-          <select v-model="tasks.extraction">
-            <option value="">Ollama · {{ settings?.localFact }}</option>
-            <option v-for="m in selected.models" :key="m" :value="m">
-              {{ providerName(selected.id) }} · {{ m }}
-            </option>
-          </select>
+          <AppSelect
+            v-model="tasks.extraction"
+            :label="t('记忆提取')"
+            :options="[
+              { value: '', label: 'Ollama · ' + settings?.localFact },
+              ...selected.models.map((value) => ({
+                value,
+                label: providerName(selected!.id) + ' · ' + value,
+              })),
+            ]"
+          />
         </label>
         <p v-if="tasks.extraction" class="notice">
           {{ t('提取记忆时，用户原文会发送给所选服务商，可能额外计费。') }} {{ selected.host }}
@@ -107,16 +111,16 @@ async function save() {
       >
         <label>
           {{ t('模型名称') }}
-          <select v-model="tasks.embedding">
-            <option value="">{{ t('部署默认') }} · {{ settings?.defaultEmbedding }}</option>
-            <option
-              v-for="m in settings?.embeddings.filter((m) => m !== settings?.defaultEmbedding)"
-              :key="m"
-              :value="m"
-            >
-              {{ m }}
-            </option>
-          </select>
+          <AppSelect
+            v-model="tasks.embedding"
+            :label="t('记忆向量化')"
+            :options="[
+              { value: '', label: t('部署默认') + ' · ' + settings?.defaultEmbedding },
+              ...(settings?.embeddings ?? [])
+                .filter((m) => m !== settings?.defaultEmbedding)
+                .map((value) => ({ value, label: value })),
+            ]"
+          />
         </label>
       </MemoryServiceEditor>
       <p class="muted">
@@ -161,16 +165,5 @@ async function save() {
   background: var(--tint);
   padding: 10px;
   border-radius: 9px;
-}
-
-select {
-  font: inherit;
-  color: inherit;
-  background: var(--control-bg);
-  padding: 10px;
-  width: 100%;
-  min-width: 0;
-  border: 1px solid var(--outline);
-  border-radius: 10px;
 }
 </style>

@@ -13,7 +13,7 @@ public class PromptSettings {
     public record Texts(@NotBlank @Size(max=3000) String chat, @NotBlank @Size(max=1500) String stock,
                         @NotBlank @Size(max=1500) String summary, @NotBlank @Size(max=1500) String fact) {}
     public record View(long revision, Texts current, Texts defaults) {}
-    private static final Texts DEFAULTS=new Texts(
+    static final Texts DEFAULTS=new Texts(
             "You are a household assistant. Reply in the user's language.",
             "Use tools only when needed. Clarify ambiguous matches.",
             "Summarize earlier chat in the user's language. Merge prior notes. Keep goals, constraints, exact quantities, corrections, decisions and open questions. Distinguish pending from completed.",
@@ -42,7 +42,8 @@ public class PromptSettings {
     }
 
     View save(long owner,String provider,long revision,Texts texts) {
-        if(read(owner,provider).revision()!=revision)
+        if(db.queryForObject("SELECT COUNT(*) FROM assistant_prompt_books WHERE user_id=? AND provider=?",Integer.class,owner,provider)>0
+                || read(owner,provider).revision()!=revision)
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT);
         String sql=revision==0 ? """
                 INSERT INTO assistant_prompts(revision,chat,stock,summary_text,fact,user_id,provider)
@@ -56,7 +57,7 @@ public class PromptSettings {
         return read(owner,provider);
     }
 
-    String extraction(long owner,String provider) {
-        return read(owner,provider).current().fact()+"\n"+factRules;
+    String extraction(String instruction) {
+        return instruction+"\n"+factRules;
     }
 }

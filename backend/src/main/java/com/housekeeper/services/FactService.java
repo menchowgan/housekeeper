@@ -17,11 +17,15 @@ public class FactService {
     private final ObjectMapper json;
     private final MemoryServices services;
     private final PromptSettings prompts;
+    private final PromptLibrary library;
+    private final PromptEngine engine;
     private final AtomicBoolean working = new AtomicBoolean();
     private static final String JOIN = " FROM assistant_facts f JOIN assistant_sessions s ON f.session_id=s.id ";
 
     public FactService(AssistantService assistant, JdbcTemplate db, TransactionTemplate tx, PgMemoryStore vectors, ObjectMapper json,
-            MemoryServices services, PromptSettings prompts) {
+            MemoryServices services, PromptSettings prompts,PromptLibrary library,PromptEngine engine) {
+        this.library=library;
+        this.engine=engine;
         this.services=services;
         this.assistant=assistant;
         this.db=db;
@@ -133,12 +137,15 @@ public class FactService {
                 return true;
             }
             var route=db.queryForList("SELECT model FROM assistant_fact_routes WHERE fact_id=?",String.class,job.id());
-            String prompt=prompts.extraction(job.owner(),job.provider());
+            var preset=library.resolve(job.owner(),job.provider(),job.session());
+            var target=route.isEmpty()?services.fallback(job.owner(),job.provider(),"fact"):services.target(job.owner(),job.provider(),"fact");
+            String model=route.isEmpty() || route.getFirst().equals(target.version())?target.model():route.getFirst();
+            var input=new PromptEngine.Input(job.owner(),job.provider(),job.session(),model,raw,false,true,false);
+            String prompt=prompts.extraction(engine.render(preset,input,"fact",null).text());
             JsonNode result;
             if(route.isEmpty()) {
-                result=services.fact(job.owner(),job.provider(),services.fallback(job.owner(),job.provider(),"fact"),prompt,raw);
+                result=services.fact(job.owner(),job.provider(),target,prompt,raw);
             } else {
-                var target=services.target(job.owner(),job.provider(),"fact");
                 String pinned=route.getFirst();
                 if(pinned.equals(target.version())) result=services.fact(job.owner(),job.provider(),target,prompt,raw);
                 else if(target.type().equals("default") && db.queryForObject("""

@@ -21,7 +21,7 @@ const tab = computed<SettingsTab>({
 </script>
 <template>
   <PageHeader :subtitle="t('仅当前账号可用')" />
-  <section class="card section" style="max-width: 650px">
+  <section class="card section" :style="{ maxWidth: tab === 'prompts' ? '1120px' : '650px' }">
     <SettingsTabs v-model="tab" />
   </section>
 </template>

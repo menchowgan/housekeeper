@@ -225,3 +225,17 @@ CREATE TABLE IF NOT EXISTS assistant_prompts (
     PRIMARY KEY (user_id,provider),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS assistant_prompt_books (
+    user_id BIGINT NOT NULL,
+    provider VARCHAR(32) NOT NULL,
+    body LONGTEXT NOT NULL,
+    PRIMARY KEY (user_id,provider),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS assistant_prompt_bindings (
+    session_id CHAR(36) PRIMARY KEY,
+    preset_id VARCHAR(48) NOT NULL,
+    FOREIGN KEY (session_id) REFERENCES assistant_sessions(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSelect from './AppSelect.vue'
 import { computed, ref } from 'vue'
 import { rooms, furniture } from '../stores/house'
 import { t } from '../i18n'
@@ -19,6 +20,10 @@ function row(entry: Entry) {
   }
 }
 const rows = ref(additions(props.proposal).map(row))
+function changeRoom(item: ReturnType<typeof row>, roomId: number | null) {
+  item.roomId = roomId
+  item.furnitureId = null
+}
 const places = (roomId: number | null) =>
   furniture.value.filter((f) => f.roomId === roomId || f.roomId == null)
 const valid = computed(() =>
@@ -81,21 +86,29 @@ function confirm() {
         </label>
         <label>
           {{ t('分区') }}
-          <select v-model="r.roomId" required @change="r.furnitureId = null">
-            <option :value="null" disabled>
-              {{ rooms.length ? t('请选择分区') : t('暂无分区') }}
-            </option>
-            <option v-for="r in rooms" :key="r.id" :value="r.id">{{ r.name }} #{{ r.id }}</option>
-          </select>
+          <AppSelect
+            :model-value="r.roomId"
+            required
+            :label="t('分区')"
+            :disabled="!rooms.length"
+            :placeholder="rooms.length ? t('请选择分区') : t('暂无分区')"
+            :options="rooms.map((room) => ({ value: room.id, label: room.name + ' #' + room.id }))"
+            @update:model-value="changeRoom(r, $event)"
+          />
         </label>
         <label>
           {{ t('家具') }}
-          <select v-model="r.furnitureId">
-            <option :value="null">{{ t('不指定家具') }}</option>
-            <option v-for="f in places(r.roomId)" :key="f.id" :value="f.id">
-              {{ f.planName }} · {{ f.name }} #{{ f.id }}
-            </option>
-          </select>
+          <AppSelect
+            v-model="r.furnitureId"
+            :label="t('家具')"
+            :options="[
+              { value: null, label: t('不指定家具') },
+              ...places(r.roomId).map((f) => ({
+                value: f.id,
+                label: f.planName + ' · ' + f.name + ' #' + f.id,
+              })),
+            ]"
+          />
         </label>
         <label>
           {{ t('到期日期（选填）') }}
@@ -166,15 +179,6 @@ label {
   min-width: 0;
 }
 input,
-select {
-  width: 100%;
-  min-width: 0;
-  background: var(--surface);
-  color: inherit;
-  padding: 9px;
-  border: 1px solid var(--outline);
-  border-radius: 9px;
-}
 .actions {
   margin-top: 12px;
   flex-wrap: wrap;

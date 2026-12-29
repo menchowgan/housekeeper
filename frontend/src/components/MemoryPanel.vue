@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSelect from './AppSelect.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import BaseDialog from './BaseDialog.vue'
 import { request } from '../api/client'
@@ -130,9 +131,11 @@ function importHistory() {
         <button :disabled="busy" @click="importing = !importing">{{ t('整理旧会话') }}</button>
       </div>
       <form v-if="adding" class="confirm" @submit.prevent="addMemory">
-        <select v-model="entry.category" :aria-label="t('记忆分类')">
-          <option v-for="(label, key) in kinds" :key="key" :value="key">{{ t(label) }}</option>
-        </select>
+        <AppSelect
+          v-model="entry.category"
+          :label="t('记忆分类')"
+          :options="Object.entries(kinds).map(([value, name]) => ({ value, label: t(name) }))"
+        />
         <input
           v-model.trim="entry.subject"
           required
@@ -300,7 +303,6 @@ input[type='checkbox'] {
   width: auto;
 }
 input,
-select,
 textarea {
   width: 100%;
   min-width: 0;

@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch, useId } from 'vue'
+import AppSelect from './AppSelect.vue'
+import { computed, ref, watch } from 'vue'
 import { settings, activeProvider, type MemoryDraft } from '../stores/session'
 import { request } from '../api/client'
 import { useSubmit } from '../composables/useSubmit'
 import { t } from '../i18n'
 const props = defineProps<{ kind: 'fact' | 'embed'; preset: string; useProvider: boolean }>()
 const draft = defineModel<MemoryDraft>({ required: true })
-const id = useId()
 const { busy, error, run } = useSubmit()
 const bases = computed(() => settings.value?.memoryBases?.[props.kind] ?? [])
 const stored = computed(() => activeProvider.value?.services?.[props.kind])
@@ -36,8 +36,7 @@ const endpoint = computed(() => {
 function changeAddress(url: string) {
   draft.value = { ...draft.value, url, key: '', clearKey: false }
 }
-function changed() {
-  const type = draft.value.type
+function changed(type: MemoryDraft['type']) {
   const url =
     type === 'openai'
       ? 'https://api.openai.com/v1'
@@ -105,28 +104,33 @@ async function probe(action: 'test' | 'models') {
     <legend>{{ kind === 'fact' ? t('记忆提取') : t('记忆向量化') }}</legend>
     <label>
       {{ t('服务类型') }}
-      <select v-model="draft.type" @change="changed">
-        <option value="default">{{ t('使用现有配置') }}</option>
-        <option value="ollama">Ollama</option>
-        <option value="openai">{{ t('OpenAI 兼容接口') }}</option>
-      </select>
+      <AppSelect
+        :model-value="draft.type"
+        @update:model-value="changed"
+        :label="t('服务类型')"
+        :options="
+          [
+            { value: 'default', label: t('使用现有配置') },
+            { value: 'ollama', label: 'Ollama' },
+            { value: 'openai', label: t('OpenAI 兼容接口') },
+          ] as const
+        "
+      />
     </label>
     <slot v-if="!custom" />
     <template v-else>
       <label>
         {{ t('服务地址') }}
-        <input
-          type="url"
-          :value="draft.url"
-          :list="id + '-urls'"
-          maxlength="512"
+        <AppSelect
+          input-type="url"
+          :label="t('服务地址')"
+          :model-value="draft.url"
+          :maxlength="512"
           required
-          @input="changeAddress(($event.target as HTMLInputElement).value.trim())"
+          @update:model-value="changeAddress"
+          :options="bases.map((value) => ({ value, label: value }))"
         />
       </label>
-      <datalist :id="id + '-urls'">
-        <option v-for="url in bases" :key="url" :value="url" />
-      </datalist>
       <small v-if="!validBase">
         {{ t('请使用允许列表中的地址，新增地址需配置 HK_MEMORY_BASES。') }}
       </small>
@@ -145,18 +149,16 @@ async function probe(action: 'test' | 'models') {
       </details>
       <label>
         {{ t('模型名称') }}
-        <input :list="id + '-models'" v-model.trim="draft.model" maxlength="128" required />
+        <AppSelect
+          input-type="text"
+          :label="t('模型名称')"
+          v-model="draft.model"
+          :maxlength="128"
+          required
+          :options="models.map((value) => ({ value, label: value }))"
+        />
       </label>
-      <datalist :id="id + '-models'"><option v-for="m in models" :key="m" :value="m" /></datalist>
-      <select
-        v-if="models.length"
-        :aria-label="t('可选模型')"
-        @change="draft.model = ($event.target as HTMLSelectElement).value"
-        :value="models.includes(draft.model) ? draft.model : ''"
-      >
-        <option value="" disabled>{{ t('可选模型') }}</option>
-        <option v-for="m in models" :key="m" :value="m">{{ m }}</option>
-      </select>
+
       <label v-if="validBase && draft.url.startsWith('https://')">
         {{ t('独立密钥') }} · API Key
         <input
@@ -216,7 +218,6 @@ label {
   min-width: 0;
   gap: 5px;
 }
-select,
 input:not([type='checkbox']) {
   width: 100%;
   min-width: 0;

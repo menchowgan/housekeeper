@@ -63,7 +63,10 @@ export async function request<T = void>(
       (path.startsWith('/assistant/sessions/') || path.startsWith('/assistant/memories/'))
     )
       throw new Error(t('会话已更改或删除，请刷新页面'))
-    if (res.status === 409 && path.startsWith('/assistant/prompts'))
+    if (
+      res.status === 409 &&
+      (path.startsWith('/assistant/prompts') || path.startsWith('/assistant/presets'))
+    )
       throw new Error(t('提示词或服务商已变更，请复制草稿后刷新。'))
     if (res.status === 409 && path === '/assistant/chat')
       throw new Error(t('模型选择已变化，请刷新后重试'))
