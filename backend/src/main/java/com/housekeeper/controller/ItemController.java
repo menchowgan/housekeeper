@@ -49,6 +49,12 @@ public class ItemController {
         return service.updateItem(id, input);
     }
 
+    @PostMapping("/items/{id}/adjust")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void adjust(@PathVariable long id,@Valid @RequestBody com.housekeeper.dto.StockAdjustment input) {
+        service.adjust(id,input);
+    }
+
     @PostMapping("/items/batch-delete")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteMany(@Valid @RequestBody BatchDelete batch) { service.deleteMany(batch.ids()); }

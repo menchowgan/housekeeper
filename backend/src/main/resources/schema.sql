@@ -239,3 +239,12 @@ CREATE TABLE IF NOT EXISTS assistant_prompt_bindings (
     preset_id VARCHAR(48) NOT NULL,
     FOREIGN KEY (session_id) REFERENCES assistant_sessions(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS reminders (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    owner_id BIGINT NOT NULL,
+    content VARCHAR(300) NOT NULL,
+    remind_at DATETIME NULL,
+    INDEX idx_reminders_owner_time (owner_id,remind_at),
+    FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

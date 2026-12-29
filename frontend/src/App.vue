@@ -11,6 +11,7 @@ import { t, locale, dark, type Message } from './i18n'
 import { useRouter, useRoute } from 'vue-router'
 import { pages } from './router'
 import AppIcon from './components/AppIcon.vue'
+import { hasReminders } from './stores/reminders'
 import { load, due, rooms, items, furniture } from './stores/house'
 import { useSubmit } from './composables/useSubmit'
 const { busy, error, run } = useSubmit()
@@ -201,7 +202,7 @@ watchEffect(() => {
         <button
           ref="menuButton"
           class="menu-toggle"
-          :class="{ bell: due.length }"
+          :class="{ bell: due.length || hasReminders }"
           :aria-label="t('账户菜单')"
           aria-controls="account-actions"
           :aria-expanded="menuOpen"
@@ -212,7 +213,7 @@ watchEffect(() => {
         </button>
         <div id="account-actions" :class="{ open: menuOpen }" @click="menuOpen && closeMenu()">
           <button
-            :class="{ bell: due.length }"
+            :class="{ bell: due.length || hasReminders }"
             :aria-label="t('到期提醒')"
             @click="router.push('/expiry')"
           >
@@ -241,7 +242,7 @@ watchEffect(() => {
       @changed="passwordChanged"
     />
     <main>
-      <div class="wrap">
+      <div :class="{ wrap: route.name !== 'settings' }">
         <RouterView v-if="route.name === 'users'" />
         <template v-else-if="route.name === 'assistant' || route.name === 'settings'">
           <RouterView v-if="settings" :key="account?.id" />

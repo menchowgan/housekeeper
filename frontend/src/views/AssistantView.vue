@@ -100,14 +100,23 @@ watch([inventory, memory, summarize], clearDiagnostics)
 function resolveProposal(turn: Turn, confirm: boolean, stock?: Entry[]) {
   run(async () => {
     if (!turn.proposal || !inventory.value) return
+    stopPlugins()
     if (confirm && turn.proposal.change.action === 'add') {
       if (!stock) return
       turn.answer = (await confirmStock(stock)) + '\n' + t('已入库')
     } else {
       if (confirm) await review(turn.proposal, turn.answer)
-      turn.answer += '\n' + (confirm ? t('已执行') : t('已取消'))
+      turn.answer +=
+        '\n' +
+        (confirm
+          ? turn.proposal.change.action === 'remind'
+            ? t('已添加提醒')
+            : t('已执行')
+          : t('已取消'))
     }
+    const feedback = turn.answer.split('\n').at(-1)
     turn.proposal = undefined
+    if (feedback) replyCompleted(feedback, turns.value.indexOf(turn))
     await saveSession()
   })
 }
@@ -450,6 +459,27 @@ async function send(replace = false) {
   if (replace && (!last || last.proposal || draft.value.trim())) return
   const question = replace ? last.question : draft.value.trim()
   if (!question || busy.value || dictating.value) return
+  if (
+    !replace &&
+    last?.proposal &&
+    inventory.value &&
+    ['update', 'remind'].includes(last.proposal.change.action)
+  ) {
+    const command = question.replace(/[。！!,.，\s]+$/u, '').toLowerCase()
+    const confirm = [
+      '确认',
+      '确认执行',
+      '确认添加提醒',
+      '确认修改',
+      'confirm',
+      'confirmer',
+    ].includes(command)
+    if (confirm || ['取消', '取消操作', 'cancel', 'annuler'].includes(command)) {
+      draft.value = ''
+      resolveProposal(last, confirm)
+      return
+    }
+  }
   if (!settings.value?.hasKey) {
     openSettings('model')
     return
@@ -571,7 +601,14 @@ async function send(replace = false) {
       summaryFailed: note?.unavailable,
       diagnostic,
     })
-    replyCompleted(answer, turns.value.length - 1)
+    replyCompleted(
+      proposal && proposal.change.action !== 'delete'
+        ? answer.replace(/ · #\d+$/gm, '').replaceAll(' → ', ' ' + t('改为') + ' ') +
+            '。' +
+            t('请确认以上信息。')
+        : answer,
+      turns.value.length - 1,
+    )
   })
   if (turns.value.length > 20) turns.value[turns.value.length - 21].diagnostic = undefined
   const stopped = controller?.signal.aborted ?? false
@@ -724,7 +761,16 @@ async function send(replace = false) {
                 @confirm="resolveProposal(turn, true, $event)"
                 @cancel="resolveProposal(turn, false)"
               />
-              <p v-else-if="turn.proposal" class="answer">{{ turn.answer }}</p>
+              <div v-else-if="turn.proposal" class="proposal-preview">
+                <strong>{{ t('待确认') }}</strong>
+                <p class="answer">{{ turn.answer }}</p>
+                <small
+                  v-if="['update', 'remind'].includes(turn.proposal.change.action)"
+                  class="muted"
+                >
+                  {{ t('也可以语音输入「确认」或「取消」后发送。') }}
+                </small>
+              </div>
               <MarkdownReply v-else :source="turn.answer" />
               <div class="reply-actions">
                 <template v-for="plugin in activePlugins" :key="plugin.id">
@@ -815,7 +861,13 @@ async function send(replace = false) {
                   :disabled="busy"
                   @click="resolveProposal(turn, true)"
                 >
-                  {{ turn.proposal.change.action === 'delete' ? t('确认删除') : t('确认执行') }}
+                  {{
+                    turn.proposal.change.action === 'delete'
+                      ? t('确认删除')
+                      : turn.proposal.change.action === 'remind'
+                        ? t('确认添加提醒')
+                        : t('确认执行')
+                  }}
                 </button>
               </div>
             </div>
@@ -1000,12 +1052,27 @@ async function send(replace = false) {
       <button class="danger" @click="deleteSession">{{ t('确认删除') }}</button>
     </div>
   </BaseDialog>
-  <BaseDialog v-if="configuring" :title="t('设置')" @close="configuring = false">
+  <BaseDialog full-width v-if="configuring" :title="t('设置')" @close="configuring = false">
     <SettingsTabs v-model="settingsTab" @saved="configuring = false" />
   </BaseDialog>
 </template>
 
 <style scoped>
+.proposal-preview {
+  padding: 14px 16px;
+  background: var(--tint);
+  border: 1px solid var(--outline);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.proposal-preview strong {
+  color: var(--blue);
+}
+.proposal-preview .answer {
+  white-space: pre-wrap;
+  margin: 8px 0;
+}
+
 .inspect {
   margin-top: 8px;
   color: var(--blue);

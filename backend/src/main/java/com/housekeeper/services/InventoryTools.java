@@ -4,6 +4,7 @@ import com.housekeeper.mappers.*;
 import com.housekeeper.dto.StockEntry;
 import com.housekeeper.model.*;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.*;
 import org.springframework.stereotype.Service;
 
@@ -28,7 +29,7 @@ public class InventoryTools {
         }
         if ("propose".equals(name)) {
             var entry = new LinkedHashMap<>(properties);
-            entry.keySet().removeAll(List.of("action","id"));
+            entry.keySet().removeAll(List.of("action","id","delta","remindAt"));
             properties.put("items",Map.of("type","array","minItems",1,"maxItems",30,
                     "items",Map.of("type","object","properties",entry,
                                    "required",List.of("name","quantity","roomId"))));
@@ -40,12 +41,12 @@ public class InventoryTools {
     static final List<Object> TOOLS = List.of(
         tool("inventory","Read matching stock only. Use exact item id for detail. Expiring includes overdue, default 7 days. Offset pages of 10.",
              "query","search detail expiring rooms furniture stats","keyword room furniture id:i days:i offset:i"),
-        tool("propose","Only on explicit request. For multiple additions use one action=add with items array only. For add look up room first; for other actions query existing item first. Use absolute quantity, ISO expiresOn, verified location ids. Omit unchanged fields.",
-             "action","add update move delete","id:i name quantity:i expiresOn roomId:i furnitureId:i")
+        tool("propose","Only on explicit request. For multiple additions use one action=add with items array only. For add look up room first; for stock changes search first. update: delta is signed relative change, quantity is absolute; expiresOn YYYY-MM-DD. remind: name is reminder text; optional remindAt YYYY-MM-DDTHH:mm (Shanghai). Omit unchanged fields.",
+             "action","add update move delete remind","id:i name quantity:i expiresOn roomId:i furnitureId:i delta:i remindAt")
     );
 
     record Query(String query, String keyword, String room, String furniture, Long id, Integer days, Integer offset) {}
-    record Change(String action, Long id, String name, Integer quantity, LocalDate expiresOn, Long roomId, Long furnitureId, List<StockEntry> items) {}
+    record Change(String action, Long id, String name, Integer quantity, LocalDate expiresOn, Long roomId, Long furnitureId, List<StockEntry> items, Integer delta, LocalDateTime remindAt) {}
     record Row(long id, String name, int quantity, Long roomId, String room, Long furnitureId,
                String furniture, LocalDate expiresOn, Long daysRemaining) {}
     record Proposal(Change change, Row before) {}
@@ -84,7 +85,29 @@ public class InventoryTools {
         return page(rows,offset);
     }
 
+    static class InvalidQuantity extends RuntimeException {
+        final int available;
+        InvalidQuantity(int available) { this.available=available; }
+    }
+
     Proposal propose(Change c, Map<Long,Row> seen) {
+        if ("remind".equals(c.action())) {
+            if (c.name()==null || c.name().isBlank() || c.name().length()>300 || c.id()!=null
+                    || c.quantity()!=null || c.delta()!=null || c.expiresOn()!=null || c.roomId()!=null
+                    || c.furnitureId()!=null || c.items()!=null) throw new AssistantService.ProviderFailure();
+            return new Proposal(c,null);
+        }
+        if (c.remindAt()!=null) throw new AssistantService.ProviderFailure();
+        if (c.delta()!=null) {
+            var row=seen.get(c.id());
+            if (!"update".equals(c.action()) || row==null || c.quantity()!=null || c.delta()==0
+                    || c.items()!=null || c.name()!=null || c.roomId()!=null || c.furnitureId()!=null)
+                throw new AssistantService.ProviderFailure();
+            long quantity=(long)row.quantity()+c.delta();
+            if (quantity<0 || quantity>Integer.MAX_VALUE) throw new InvalidQuantity(row.quantity());
+            return new Proposal(new Change(quantity==0?"delete":"update",row.id(),null,(int)quantity,
+                    c.expiresOn(),null,null,null,c.delta(),null),row);
+        }
         boolean add = "add".equals(c.action());
         if (c.items()!=null) {
             if (!add || c.id()!=null || c.name()!=null || c.quantity()!=null || c.roomId()!=null

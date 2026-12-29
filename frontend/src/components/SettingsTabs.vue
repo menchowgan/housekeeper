@@ -189,6 +189,11 @@ function navigate(event: KeyboardEvent) {
   margin: 12px 0 20px;
   gap: 4px;
 }
+@media (max-width: 1100px) {
+  .settings-tabs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 @media (max-width: 600px) {
   .settings-tabs {
     grid-template-columns: repeat(2, minmax(0, 1fr));

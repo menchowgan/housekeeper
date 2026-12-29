@@ -39,6 +39,27 @@ class InventoryTest {
             request("POST","auth/login",admin,200);
     }
 
+    @Test void adjustmentsAndReminders() throws Exception {
+        String login="{\"username\":\"adjust-test\",\"password\":\"test-pass\"}";
+        request("POST","auth/register",login,201);
+        long id=request("POST","items","{\"name\":\"草莓\",\"quantity\":8}",201).path("id").asLong();
+        String body="{\"name\":\"草莓\",\"previousQuantity\":8,\"quantity\":5,\"expiresOn\":\"2030-01-10\"}";
+        request("POST","items/"+id+"/adjust",body,204);
+        request("POST","items/"+id+"/adjust",body,409);
+        var row=request("GET","items/"+id,"",200);
+        assertEquals(5,row.path("quantity").asInt());
+        assertEquals("2030-01-10",row.path("expiresOn").asString());
+        request("POST","reminders","{\"content\":\"吃草莓\",\"remindAt\":\"2030-01-09T09:00\"}",204);
+        var reminder=request("GET","reminders","",200).get(0);
+        assertEquals("吃草莓",reminder.path("content").asString());
+        String path="reminders/"+reminder.path("id").asLong();
+        request("POST","auth/login",admin,200);
+        request("DELETE",path,"",404);
+        request("POST","auth/login",login,200);
+        request("DELETE",path,"",204);
+        assertEquals(0,request("GET","reminders","",200).size());
+    }
+
     @Test void batchDelete() throws Exception {
         String login = "{\"username\":\"batch-owner\",\"password\":\"test-pass\"}";
         request("POST","auth/register",login,201);

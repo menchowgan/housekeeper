@@ -177,6 +177,8 @@ export const messages = {
   添加一行: { en: 'Add row', fr: 'Ajouter une ligne' },
   全部确认入库: { en: 'Add all to inventory', fr: 'Tout ajouter au stock' },
   已入库: { en: 'Added to inventory', fr: 'Ajouté au stock' },
+  改为: { en: 'to', fr: 'à' },
+  待确认: { en: 'Awaiting confirmation', fr: 'À confirmer' },
   已执行: { en: 'Applied', fr: 'Appliqué' },
   已取消: { en: 'Cancelled', fr: 'Annulé' },
   确认执行: { en: 'Confirm change', fr: 'Confirmer la modification' },
@@ -911,6 +913,34 @@ export const messages = {
   '你好，我是你的家庭助手。语音播报已开启。': {
     en: 'Hello, I’m your home assistant. Read aloud is on.',
     fr: 'Bonjour, je suis votre assistant domestique. La lecture vocale est activée.',
+  },
+  自定义提醒: { en: 'Custom reminders', fr: 'Rappels personnalisés' },
+  北京时间: { en: 'Beijing time', fr: 'Heure de Pékin' },
+  完成并移除: { en: 'Complete and remove', fr: 'Terminer et retirer' },
+  未设时间: { en: 'No time set', fr: 'Sans horaire' },
+  '试着对 AI 助手说「明晚八点提醒我买牛奶」。': {
+    en: 'Try asking the assistant to remind you to buy milk at 8 PM tomorrow.',
+    fr: 'Demandez à l’assistant de vous rappeler d’acheter du lait demain à 20 h.',
+  },
+  添加提醒: { en: 'Add reminder', fr: 'Ajouter un rappel' },
+  确认添加提醒: { en: 'Confirm reminder', fr: 'Confirmer le rappel' },
+  库存数量: { en: 'Quantity', fr: 'Quantité' },
+  '数量将归零，确认删除这条库存记录吗？': {
+    en: 'This leaves zero units. Delete this record?',
+    fr: 'La quantité sera nulle. Supprimer cette fiche ?',
+  },
+  '请确认以上信息。': {
+    en: 'Please confirm these details.',
+    fr: 'Veuillez confirmer ces informations.',
+  },
+  '也可以语音输入「确认」或「取消」后发送。': {
+    en: 'You can also dictate “confirm” or “cancel” and send.',
+    fr: 'Vous pouvez aussi dicter « confirmer » ou « annuler » puis envoyer.',
+  },
+  已添加提醒: { en: 'Reminder added', fr: 'Rappel ajouté' },
+  '库存已更新，请刷新列表。': {
+    en: 'Stock saved. Refresh the list.',
+    fr: 'Stock enregistré. Actualisez la liste.',
   },
   导出全部物品: { en: 'Export all items', fr: 'Exporter tout le stock' },
   '导出中…': { en: 'Exporting…', fr: 'Export en cours…' },

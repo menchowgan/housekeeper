@@ -68,6 +68,7 @@ export async function request<T = void>(
       (path.startsWith('/assistant/prompts') || path.startsWith('/assistant/presets'))
     )
       throw new Error(t('提示词或服务商已变更，请复制草稿后刷新。'))
+    if (res.status === 409 && path.endsWith('/adjust')) throw new Error(t('库存已变化，请重新查询'))
     if (res.status === 409 && path === '/assistant/chat')
       throw new Error(t('模型选择已变化，请刷新后重试'))
     if (res.status === 409 && path === '/auth/register') throw new Error(t('用户名已被使用'))

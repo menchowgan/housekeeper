@@ -9,6 +9,8 @@ import {
   type Item,
 } from '../stores/house'
 import { request } from '../api/client'
+import { refreshReminders } from '../stores/reminders'
+import { notify } from '../composables/feedback'
 import { inventory } from '../stores/assistantPreferences'
 import { t } from '../i18n'
 
@@ -16,7 +18,12 @@ type Stock = Pick<Item, 'id' | 'name' | 'quantity' | 'expiresOn' | 'roomId' | 'f
 export type Entry = Partial<Omit<Stock, 'id'>>
 export interface Proposal {
   before: Stock | null
-  change: Partial<Stock> & { items?: Entry[]; action: 'add' | 'update' | 'move' | 'delete' }
+  change: Partial<Stock> & {
+    items?: Entry[]
+    delta?: number
+    remindAt?: string
+    action: 'add' | 'update' | 'move' | 'delete' | 'remind'
+  }
 }
 
 function describe(item: Stock) {
@@ -38,6 +45,59 @@ function prepare({ before, change }: Proposal) {
   const stale = () => new Error(t('库存已变化，请重新查询'))
   if (before && (!current || keys.some((k) => (current[k] ?? null) !== (before[k] ?? null))))
     throw stale()
+  if (
+    current &&
+    (change.delta != null ||
+      (change.action === 'update' &&
+        change.name == null &&
+        change.roomId == null &&
+        change.furnitureId == null))
+  ) {
+    const quantity = change.quantity ?? current.quantity
+    const expiresOn = change.expiresOn ?? current.expiresOn
+    const lines = [
+      current.name +
+        ' · ' +
+        [assignedName(current.roomId), current.furnitureName].filter(Boolean).join(' · ') +
+        ' · #' +
+        current.id,
+    ]
+    if (quantity !== current.quantity)
+      lines.push(
+        t('库存数量') +
+          '：' +
+          current.quantity +
+          ' → ' +
+          quantity +
+          ' (' +
+          (quantity > current.quantity ? '+' : '') +
+          (quantity - current.quantity) +
+          ')',
+      )
+    if (expiresOn !== current.expiresOn || current.expiresOn)
+      lines.push(
+        t('到期日期') +
+          '：' +
+          (current.expiresOn ?? '—') +
+          (expiresOn !== current.expiresOn ? ' → ' + expiresOn : ''),
+      )
+    if (quantity === 0) lines.push(t('数量将归零，确认删除这条库存记录吗？'))
+    return {
+      text: lines.join('\n'),
+      apply: async () => {
+        await request('/items/' + current.id + '/adjust', 'POST', {
+          name: current.name,
+          previousQuantity: current.quantity,
+          previousExpiry: current.expiresOn,
+          roomId: current.roomId,
+          furnitureId: current.furnitureId,
+          quantity,
+          expiresOn,
+        })
+        await load().catch(() => notify(t('库存已更新，请刷新列表。'), true))
+      },
+    }
+  }
   if (change.action === 'delete' && current)
     return { text: t('删除物品') + ' · ' + describe(current), apply: () => deleteItem(current.id) }
 
@@ -110,6 +170,26 @@ export async function confirmStock(entries: Entry[]) {
 }
 
 export async function review(proposal: Proposal, confirmedText?: string) {
+  const change = proposal.change
+  if (change.action === 'remind') {
+    const text =
+      t('添加提醒') +
+      ' · ' +
+      change.name +
+      '\n' +
+      (change.remindAt
+        ? change.remindAt.replace('T', ' ').slice(0, 16) + ' ' + t('北京时间')
+        : t('未设时间'))
+    if (confirmedText !== undefined) {
+      if (!inventory.value || text !== confirmedText) throw new Error(t('请检查填写内容'))
+      await request('/reminders', 'POST', {
+        content: change.name,
+        remindAt: change.remindAt ?? null,
+      })
+      await refreshReminders()
+    }
+    return text
+  }
   await load()
   if (proposal.change.action === 'add') {
     return additions(proposal)

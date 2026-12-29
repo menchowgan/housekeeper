@@ -52,6 +52,20 @@ public class ItemService {
         return saved;
     }
 
+    public void adjust(long id, com.housekeeper.dto.StockAdjustment input) {
+        required(mapper.lockItem(account.id(),id));
+        var current=item(id);
+        if (!current.name().equals(input.name()) || current.quantity()!=input.previousQuantity()
+                || !java.util.Objects.equals(current.expiresOn(),input.previousExpiry())
+                || !java.util.Objects.equals(current.roomId(),input.roomId())
+                || !java.util.Objects.equals(current.furnitureId(),input.furnitureId()))
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.CONFLICT,"Stock changed");
+        if (input.quantity()==0) deleteItem(id);
+        else mapper.updateItem(account.id(),id,new ItemInput(current.name(),current.description(),
+                current.imageUrl(),input.quantity(),input.expiresOn(),current.roomId(),current.furnitureId()));
+    }
+
     public Item updateItem(long id, ItemInput input) {
         required(mapper.lockItem(account.id(), id));
         mapper.updateItem(account.id(), id, input);
