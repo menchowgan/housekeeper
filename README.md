@@ -1,5 +1,7 @@
 # Housekeeper — Home Inventory Management
 
+[中文使用指南](docs/guide.zh-CN.md) · [English user guide](docs/guide.en.md) · [Guide en français](docs/guide.fr.md)
+
 The frontend follows the [HTML prototype](frontend/prototype.html) and uses Vue 3, TypeScript, and Vue Router 4. Rooms and items are persisted to MySQL through Spring Boot APIs. Floor plans and background images are stored in MySQL; each signed-in user has separate model settings in MySQL.
 
 The Vue app requires the backend to be running. To preview static styling only, open frontend/prototype.html. Routing uses HTML5 History mode, so deployments must fall back frontend page paths to index.html and proxy /api separately.
