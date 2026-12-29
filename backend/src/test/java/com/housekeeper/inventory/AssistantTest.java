@@ -26,6 +26,7 @@ import tools.jackson.databind.*;
 })
 class AssistantTest {
     private static final ObjectMapper json = new ObjectMapper();
+    private static final AtomicReference<String> summaryInstruction=new AtomicReference<>();
     private static final AtomicReference<JsonNode> sent = new AtomicReference<>();
     private static HttpServer provider;
     private static final java.util.concurrent.CountDownLatch firstToken = new java.util.concurrent.CountDownLatch(1);
@@ -59,6 +60,7 @@ class AssistantTest {
                 }
                 if (messages.get(0).path("content").asString().startsWith("Summarize earlier chat")) {
                     assertFalse(sent.get().has("tools"));
+                    summaryInstruction.set(messages.get(0).path("content").asString());
                     assertFalse(sent.get().has("stream"));
                     if (messages.toString().contains("fail-summary")) {
                         exchange.sendResponseHeaders(502,-1);
@@ -439,6 +441,32 @@ class AssistantTest {
         assertFalse(call("POST",api,query,200).at("/recall/hits").isEmpty());
     }
 
+    @Test void customPrompts() throws Exception {
+        call("POST","auth/register",first.replace("alice","promptowner"),201);
+        call("PUT","assistant/settings",config,200);
+        String url="assistant/prompts?provider=custom";
+        var original=call("GET",url,"",200);
+        String body="""
+                {"revision":0,"current":{"chat":"回答要简短","stock":"按分区展示","summary":"注明待办","fact":"关注偏好"}}
+                """;
+        call("PUT",url,body.replace("关注偏好"," "),400);
+        call("PUT",url,body,200);
+        call("PUT",url,body,409);
+        assertEquals("注明待办",call("GET",url,"",200).at("/current/summary").asString());
+        call("POST","assistant/chat",chat.replace("true","false"),200);
+        String prompt=sent.get().at("/messages/0/content").asString();
+        assertTrue(prompt.contains("回答要简短") && prompt.contains("No inventory access"));
+        assertFalse(prompt.contains("按分区展示"));
+        call("POST","assistant/chat",chat,200);
+        prompt=sent.get().at("/messages/0/content").asString();
+        assertTrue(prompt.contains("按分区展示") && prompt.contains("UI asks for confirmation"));
+        call("POST","auth/register",first.replace("alice","promptguest"),201);
+        assertEquals(original,call("GET",url,"",200));
+        call("POST","auth/login",first.replace("alice","promptowner"),200);
+        var reset=call("PUT",url,json.writeValueAsString(java.util.Map.of("revision",1,"current",original.get("defaults"))),200);
+        assertEquals(original.get("defaults"),reset.get("current"));
+    }
+
     @Test void sessionLifecycle() throws Exception {
         String path = "assistant/sessions";
         String list = path + "?provider=openai";
@@ -635,8 +663,14 @@ class AssistantTest {
         assertEquals("deepseek-v4-pro",audit.at("/calls/0/model").asString());
         assertEquals("deepseek-flash",audit.at("/calls/2/model").asString());
         assertEquals("deepseek-flash",sent.get().get("model").asString());
+        call("GET","assistant/prompts?provider=custom","",409);
+        call("PUT","assistant/prompts?provider=deepseek","""
+                {"revision":0,"current":{"chat":"简短","stock":"按位置排列","summary":"Summarize earlier chat 提取数量","fact":"重点关注饮料"}}
+                """,200);
+        summaryInstruction.set(null);
         var compressed=call("POST","assistant/chat",debug.replace("\"inventory\":true",
                 "\"inventory\":false,\"summarize\":true,\"memory\":true"),200).path("audit");
+        assertTrue(summaryInstruction.get().contains("提取数量"));
         assertEquals("test-embed",compressed.get("embeddingModel").asString());
         assertEquals("deepseek-flash",compressed.at("/calls/0/model").asString());
         assertEquals("deepseek-v4-pro",sent.get().get("model").asString());
@@ -648,6 +682,8 @@ class AssistantTest {
             var facts=call("GET","assistant/memories?provider=deepseek","",200);
             if(facts.at("/0/state").asString("").equals("active")) {
                 assertEquals("deepseek-flash",sent.get().get("model").asString());
+                String instruction=sent.get().at("/messages/0/content").asString();
+                assertTrue(instruction.contains("重点关注饮料") && instruction.contains("只输出JSON"));
                 return;
             }
             Thread.sleep(200);

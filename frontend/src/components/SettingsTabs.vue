@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PromptSettings from './PromptSettings.vue'
+import { settings } from '../stores/session'
 import { useId } from 'vue'
 import ContextSettings from './ContextSettings.vue'
 import TaskModelSettings from './TaskModelSettings.vue'
@@ -15,13 +17,14 @@ import {
   setMemory,
 } from '../stores/assistantPreferences'
 import { t } from '../i18n'
-const tabs = ['model', 'tasks', 'assistant', 'context'] as const
+const tabs = ['model', 'tasks', 'assistant', 'context', 'prompts'] as const
 export type SettingsTab = (typeof tabs)[number]
 const labels = {
   model: '模型设置',
   tasks: 'AI 模型任务分工',
   assistant: 'AI 助手设置',
   context: '检索与预算',
+  prompts: '提示词管理',
 } as const
 const tab = defineModel<SettingsTab>({ required: true })
 defineEmits<{ saved: [] }>()
@@ -140,11 +143,25 @@ function navigate(event: KeyboardEvent) {
   >
     <ContextSettings v-if="tab === 'context'" />
   </div>
+  <div
+    v-show="tab === 'prompts'"
+    role="tabpanel"
+    :id="id + '-panel-prompts'"
+    :aria-labelledby="id + '-prompts'"
+  >
+    <KeepAlive :max="1">
+      <PromptSettings
+        v-if="tab === 'prompts' && settings"
+        :key="settings.provider"
+        :provider="settings.provider"
+      />
+    </KeepAlive>
+  </div>
 </template>
 <style scoped>
 .settings-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   background: var(--tint);
   border-radius: 14px;
   padding: 4px;

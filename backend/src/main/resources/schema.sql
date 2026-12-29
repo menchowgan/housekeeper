@@ -213,3 +213,15 @@ CREATE TABLE IF NOT EXISTS assistant_context_settings (
     PRIMARY KEY(user_id,provider),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS assistant_prompts (
+    user_id BIGINT NOT NULL,
+    provider VARCHAR(32) NOT NULL,
+    revision BIGINT NOT NULL,
+    chat TEXT,
+    stock TEXT,
+    summary_text TEXT,
+    fact TEXT,
+    PRIMARY KEY (user_id,provider),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

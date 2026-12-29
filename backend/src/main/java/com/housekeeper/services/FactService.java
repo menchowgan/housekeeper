@@ -2,7 +2,6 @@ package com.housekeeper.services;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -17,19 +16,19 @@ public class FactService {
     private final PgMemoryStore vectors;
     private final ObjectMapper json;
     private final MemoryServices services;
-    private final String prompt;
+    private final PromptSettings prompts;
     private final AtomicBoolean working = new AtomicBoolean();
     private static final String JOIN = " FROM assistant_facts f JOIN assistant_sessions s ON f.session_id=s.id ";
 
     public FactService(AssistantService assistant, JdbcTemplate db, TransactionTemplate tx, PgMemoryStore vectors, ObjectMapper json,
-            MemoryServices services) throws java.io.IOException {
+            MemoryServices services, PromptSettings prompts) {
         this.services=services;
         this.assistant=assistant;
         this.db=db;
         this.tx=tx;
         this.vectors=vectors;
         this.json=json;
-        prompt=new ClassPathResource("memory-prompt.txt").getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        this.prompts=prompts;
     }
 
     public record Fact(long id,String sessionId,boolean manual,int turnNo,String state,String category,String subject,
@@ -134,6 +133,7 @@ public class FactService {
                 return true;
             }
             var route=db.queryForList("SELECT model FROM assistant_fact_routes WHERE fact_id=?",String.class,job.id());
+            String prompt=prompts.extraction(job.owner(),job.provider());
             JsonNode result;
             if(route.isEmpty()) {
                 result=services.fact(job.owner(),job.provider(),services.fallback(job.owner(),job.provider(),"fact"),prompt,raw);

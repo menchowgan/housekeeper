@@ -47,6 +47,18 @@ public class AssistantController {
         return assistant.testRecall(account.id(),provider,trial.question(),trial.inventory(),trial.policy());
     }
 
+    record PromptUpdate(@NotNull @PositiveOrZero Long revision,@NotNull @Valid PromptSettings.Texts current) {}
+
+    @GetMapping("/prompts")
+    PromptSettings.View prompts(@RequestParam String provider) {
+        return assistant.prompts(account.id(),provider);
+    }
+
+    @PutMapping("/prompts")
+    PromptSettings.View savePrompts(@RequestParam String provider,@Valid @RequestBody PromptUpdate input) {
+        return assistant.savePrompts(account.id(),provider,input.revision(),input.current());
+    }
+
     @GetMapping("/settings")
     ModelConfig.View settings() {
         return assistant.settings(account.id());
