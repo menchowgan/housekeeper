@@ -1,30 +1,28 @@
 package com.housekeeper.services;
 
 import com.housekeeper.dto.ChatInput;
+import com.housekeeper.dto.ContextPolicy;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.*;
 
 @Service
 public class ChatMemory {
     public record Hit(String sessionId, String text, double score, int ordinal) {}
     public record Recall(List<Hit> hits, boolean unavailable, boolean indexing) {}
     private record Source(String session, long factId, int version, int ordinal, String text, String digest) {
-        String key() { return session+":"+ordinal+":"+digest; }
+        String key() { return PgMemoryStore.factKey(factId)+":"+version+":"+digest; }
     }
     private final PgMemoryStore store;
     private final JdbcTemplate db;
-    private final ObjectMapper json;
     private final MemoryServices services;
 
-    public ChatMemory(JdbcTemplate db, ObjectMapper json, PgMemoryStore store, MemoryServices services) {
+    public ChatMemory(JdbcTemplate db, PgMemoryStore store, MemoryServices services) {
         this.services=services;
         this.store = store;
         this.db = db;
-        this.json = json;
     }
 
     private static String clip(String text, int length) {
@@ -38,19 +36,18 @@ public class ChatMemory {
         var result = new ArrayList<Source>();
         db.query("""
                 SELECT f.session_id,f.id,f.version,f.turn_no,f.fact FROM assistant_facts f
-                JOIN assistant_sessions s ON s.id=f.session_id
-                WHERE s.owner_id=? AND s.provider=? AND f.state='active' AND (f.inventory=false OR ?=true)
+                WHERE f.owner_id=? AND f.provider=? AND f.state='active' AND (f.inventory=false OR ?=true)
                 ORDER BY f.source_time DESC,f.id DESC LIMIT 512
                 """, (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
             String text=rs.getString(5);
             if(!seen.add(text)) return;
             String digest = HexFormat.of().formatHex(hash.digest((model+"\n"+text).getBytes(StandardCharsets.UTF_8)));
-            result.add(new Source(rs.getString(1),rs.getLong(2),rs.getInt(3),rs.getInt(4),text,digest));
+            result.add(new Source(rs.getString(1)==null?PgMemoryStore.factKey(rs.getLong(2)):rs.getString(1),rs.getLong(2),rs.getInt(3),rs.getInt(4),text,digest));
         }, owner,provider,Boolean.TRUE.equals(input.inventory()));
         return result;
     }
 
-    public Recall recall(long owner, String provider, ChatInput input, ChatAudit audit) {
+    public Recall recall(long owner, String provider, ChatInput input, ChatAudit audit, ContextPolicy policy) {
         long start=System.nanoTime();
         String stage="sources";
         try {
@@ -83,26 +80,28 @@ public class ChatMemory {
             stage="vector";
             for (int i=0; i<batch.size(); i++) {
                 var s = batch.get(i);
-                store.put(owner,provider,s.session(),s.ordinal(),s.digest(),vectors.get(i+1));
+                store.put(owner,provider,PgMemoryStore.factKey(s.factId()),s.version(),s.digest(),vectors.get(i+1));
             }
             var byKey = new HashMap<String,Source>();
             sources.forEach(s -> byKey.put(s.key(),s));
             var valid = new ArrayList<Hit>();
             long searchStart=System.nanoTime();
-            var matches=store.nearest(owner,provider,keys,vectors.getFirst(),audit!=null);
+            var matches=store.nearest(owner,provider,keys,vectors.getFirst(),audit==null?policy.topK():Math.max(8,policy.topK()+3));
             if(audit!=null) audit.put("searchMs",ChatAudit.ms(searchStart));
             int rank=0;
             for (var match : matches) {
                 var s = byKey.get(match.key());
                 rank++;
-                if(match.score()<0.60 || rank>3) {
-                    if(audit!=null) audit.candidate(s.session(),s.ordinal(),match.score(),match.score()<0.60?"threshold":"rank");
+                if (db.queryForObject("SELECT COUNT(*) FROM assistant_facts WHERE owner_id=? AND id=? AND version=? AND state='active'",
+                        Integer.class,owner,s.factId(),s.version())!=1) {
+                    if(audit!=null) audit.candidate(s.session(),s.ordinal(),match.score(),"changed");
                     continue;
                 }
-                if (db.queryForObject("SELECT COUNT(*) FROM assistant_facts WHERE session_id=? AND id=? AND version=? AND state='active'",
-                        Integer.class,s.session(),s.factId(),s.version())==1)
-                    valid.add(new Hit(s.session(),s.text(),match.score(),s.ordinal()));
-                else if(audit!=null) audit.candidate(s.session(),s.ordinal(),match.score(),"changed");
+                if(audit!=null) audit.sample(s.session(),s.ordinal(),s.text());
+                if(match.score()<policy.threshold() || rank>policy.topK()) {
+                    if(audit!=null) audit.candidate(s.session(),s.ordinal(),match.score(),
+                            match.score()<policy.threshold()?"threshold":"rank");
+                } else valid.add(new Hit(s.session(),s.text(),match.score(),s.ordinal()));
             }
             return new Recall(valid,false,missing.size()>batch.size());
         } catch (Exception failure) {

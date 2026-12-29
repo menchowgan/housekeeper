@@ -3,21 +3,8 @@ import { computed, ref } from 'vue'
 import BaseDialog from './BaseDialog.vue'
 import { t, locale } from '../i18n'
 type Usage = { input: number | null; output: number | null; total: number | null }
-const parts = {
-  system: '系统提示词',
-  history: '历史对话',
-  summary: '上下文总结',
-  memory: '召回记忆',
-  question: '当前问题',
-  tools: '工具定义',
-} as const
-const reasons = {
-  included: '已采用',
-  budget: '预算不足',
-  threshold: '低于阈值',
-  rank: '超出前三',
-  changed: '来源已更新',
-} as const
+import BudgetReportView from './BudgetReportView.vue'
+import { parts, reasons, type BudgetReport } from './contextBudget'
 const stages = {
   chat: '模型调用',
   tool: '工具调用',
@@ -26,7 +13,7 @@ const stages = {
   vector: '向量检索',
   sources: '读取记忆',
 } as const
-export interface ChatTrace {
+export interface ChatTrace extends BudgetReport {
   provider: string
   model: string
   temperature?: number
@@ -41,7 +28,6 @@ export interface ChatTrace {
   usage: Usage
   historySent: number
   historyUsed: number
-  limit: number
   bytes: Record<keyof typeof parts, number>
   eligible?: number
   cached?: number
@@ -174,6 +160,7 @@ async function copy() {
           </p>
         </template>
         <template v-else-if="tab === '上下文'">
+          <BudgetReportView v-if="a.tokens" :report="a" />
           <h3>{{ t('首轮输入组成') }} · {{ num(bytes) }} B</h3>
           <div v-for="(label, key) in parts" :key="key" class="meter">
             <span>{{ t(label) }}</span>
@@ -208,7 +195,8 @@ async function copy() {
               {{ t('本轮补建') }} {{ num(a.embedded) }} · {{ t('待补建') }} {{ num(a.queued) }}
             </p>
             <p v-if="a.candidates.length" class="note">
-              {{ t('最高 8 条候选，阈值 0.60，最多采用 3 条。') }}
+              {{ t('相似度阈值') }} {{ a.policy?.threshold ?? 0.6 }} · Top K
+              {{ a.policy?.topK ?? 3 }}
             </p>
             <div
               v-for="(item, i) in [...a.candidates].sort((x, y) => y.score - x.score)"

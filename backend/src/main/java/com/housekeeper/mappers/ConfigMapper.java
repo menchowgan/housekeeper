@@ -1,6 +1,7 @@
 package com.housekeeper.mappers;
 
 import com.housekeeper.dto.SettingsInput;
+import com.housekeeper.dto.ContextPolicy;
 import com.housekeeper.model.ModelConfig;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
@@ -30,6 +31,20 @@ public interface ConfigMapper {
         """)
     void selectProfile(@Param("id") long id, @Param("provider") String provider,
                        @Param("model") String model, @Param("secret") String secret);
+
+    @Select("""
+        SELECT min_score,top_k,memory_pct,summary_pct,reply_pct
+        FROM assistant_context_settings WHERE user_id=#{id} AND provider=#{provider}
+        """)
+    ContextPolicy policy(@Param("id") long id,@Param("provider") String provider);
+
+    @Insert("""
+        INSERT INTO assistant_context_settings(user_id,provider,min_score,top_k,memory_pct,summary_pct,reply_pct)
+        VALUES(#{id},#{provider},#{p.threshold},#{p.topK},#{p.memoryPct},#{p.summaryPct},#{p.replyPct})
+        ON DUPLICATE KEY UPDATE min_score=#{p.threshold},top_k=#{p.topK},memory_pct=#{p.memoryPct},
+            summary_pct=#{p.summaryPct},reply_pct=#{p.replyPct}
+        """)
+    void savePolicy(@Param("id") long id,@Param("provider") String provider,@Param("p") ContextPolicy policy);
 
     @Select("SELECT user_id FROM user_configs WHERE user_id=#{id} FOR UPDATE")
     Long lock(long id);

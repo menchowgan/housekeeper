@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useId } from 'vue'
+import ContextSettings from './ContextSettings.vue'
 import TaskModelSettings from './TaskModelSettings.vue'
 import AppSwitch from './AppSwitch.vue'
 import ModelSettingsForm from './ModelSettingsForm.vue'
@@ -14,9 +15,14 @@ import {
   setMemory,
 } from '../stores/assistantPreferences'
 import { t } from '../i18n'
-const tabs = ['model', 'tasks', 'assistant'] as const
+const tabs = ['model', 'tasks', 'assistant', 'context'] as const
 export type SettingsTab = (typeof tabs)[number]
-const labels = { model: '模型设置', tasks: 'AI 模型任务分工', assistant: 'AI 助手设置' } as const
+const labels = {
+  model: '模型设置',
+  tasks: 'AI 模型任务分工',
+  assistant: 'AI 助手设置',
+  context: '检索与预算',
+} as const
 const tab = defineModel<SettingsTab>({ required: true })
 defineEmits<{ saved: [] }>()
 const id = useId()
@@ -126,16 +132,29 @@ function navigate(event: KeyboardEvent) {
       </p>
     </div>
   </div>
+  <div
+    v-show="tab === 'context'"
+    role="tabpanel"
+    :id="id + '-panel-context'"
+    :aria-labelledby="id + '-context'"
+  >
+    <ContextSettings v-if="tab === 'context'" />
+  </div>
 </template>
 <style scoped>
 .settings-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   background: var(--tint);
   border-radius: 14px;
   padding: 4px;
   margin: 12px 0 20px;
   gap: 4px;
+}
+@media (max-width: 600px) {
+  .settings-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .settings-tabs button {
   min-width: 0;

@@ -1,6 +1,7 @@
 package com.housekeeper.controller;
 
 import com.housekeeper.dto.*;
+import jakarta.validation.constraints.*;
 import com.housekeeper.model.ModelConfig;
 import com.housekeeper.services.*;
 import jakarta.validation.Valid;
@@ -32,6 +33,18 @@ public class AssistantController {
         if(!action.equals("models") && !action.equals("test")) throw new ModelCatalog.InvalidModel();
         if(!assistant.settings(owner).provider().equals(provider)) throw new AssistantService.SelectionChanged();
         return services.probe(owner,provider,kind,input,action.equals("models"));
+    }
+
+    record Trial(@NotBlank @Size(max=16000) String question,boolean inventory,@NotNull @Valid ContextPolicy policy) {}
+
+    @PutMapping("/context")
+    ContextPolicy saveContext(@RequestParam String provider,@Valid @RequestBody ContextPolicy policy) {
+        return assistant.savePolicy(account.id(),provider,policy);
+    }
+
+    @PostMapping("/context/test")
+    Map<String,Object> test(@RequestParam String provider,@Valid @RequestBody Trial trial) {
+        return assistant.testRecall(account.id(),provider,trial.question(),trial.inventory(),trial.policy());
     }
 
     @GetMapping("/settings")

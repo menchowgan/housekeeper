@@ -43,7 +43,15 @@ export function providerName(id: string) {
   }
 }
 
+export interface ContextPolicy {
+  threshold: number
+  topK: number
+  memoryPct: number
+  summaryPct: number
+  replyPct: number
+}
 interface Settings {
+  policy: ContextPolicy
   providers: Provider[]
   memoryBases: Record<'fact' | 'embed', string[]>
   localFact: string

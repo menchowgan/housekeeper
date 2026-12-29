@@ -23,6 +23,7 @@ public class DatabaseUpgrade {
 
     @PostConstruct
     void upgrade() {
+        upgradeFacts();
         // Each MySQL ALTER is atomic. Old rows remain unassigned until explicitly claimed.
         upgradeTable("rooms", "DROP INDEX uq_rooms_name, ADD UNIQUE uq_rooms_name(owner_id,name)");
         upgradeTable("items", "DROP INDEX idx_items_expiry, ADD INDEX idx_items_expiry(owner_id,expires_on)");
@@ -41,6 +42,30 @@ public class DatabaseUpgrade {
                 "SELECT COUNT(*) FROM users WHERE LOWER(username)='admin'", Integer.class) == 0) {
             users.create(new UserInput("admin", "ACTIVE", "ADMIN", password));
         }
+    }
+
+    // Backfill ownership before detaching the old cascading foreign key. Resume after interrupted DDL.
+    private void upgradeFacts() {
+        if (hasColumn("assistant_facts","is_manual")) return;
+        if (!hasColumn("assistant_facts","owner_id"))
+            db.execute("ALTER TABLE assistant_facts ADD owner_id BIGINT, ADD provider VARCHAR(32)");
+        db.update("""
+                UPDATE assistant_facts f JOIN assistant_sessions s ON s.id=f.session_id
+                SET f.owner_id=s.owner_id,f.provider=s.provider
+                """);
+        for (String key : db.queryForList("""
+                SELECT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE
+                WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='assistant_facts'
+                AND COLUMN_NAME='session_id' AND REFERENCED_TABLE_NAME='assistant_sessions'
+                """,String.class))
+            db.execute("ALTER TABLE assistant_facts DROP FOREIGN KEY `"+key.replace("`","``")+"`");
+        db.execute("""
+                ALTER TABLE assistant_facts MODIFY owner_id BIGINT NOT NULL, MODIFY provider VARCHAR(32) NOT NULL,
+                MODIFY session_id CHAR(36) NULL, ADD is_manual BOOLEAN NOT NULL DEFAULT FALSE,
+                ADD INDEX idx_fact_owner(owner_id,provider,state),
+                ADD FOREIGN KEY(owner_id) REFERENCES users(id) ON DELETE CASCADE,
+                ADD FOREIGN KEY(session_id) REFERENCES assistant_sessions(id) ON DELETE SET NULL
+                """);
     }
 
     private void upgradeTable(String table, String indexes) {

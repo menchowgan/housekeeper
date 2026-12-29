@@ -32,15 +32,36 @@ public class FactService {
         prompt=new ClassPathResource("memory-prompt.txt").getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
     }
 
-    public record Fact(long id,String sessionId,int turnNo,String state,String category,String subject,
+    public record Fact(long id,String sessionId,boolean manual,int turnNo,String state,String category,String subject,
                        String text,boolean inventory,long timestamp,int version) {}
     public List<Fact> list(long owner,String provider) {
-        return db.query("SELECT f.*"+JOIN+"""
-                WHERE s.owner_id=? AND s.provider=? AND f.state IN ('active','paused','pending','failed','replaced')
+        return db.query("SELECT f.* FROM assistant_facts f "+"""
+                WHERE f.owner_id=? AND f.provider=? AND f.state IN ('active','paused','pending','failed','replaced')
                 ORDER BY f.source_time DESC,f.id DESC
-                """, (r,n)->new Fact(r.getLong("id"),r.getString("session_id"),r.getInt("turn_no"),
+                """, (r,n)->new Fact(r.getLong("id"),r.getString("session_id"),r.getBoolean("is_manual"),r.getInt("turn_no"),
                 r.getString("state"),r.getString("category"),r.getString("subject"),r.getString("fact"),
                 r.getBoolean("inventory"),r.getTimestamp("source_time").getTime(),r.getInt("version")),owner,provider);
+    }
+
+    // Caller holds the session row lock. Incomplete extraction jobs cannot survive their source.
+    public void detach(String session,int first,boolean forget) {
+        if (!forget) db.update("""
+                UPDATE assistant_facts SET session_id=NULL
+                WHERE session_id=? AND turn_no>=? AND state IN ('active','paused','replaced')
+                """,session,first);
+        var ids=db.queryForList("SELECT id FROM assistant_facts WHERE session_id=? AND turn_no>=?",Long.class,session,first);
+        db.update("DELETE FROM assistant_facts WHERE session_id=? AND turn_no>=?",session,first);
+        if (!ids.isEmpty()) vectors.evictFacts(ids);
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    public void create(long owner,String provider,String category,String subject,String text,boolean inventory) {
+        db.queryForObject("SELECT id FROM users WHERE id=? FOR UPDATE",Long.class,owner);
+        db.update("""
+                INSERT INTO assistant_facts(owner_id,provider,is_manual,turn_no,inventory,state,category,subject,fact,source_time)
+                VALUES (?,?,true,0,?,'active',?,?,?,CURRENT_TIMESTAMP(6))
+                """,owner,provider,inventory,category,subject.strip().toLowerCase(Locale.ROOT),text.strip());
+        replaceOlder(owner,provider,category,subject.strip().toLowerCase(Locale.ROOT));
     }
 
     // Only append new turns. Re-saving an answer or confirming an inventory change is not a new memory.
@@ -49,14 +70,14 @@ public class FactService {
         while(first<before.size() && first<after.size()
                 && before.get(first).path("question").equals(after.get(first).path("question"))
                 && before.get(first).path("inventory").equals(after.get(first).path("inventory"))) first++;
-        if(first<before.size()) db.update("DELETE FROM assistant_facts WHERE session_id=? AND turn_no>=?",session,first);
+        if(first<before.size()) detach(session,first,false);
         for(int i=first;i<after.size();i++)
             enqueue(session,i,after.get(i),enabled,false);
     }
     private void enqueue(String session,int i,JsonNode turn,boolean enabled,boolean legacyImport) {
         db.update("""
-                INSERT INTO assistant_facts(session_id,turn_no,inventory,state,source_time)
-                SELECT id,?,?,?,updated_at FROM assistant_sessions WHERE id=?
+                INSERT INTO assistant_facts(owner_id,provider,session_id,turn_no,inventory,state,source_time)
+                SELECT owner_id,provider,id,?,?,?,updated_at FROM assistant_sessions WHERE id=?
                 """,i,turn.path("inventory").asBoolean(true),enabled?"pending":"skip",session);
         // Pin explicit opt-in at enqueue time. Existing local jobs never become remote.
         if(enabled && !legacyImport) db.update("""
@@ -151,11 +172,15 @@ public class FactService {
         db.queryForObject("SELECT id FROM users WHERE id=? FOR UPDATE",Long.class,job.owner());
         if(db.update("UPDATE assistant_facts SET category=?,subject=?,fact=?,state='active' WHERE id=? AND state='pending'",
                 category,subject,text,job.id())!=1) return;
-        var ids=db.queryForList("SELECT f.id"+JOIN+"""
-                WHERE s.owner_id=? AND s.provider=? AND f.category=? AND f.subject=?
+        replaceOlder(job.owner(),job.provider(),category,subject);
+    }
+
+    private void replaceOlder(long owner,String provider,String category,String subject) {
+        var ids=db.queryForList("SELECT f.id FROM assistant_facts f "+"""
+                WHERE f.owner_id=? AND f.provider=? AND f.category=? AND f.subject=?
                 AND f.state IN ('active','paused','forgotten','replaced')
                 ORDER BY f.source_time DESC, f.turn_no DESC, f.id DESC FOR UPDATE
-                """,Long.class,job.owner(),job.provider(),category,subject);
+                """,Long.class,owner,provider,category,subject);
         for(long id:ids.stream().skip(1).toList())
             db.update("UPDATE assistant_facts SET state='replaced',version=version+1 WHERE id=? AND state IN ('active','paused')",id);
     }
@@ -172,9 +197,10 @@ public class FactService {
         };
         if(state==null) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
         String text=action.equals("forget")?"":action.equals("edit")?content.strip():fact.text();
-        if(db.update("UPDATE assistant_facts SET state=?,fact=?,version=version+1 WHERE id=? AND version=? AND state=?",
-                state,text,id,version,fact.state())==0)
+        if(db.update("UPDATE assistant_facts SET state=?,fact=?,subject=CASE WHEN ? THEN '' ELSE subject END,version=version+1 WHERE id=? AND version=? AND state=?",
+                state,text,action.equals("forget"),id,version,fact.state())==0)
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT);
-        vectors.evict(owner,fact.sessionId(),fact.turnNo());
+        vectors.evictFacts(List.of(id));
+        if (fact.sessionId()!=null) vectors.evict(owner,fact.sessionId(),fact.turnNo());
     }
 }

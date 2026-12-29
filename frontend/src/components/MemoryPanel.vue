@@ -22,7 +22,8 @@ const kinds = {
 } as const
 interface Fact {
   id: number
-  sessionId: string
+  sessionId: string | null
+  manual: boolean
   turnNo: number
   inventory: boolean
   timestamp: number
@@ -40,11 +41,29 @@ const editing = ref<number>()
 const removing = ref<number>()
 const draft = ref('')
 const importing = ref(false)
+const adding = ref(false)
+const blank = () => ({ category: 'preference', subject: '', text: '', inventory: false })
+const entry = ref(blank())
+function toggleForm(show: boolean) {
+  adding.value = show
+  importing.value = false
+  entry.value = blank()
+}
+function addMemory() {
+  void run(async () => {
+    await request(path + suffix, 'POST', entry.value)
+    entry.value = blank()
+    adding.value = false
+    search.value = ''
+    emit('changed')
+    await load()
+  })
+}
 const imported = ref<number>()
 const search = ref('')
 const filtered = computed(() =>
   list.value.filter((item) =>
-    (item.subject + ' ' + item.text + ' ' + item.sessionId)
+    (item.subject + ' ' + item.text + ' ' + (item.sessionId ?? ''))
       .toLowerCase()
       .includes(search.value.trim().toLowerCase()),
   ),
@@ -102,11 +121,47 @@ function importHistory() {
     <div class="facts">
       <div class="between">
         <strong>{{ provider }} · {{ t('使用中') }} {{ active }}</strong>
+        <button class="primary" :disabled="busy || adding" @click="toggleForm(true)">
+          {{ t('新增记忆') }}
+        </button>
+      </div>
+      <div class="between" v-if="!adding">
+        <small class="muted">{{ t('同主题、同类别只启用最新一条。') }}</small>
         <button :disabled="busy" @click="importing = !importing">{{ t('整理旧会话') }}</button>
       </div>
-      <p class="muted">
-        {{ t('仅使用开启记忆时提取的长期偏好和规则。同主题、同类别保留最新一条。') }}
-      </p>
+      <form v-if="adding" class="confirm" @submit.prevent="addMemory">
+        <select v-model="entry.category" :aria-label="t('记忆分类')">
+          <option v-for="(label, key) in kinds" :key="key" :value="key">{{ t(label) }}</option>
+        </select>
+        <input
+          v-model.trim="entry.subject"
+          required
+          maxlength="80"
+          :placeholder="t('记忆主题')"
+          :aria-label="t('记忆主题')"
+        />
+        <textarea
+          v-model.trim="entry.text"
+          required
+          maxlength="320"
+          rows="3"
+          :placeholder="t('记忆内容')"
+          :aria-label="t('记忆内容')"
+        />
+        <label>
+          <input type="checkbox" v-model="entry.inventory" />
+          {{ t('仅允许访问库存时召回') }}
+        </label>
+        <small class="muted">{{ t('同主题、同类别只启用最新一条。') }}</small>
+        <div class="buttons">
+          <button type="button" :disabled="busy" @click="toggleForm(false)">
+            {{ t('取消') }}
+          </button>
+          <button class="primary" :disabled="busy || !entry.subject.trim() || !entry.text.trim()">
+            {{ t('保存') }}
+          </button>
+        </div>
+      </form>
       <div v-if="importing" class="confirm">
         <p>{{ t('用本地模型整理最近 60 个会话中未处理的旧消息，每次最多 100 条。') }}</p>
         <div class="buttons">
@@ -139,8 +194,11 @@ function importHistory() {
         </div>
         <small>
           {{ item.category ? t(kinds[item.category]) + ' · ' : ''
-          }}{{ new Date(item.timestamp).toLocaleDateString(locale) }} · ID
-          {{ item.sessionId.slice(0, 8) }} #{{ item.turnNo + 1 }}
+          }}{{ new Date(item.timestamp).toLocaleDateString(locale) }} ·
+          <template v-if="item.sessionId">
+            ID {{ item.sessionId.slice(0, 8) }} #{{ item.turnNo + 1 }}
+          </template>
+          <template v-else>{{ item.manual ? t('手动添加') : t('来源会话已删除或清空') }}</template>
         </small>
         <textarea
           v-if="editing === item.id"
@@ -151,7 +209,11 @@ function importHistory() {
         />
         <p v-else-if="item.text">{{ item.text }}</p>
         <small v-if="item.inventory">{{ t('仅允许访问库存时召回') }}</small>
-        <p v-if="removing === item.id">{{ t('忘记这条长期记忆？原会话仍会保留。') }}</p>
+        <p v-if="removing === item.id">
+          {{
+            item.sessionId ? t('忘记这条长期记忆？原会话仍会保留。') : t('确认忘记这条长期记忆？')
+          }}
+        </p>
         <div class="buttons">
           <template v-if="removing === item.id">
             <button @click="removing = undefined">{{ t('取消') }}</button>
@@ -178,11 +240,7 @@ function importHistory() {
                 {{ item.state === 'active' ? t('暂停') : t('恢复使用') }}
               </button>
             </template>
-            <button
-              class="danger"
-              :disabled="busy"
-              @click="beginForget(item)"
-            >
+            <button class="danger" :disabled="busy" @click="beginForget(item)">
               {{ t('忘记') }}
             </button>
           </template>
@@ -220,8 +278,7 @@ article span {
   font-size: 12px;
   white-space: nowrap;
 }
-.live,
-.facts > .between button {
+.live {
   color: var(--blue);
 }
 .buttons {
@@ -230,7 +287,20 @@ article span {
   justify-content: flex-end;
   gap: 4px;
 }
+form {
+  display: grid;
+  gap: 10px;
+}
+form label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+input[type='checkbox'] {
+  width: auto;
+}
 input,
+select,
 textarea {
   width: 100%;
   min-width: 0;

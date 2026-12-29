@@ -19,6 +19,16 @@ public class FactController {
 
     record Change(@NotBlank String action,@NotNull Integer version,@Size(max=320) String text) {}
 
+    record Create(@NotBlank @Pattern(regexp="preference|storage|rule|size|brand") String category,
+                  @NotBlank @Size(max=80) String subject,@NotBlank @Size(max=320) String text,
+                  @NotNull Boolean inventory) {}
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    void create(@RequestParam @NotBlank @Size(max=32) String provider,@Valid @RequestBody Create input) {
+        facts.create(account.id(),provider,input.category(),input.subject(),input.text(),input.inventory());
+    }
+
     @GetMapping
     List<FactService.Fact> list(@RequestParam String provider) {
         return facts.list(account.id(),provider);

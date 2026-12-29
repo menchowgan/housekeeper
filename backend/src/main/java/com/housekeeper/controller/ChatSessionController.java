@@ -50,6 +50,14 @@ public class ChatSessionController {
         return new Summary(id, "", System.currentTimeMillis());
     }
 
+    @GetMapping("/{id}/memory-count")
+    int memoryCount(@PathVariable String id) {
+        return db.queryForObject("""
+                SELECT COUNT(*) FROM assistant_facts WHERE session_id=? AND owner_id=?
+                AND state IN ('active','paused','replaced')
+                """,Integer.class,id,account.id());
+    }
+
     @GetMapping("/{id}")
     History get(@PathVariable String id) {
         return db.query("SELECT revision,turns FROM assistant_sessions WHERE id=? AND owner_id=?",
@@ -75,9 +83,14 @@ public class ChatSessionController {
         if (input.turns().isEmpty()) vectors.remove(account.id(),id,0);
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void delete(@PathVariable String id) {
+    public void delete(@PathVariable String id,@RequestParam(defaultValue="false") boolean forgetMemories) {
+        var owned=db.queryForList("SELECT id FROM assistant_sessions WHERE id=? AND owner_id=? FOR UPDATE",
+                String.class,id,account.id());
+        if (owned.isEmpty()) throw new ResourceNotFoundException();
+        facts.detach(id,0,forgetMemories);
         if (db.update("DELETE FROM assistant_sessions WHERE id=? AND owner_id=?", id, account.id()) == 0)
             throw new ResourceNotFoundException();
         vectors.remove(account.id(),id,0);

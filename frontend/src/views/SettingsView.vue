@@ -8,7 +8,9 @@ const route = useRoute()
 const router = useRouter()
 const tab = computed<SettingsTab>({
   get: () =>
-    route.query.tab === 'assistant' || route.query.tab === 'tasks' ? route.query.tab : 'model',
+    route.query.tab === 'assistant' || route.query.tab === 'tasks' || route.query.tab === 'context'
+      ? route.query.tab
+      : 'model',
   set: (value) => {
     void router.replace({ query: { ...route.query, tab: value === 'model' ? undefined : value } })
   },

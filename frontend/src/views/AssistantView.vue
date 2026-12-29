@@ -245,6 +245,19 @@ onBeforeUnmount(() => narrow.removeEventListener('change', layoutChanged))
 const sessions = ref<Session[]>([])
 const current = ref('')
 const deleting = ref<Session>()
+const forgetMemories = ref(false)
+const memoryCount = ref<number>()
+async function confirmRemoval(session: Session) {
+  forgetMemories.value = false
+  memoryCount.value = undefined
+  deleting.value = session
+  try {
+    const count = await request<number>(sessionPath + '/' + session.id + '/memory-count')
+    if (deleting.value?.id === session.id) memoryCount.value = count
+  } catch {
+    // The deletion choice is available even when the count cannot be loaded.
+  }
+}
 const unsaved = ref('')
 const sessionPath = '/assistant/sessions'
 let revision = 0
@@ -340,10 +353,12 @@ function deleteSession() {
   deleting.value = undefined
   drawer.value = false
   void run(async () => {
-    await request(sessionPath + '/' + target.id, 'DELETE')
+    const suffix = forgetMemories.value ? '?forgetMemories=true' : ''
+    await request(sessionPath + '/' + target.id + suffix, 'DELETE')
     sessions.value = sessions.value.filter((s) => s.id !== target.id)
     clearDiagnostics()
     if (target.id !== current.value) {
+      if (!suffix) return
       for (const turn of turns.value) {
         if (turn.recall)
           turn.recall.hits = turn.recall.hits.filter((hit) => hit.sessionId !== target.id)
@@ -631,7 +646,7 @@ async function send(replace = false) {
           :locked="busy || !settings || !!unsaved"
           @create="newChat"
           @select="changeSession"
-          @remove="deleting = $event"
+          @remove="confirmRemoval"
         />
       </component>
       <div class="conversation">
@@ -931,6 +946,14 @@ async function send(replace = false) {
       <br />
       {{ deleting.id }}
     </p>
+    <p class="muted">
+      <strong v-if="memoryCount != null">{{ t('关联长期记忆') }} · {{ memoryCount }}</strong>
+      {{ t('默认保留已提取的记忆，之后仍可在记忆管理中编辑或删除。') }}
+    </p>
+    <label style="display: flex; align-items: center; gap: 8px; margin: 16px 0">
+      <input type="checkbox" style="width: auto" v-model="forgetMemories" />
+      {{ t('同时删除此会话产生的长期记忆') }}
+    </label>
     <div class="actions">
       <button data-initial @click="deleting = undefined">{{ t('取消') }}</button>
       <button class="danger" @click="deleteSession">{{ t('确认删除') }}</button>

@@ -153,7 +153,10 @@ CREATE TABLE IF NOT EXISTS assistant_sessions (
 
 CREATE TABLE IF NOT EXISTS assistant_facts (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
-    session_id CHAR(36) NOT NULL,
+    owner_id BIGINT NOT NULL,
+    provider VARCHAR(32) NOT NULL,
+    is_manual BOOLEAN NOT NULL DEFAULT FALSE,
+    session_id CHAR(36),
     turn_no INT NOT NULL,
     inventory BOOLEAN NOT NULL,
     state VARCHAR(16) NOT NULL,
@@ -164,7 +167,9 @@ CREATE TABLE IF NOT EXISTS assistant_facts (
     version INT NOT NULL DEFAULT 0,
     UNIQUE (session_id,turn_no),
     INDEX idx_fact_work (state,id),
-    FOREIGN KEY (session_id) REFERENCES assistant_sessions(id) ON DELETE CASCADE
+    INDEX idx_fact_owner (owner_id,provider,state),
+    FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (session_id) REFERENCES assistant_sessions(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS assistant_task_models (
@@ -194,5 +199,17 @@ CREATE TABLE IF NOT EXISTS assistant_memory_services (
     secret VARCHAR(2048),
     route_id CHAR(36) NOT NULL,
     PRIMARY KEY (user_id,provider,task_kind),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS assistant_context_settings (
+    user_id BIGINT NOT NULL,
+    provider VARCHAR(32) NOT NULL,
+    min_score DECIMAL(5,4) NOT NULL,
+    top_k INT NOT NULL,
+    memory_pct INT NOT NULL,
+    summary_pct INT NOT NULL,
+    reply_pct INT NOT NULL,
+    PRIMARY KEY(user_id,provider),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -14,5 +14,5 @@ public record ModelConfig(String apiKey, int maxContext, BigDecimal temperature,
     public record Option(String id, String host, List<String> models, String model, boolean hasKey,
                          List<String> fixedTemperature, Tasks tasks, Map<String,MemoryServices.View> services) {}
     public record View(boolean hasKey, int context, BigDecimal temperature, int rounds, String model,
-                       String host, String provider, List<Option> providers, String localFact, String defaultEmbedding, List<String> embeddings, Map<String,List<String>> memoryBases) {}
+                       String host, String provider, List<Option> providers, String localFact, String defaultEmbedding, List<String> embeddings, Map<String,List<String>> memoryBases, com.housekeeper.dto.ContextPolicy policy) {}
 }

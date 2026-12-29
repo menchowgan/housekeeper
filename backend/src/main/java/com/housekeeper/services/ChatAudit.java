@@ -16,7 +16,15 @@ public final class ChatAudit {
     private final Map<String,Object> data = new LinkedHashMap<>();
     private final List<Map<String,Object>> calls = new ArrayList<>();
     private final List<Map<String,Object>> candidates = new ArrayList<>();
+    private final Map<String,String> samples=new HashMap<>();
     private String key = "";
+    void sample(String session,int turn,String text) { samples.put(session+"#"+(turn+1),text); }
+    Map<String,Object> testResult() {
+        candidates.sort(Comparator.comparingDouble(c->-((Number)c.get("score")).doubleValue()));
+        for(var item:candidates) item.put("text",samples.getOrDefault(item.get("session")+"#"+item.get("turn"),""));
+        put("totalMs",elapsed());
+        return data;
+    }
     private int remaining = 48000;
     private String stage = "context";
 
@@ -56,7 +64,7 @@ public final class ChatAudit {
         put("assemblyMs",Math.max(0,elapsed()-summaryMs));
     }
     void candidate(String session,int turn,double score,String reason) {
-        candidates.add(Map.of("session",session,"turn",turn+1,"score",score,"reason",reason));
+        candidates.add(new LinkedHashMap<>(Map.of("session",session,"turn",turn+1,"score",score,"reason",reason)));
     }
     void model(int round,String model,long from,JsonNode reply,AssistantService.Usage usage,int bytes) {
         var entry=new LinkedHashMap<String,Object>();

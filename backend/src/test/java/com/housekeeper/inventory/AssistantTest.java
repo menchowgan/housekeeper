@@ -282,7 +282,20 @@ class AssistantTest {
         call("PUT",session,update.replace("revision\":0","revision\":1"),204);
         assertEquals(0,call("POST","assistant/memories/import?provider=custom","{}",200).asInt());
         assertEquals("replaced",awaitFacts().at("/0/state").asString());
-        call("DELETE",session,"",204);
+        call("DELETE",session+"?forgetMemories=true","",204);
+        assertTrue(awaitFacts().isEmpty());
+        String manual="""
+                {"category":"preference","subject":"饮料","text":"我喜欢无糖茶","inventory":false}
+                """;
+        call("POST",memories,manual.replace("无糖茶","").replace("我喜欢",""),400);
+        call("POST",memories,manual,201);
+        var added=awaitFacts().get(0);
+        assertTrue(added.path("manual").asBoolean());
+        assertTrue(added.path("sessionId").isNull());
+        String item="assistant/memories/"+added.path("id").asLong()+"?provider=custom";
+        call("PUT",item,"{\"action\":\"edit\",\"version\":0,\"text\":\"只喝茶\"}",204);
+        assertEquals("只喝茶",awaitFacts().at("/0/text").asString());
+        call("PUT",item,"{\"action\":\"forget\",\"version\":1}",204);
         assertTrue(awaitFacts().isEmpty());
     }
 
@@ -306,8 +319,14 @@ class AssistantTest {
         assertEquals(1,reply.at("/recall/hits").size(),reply.toString());
         assertTrue(sent.get().toString().contains("小包装"));
         assertFalse(sent.get().toString().contains("电池"));
-        assertEquals(2,vectorCount(id));
+        var saved=awaitFacts();
+        String key="fact-"+saved.at("/0/id").asLong();
+        assertEquals(1,vectorCount(key));
         call("DELETE",path+"/"+id,"",204);
+        assertEquals(2,awaitFacts().size());
+        assertTrue(awaitFacts().at("/0/sessionId").isNull());
+        assertEquals(1,vectorCount(key));
+        assertEquals(1,call("POST","assistant/chat",query,200).at("/recall/hits").size());
     }
 
     private int vectorCount(String id) throws Exception {
@@ -353,19 +372,71 @@ class AssistantTest {
         assertTrue(trace.path("candidates").toString().contains("included"));
         assertTrue(trace.path("embedMs").isNumber());
         assertFalse(trace.toString().contains("电池在书房"));
+        String policy="""
+                {"threshold":0.0,"topK":1,"memoryPct":20,"summaryPct":10,"replyPct":25}
+                """;
+        String trial="""
+                {"question":"买什么牛奶","inventory":true,"policy":%s}
+                """;
+        String test="assistant/context/test?provider=custom";
+        String save="assistant/context?provider=custom";
+        var previous=sent.get();
+        var probe=call("POST",test,trial.formatted(policy),200);
+        assertSame(previous,sent.get());
+        assertEquals("我只买小盒牛奶",probe.at("/candidates/0/text").asString());
+        assertEquals("rank",probe.at("/candidates/1/reason").asString());
+        assertEquals(512,probe.get("replyReserve").asInt());
+        assertTrue(probe.at("/tokens/tools").asInt()>0);
+        assertEquals(3,call("GET","assistant/settings","",200).at("/policy/topK").asInt());
+        assertFalse(call("POST",test,trial.formatted(policy).replace("true","false"),200).toString().contains("我只买小盒牛奶"));
+        call("PUT",save,policy.replace(":1,",":21,"),400);
+        call("PUT",save,policy.replace("0.0","1.1"),400);
+        call("PUT",save,policy.replace(":20,",":40,").replace(":25}",":45}"),400);
+        call("PUT",save.replace("custom","openai"),policy,409);
+        String both=policy.replace(":1,",":2,");
+        call("PUT",save,both,200);
+        assertEquals(2,call("GET","assistant/settings","",200).at("/policy/topK").asInt());
+        assertEquals(2,call("POST",api,query,200).at("/recall/hits").size());
+        call("PUT",save,policy.replace(":20,",":0,"),200);
+        var trimmed=call("POST",api,query.replace("\"memory\":true","\"memory\":true,\"debug\":true"),200);
+        assertTrue(trimmed.at("/recall/hits").isEmpty());
+        assertTrue(trimmed.at("/audit/candidates").toString().contains("budget"));
+        assertEquals(512,trimmed.at("/audit/replyReserve").asInt());
+        call("PUT",save,policy,200);
+
         assertTrue(call("POST",api,query.replace("买什么牛奶","offline"),200).at("/recall/unavailable").asBoolean());
         call("POST","auth/register",first.replace("alice","memoryother"),201);
+        assertEquals(3,call("GET","assistant/settings","",200).at("/policy/topK").asInt());
         call("PUT","assistant/settings",config,200);
         assertTrue(call("POST",api,query,200).at("/recall/hits").isEmpty());
         call("POST","auth/login",first.replace("alice","memoryowner"),200);
-        call("PUT",url,"{\"revision\":1,\"turns\":[]}",204);
-        assertEquals(0,vectorCount(id));
-        call("PUT",url,update.replace("0","2"),204);
-        awaitFacts();
-        call("POST",api,query,200);
+        assertEquals(2,call("GET",url+"/memory-count","",200).asInt());
+        var retained=awaitFacts();
+        String key="fact-"+retained.at("/0/id").asLong();
+        assertEquals(1,vectorCount(key));
         call("DELETE",url,"",204);
-        assertEquals(0,vectorCount(id));
+        assertEquals(1,vectorCount(key));
+        assertFalse(call("POST",api,query,200).at("/recall/hits").isEmpty());
+        for(var fact:retained) {
+            call("PUT","assistant/memories/"+fact.path("id").asLong()+"?provider=custom",
+                    "{\"action\":\"forget\",\"version\":0}",204);
+        }
+        assertEquals(0,vectorCount(key));
         assertTrue(call("POST",api,query,200).at("/recall/hits").isEmpty());
+        var next=call("POST",path,"{\"provider\":\"custom\"}",201).get("id").asString();
+        call("PUT",path+"/"+next,update,204);
+        key="fact-"+awaitFacts().at("/0/id").asLong();
+        call("POST",api,query,200);
+        assertEquals(1,vectorCount(key));
+        call("DELETE",path+"/"+next+"?forgetMemories=true","",204);
+        assertEquals(0,vectorCount(key));
+        assertTrue(awaitFacts().isEmpty());
+        var clear=path+"/"+call("POST",path,"{\"provider\":\"custom\"}",201).get("id").asString();
+        call("PUT",clear,update,204);
+        assertEquals(2,awaitFacts().size());
+        call("PUT",clear,"{\"revision\":1,\"turns\":[]}",204);
+        assertEquals(2,awaitFacts().size());
+        assertFalse(call("POST",api,query,200).at("/recall/hits").isEmpty());
     }
 
     @Test void sessionLifecycle() throws Exception {
