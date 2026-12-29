@@ -255,6 +255,14 @@ class InventoryTest {
         assertEquals("Cabinet",request("GET","inventory/export","",200).at("/items/0/furniture/name").asString());
 
         assertEquals(1,request("POST","inventory/import",backup.toString(),200).path("skippedItems").asInt());
+        var original=request("GET","floor-plans/furniture","",200).get(0);
+        request("DELETE","rooms/"+original.path("roomId").asLong(),"",204);
+        var repaired=request("POST","floor-plans/import",drawing.toString(),200);
+        assertEquals(1,repaired.path("repairedPlans").asInt());
+        assertEquals(1,request("GET","floor-plans","",200).size());
+        assertEquals(original.path("id"),request("GET","floor-plans/furniture","",200).get(0).path("id"));
+        assertEquals(drawing.at("/plans"),request("GET","floor-plans/export","",200).at("/plans"));
+        assertEquals("Kitchen",request("GET","inventory/export","",200).at("/items/0/room").asString());
         request("POST","auth/login",admin,200);
         request("POST","items",body,404);
         assertTrue(request("GET","items?furnitureId="+key,"",200).isEmpty());

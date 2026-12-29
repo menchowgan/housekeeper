@@ -872,9 +872,10 @@ export const messages = {
     en: 'Includes backgrounds, furniture and linked rooms. Import plans before inventory.',
     fr: 'Comprend les fonds, les meubles et les pièces associées. Importez les plans avant le stock.',
   },
-  '复用同名分区，跳过相同平面图。同名但内容不同的图会另存。': {
-    en: 'Reuse rooms by name and skip identical plans. Different layouts are saved separately.',
-    fr: 'Les pièces de même nom sont réutilisées et les plans identiques ignorés. Les variantes sont ajoutées séparément.',
+  已修复绑定的平面图: { en: 'Plans relinked', fr: 'Plans réassociés' },
+  '复用同名分区，跳过相同平面图。唯一同名且仅缺少分区绑定时会补齐绑定，其他不同布局另存。': {
+    en: 'Reuse rooms by name and skip identical plans. Restore missing room links on a unique matching plan. Save other layouts separately.',
+    fr: 'Les pièces sont réutilisées par nom et les plans identiques ignorés. Les liens manquants sont restaurés pour un plan unique correspondant. Les autres variantes sont ajoutées séparément.',
   },
   '请选择有效的平面图 JSON 文件。': {
     en: 'Select a valid floor plan JSON file.',

@@ -11,6 +11,7 @@ interface ImportResult {
   planId: number
   addedPlans: number
   skippedPlans: number
+  repairedPlans: number
   addedRooms: number
   reusedRooms: number
 }
@@ -120,7 +121,13 @@ function restore() {
         <small>
           {{ t('包含底图、家具和关联分区。迁移时请先导入平面图，再导入物品。') }}
         </small>
-        <small>{{ t('复用同名分区，跳过相同平面图。同名但内容不同的图会另存。') }}</small>
+        <small>
+          {{
+            t(
+              '复用同名分区，跳过相同平面图。唯一同名且仅缺少分区绑定时会补齐绑定，其他不同布局另存。',
+            )
+          }}
+        </small>
         <input ref="fileInput" hidden type="file" accept=".json,application/json" @change="read" />
         <button type="button" class="choose" :disabled="busy" @click="fileInput?.click()">
           {{ fileName || t('选择 JSON 文件') }}
@@ -154,6 +161,10 @@ function restore() {
             <span>
               {{ t('复用分区') }}
               <b>{{ result.reusedRooms }}</b>
+            </span>
+            <span v-if="result.repairedPlans">
+              {{ t('已修复绑定的平面图') }}
+              <b>{{ result.repairedPlans }}</b>
             </span>
             <span>
               {{ t('新增平面图') }}

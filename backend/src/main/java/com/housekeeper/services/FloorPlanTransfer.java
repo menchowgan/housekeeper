@@ -24,13 +24,16 @@ public class FloorPlanTransfer {
     }
     public record Piece(String room, String elementType, int x, int y, int width, int height,
         String fillColor, String borderColor, String label, String points, String furnitureStyle, Integer quarterTurns) {
-        FloorPlanElement resolve(Map<String,Long> ids) {
+        Piece withRoom(String name) {
+            return new Piece(name,elementType,x,y,width,height,fillColor,borderColor,label,points,furnitureStyle,quarterTurns);
+        }
+        FloorPlanElement resolve(Map<String,Long> ids, Long furnitureId) {
             if (room != null && !ids.containsKey(room)) throw new FloorPlanService.InvalidLayout();
             return new FloorPlanElement(room == null ? null : ids.get(room),elementType,x,y,width,height,
-                fillColor,borderColor,label,points,null,furnitureStyle,quarterTurns);
+                fillColor,borderColor,label,points,furnitureId,furnitureStyle,quarterTurns);
         }
     }
-    public record Result(long planId,int addedPlans,int skippedPlans,int addedRooms,int reusedRooms) {}
+    public record Result(long planId,int addedPlans,int skippedPlans,int repairedPlans,int addedRooms,int reusedRooms) {}
 
     private final FloorPlanService plans;
     private final RoomService rooms;
@@ -73,6 +76,20 @@ public class FloorPlanTransfer {
             locations.values().stream().filter(r -> used.contains(r.name())).toList(),layouts);
     }
 
+    // Only fill missing room links. Never replace another binding or infer a room by position alone.
+    private boolean canRepair(Layout saved, Layout incoming) {
+        if (saved.elements().size()!=incoming.elements().size()) return false;
+        var restored=new ArrayList<Piece>();
+        for (int i=0; i<saved.elements().size(); i++) {
+            var e=saved.elements().get(i);
+            if ("ROOM".equals(e.elementType()) && e.room()==null)
+                e=e.withRoom(incoming.elements().get(i).room());
+            restored.add(e);
+        }
+        return new Layout(saved.name(),saved.description(),false,saved.canvasWidth(),saved.canvasHeight(),
+            saved.backgroundColor(),saved.backgroundImage(),restored).equals(incoming.withoutDefault());
+    }
+
     @Transactional
     public Result restore(Document input) {
         db.queryForObject("SELECT id FROM users WHERE id=? FOR UPDATE",Long.class,account.id());
@@ -99,7 +116,10 @@ public class FloorPlanTransfer {
             var key=snapshot(plans.get(p.id),locations).withoutDefault();
             matches.computeIfAbsent(key,k -> new ArrayDeque<>()).add(p.id);
         }
-        int added=0;
+        Map<String,Integer> incomingCounts=new HashMap<>(), savedCounts=new HashMap<>();
+        input.plans().forEach(p -> incomingCounts.merge(p.name(),1,Integer::sum));
+        previous.forEach(p -> savedCounts.merge(p.name,1,Integer::sum));
+        int added=0, repaired=0;
         long selected=0;
         for (var p:input.plans()) {
             var found=matches.get(p.withoutDefault());
@@ -108,13 +128,32 @@ public class FloorPlanTransfer {
                 if (selected==0) selected=id;
                 continue;
             }
-            var plan=plans.create(new FloorPlanInput(p.name(),p.description(),previous.isEmpty() && p.primary(),null));
-            var layout=new FloorPlanLayoutInput(plan.version,p.canvasWidth(),p.canvasHeight(),p.backgroundColor(),
-                p.backgroundImage(),p.elements().stream().map(e -> e.resolve(ids)).toList());
+            FloorPlan target=null;
+            if (incomingCounts.get(p.name())==1 && savedCounts.getOrDefault(p.name(),0)==1) {
+                for (var entry:matches.entrySet()) {
+                    if (entry.getKey().name().equals(p.name()) && canRepair(entry.getKey(),p)) {
+                        target=plans.get(entry.getValue().remove());
+                        break;
+                    }
+                }
+            }
+            if (target==null) {
+                target=plans.create(new FloorPlanInput(p.name(),p.description(),previous.isEmpty() && p.primary(),null));
+                added++;
+            } else {
+                repaired++;
+            }
+            var elements=new ArrayList<FloorPlanElement>();
+            for (int i=0; i<p.elements().size(); i++) {
+                Long furnitureId=target.elements.isEmpty() ? null : target.elements.get(i).furnitureId();
+                elements.add(p.elements().get(i).resolve(ids,furnitureId));
+            }
+            var layout=new FloorPlanLayoutInput(target.version,p.canvasWidth(),p.canvasHeight(),p.backgroundColor(),
+                p.backgroundImage(),elements);
             if (!validator.validate(layout).isEmpty()) throw new FloorPlanService.InvalidLayout();
-            plans.save(plan.id,layout);
-            if (added++==0 || p.primary()) selected=plan.id;
+            plans.save(target.id,layout);
+            if (added+repaired==1 || p.primary()) selected=target.id;
         }
-        return new Result(selected,added,input.plans().size()-added,created,ids.size()-created);
+        return new Result(selected,added,input.plans().size()-added-repaired,repaired,created,ids.size()-created);
     }
 }
