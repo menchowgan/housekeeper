@@ -1,0 +1,71 @@
+.transfer {
+  color: var(--blue);
+  border: 1px solid var(--outline);
+  background: var(--surface);
+}
+.transfer:hover {
+  background: var(--tint);
+}
+.migration,
+section,
+.outcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.migration {
+  margin-top: 20px;
+  gap: 18px;
+}
+section + section {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.line {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.line .picker {
+  flex: 1 1 150px;
+}
+small {
+  color: var(--muted);
+  line-height: 1.6;
+  font-size: 13px;
+}
+.choose {
+  color: var(--blue);
+  background: var(--tint);
+  border: 1px dashed var(--blue);
+  padding: 16px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.counts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  font-size: 13px;
+}
+.counts span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.counts b,
+.outcome strong {
+  color: var(--blue);
+}
+.outcome {
+  background: var(--tint);
+  padding: 14px;
+  border-radius: 12px;
+}
+[role='alert'],
+.outcome p {
+  color: var(--danger, #ca504a);
+  font-size: 13px;
+}

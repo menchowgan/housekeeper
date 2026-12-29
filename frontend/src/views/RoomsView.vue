@@ -6,6 +6,8 @@ import { ref } from 'vue'
 import { rooms, saveRoom, deleteRoom, type Room, roomTotal, colors } from '../stores/house'
 import { useSubmit } from '../composables/useSubmit'
 import PageHeader from '../components/PageHeader.vue'
+import BatchDelete from '../components/BatchDelete.vue'
+import InventoryTransfer from '../components/InventoryTransfer.vue'
 import AppIcon from '../components/AppIcon.vue'
 import BaseDialog from '../components/BaseDialog.vue'
 import DetailsFields from '../components/DetailsFields.vue'
@@ -33,10 +35,14 @@ async function save(remove = false) {
 </script>
 <template>
   <PageHeader :subtitle="t('管理家中的每个空间')">
-    <button class="primary" @click="edit()">
-      <AppIcon name="plus" />
-      {{ t('新增分区') }}
-    </button>
+    <div class="room-actions">
+      <BatchDelete kind="rooms" :rows="rooms" />
+      <InventoryTransfer />
+      <button class="primary" @click="edit()">
+        <AppIcon name="plus" />
+        {{ t('新增分区') }}
+      </button>
+    </div>
   </PageHeader>
   <div class="rooms">
     <section v-for="(room, i) in rooms" :key="room.id" class="card">
@@ -93,3 +99,10 @@ async function save(remove = false) {
     </form>
   </BaseDialog>
 </template>
+<style scoped>
+.room-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+</style>

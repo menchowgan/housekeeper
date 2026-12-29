@@ -1033,6 +1033,8 @@ async function send(replace = false) {
 }
 .session-panel > .nav-toggle {
   z-index: 2;
+  border: 2px solid var(--blue);
+  color: var(--blue);
   top: 50%;
   transform: translateY(-50%);
 }

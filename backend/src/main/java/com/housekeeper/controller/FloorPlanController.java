@@ -4,6 +4,7 @@ import com.housekeeper.dto.*;
 import com.housekeeper.model.FloorPlan;
 import com.housekeeper.model.Furniture;
 import com.housekeeper.services.FloorPlanService;
+import com.housekeeper.services.FloorPlanTransfer;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -15,7 +16,22 @@ import org.springframework.web.bind.annotation.*;
 public class FloorPlanController {
     private final FloorPlanService service;
 
-    public FloorPlanController(FloorPlanService service) { this.service = service; }
+    private final FloorPlanTransfer transfer;
+
+    public FloorPlanController(FloorPlanService service, FloorPlanTransfer transfer) {
+        this.service = service;
+        this.transfer = transfer;
+    }
+
+    @GetMapping("/export")
+    public FloorPlanTransfer.Document exportPlans(@RequestParam(required=false) Long id) {
+        return transfer.exportPlans(id);
+    }
+
+    @PostMapping("/import")
+    public FloorPlanTransfer.Result restore(@Valid @RequestBody FloorPlanTransfer.Document input) {
+        return transfer.restore(input);
+    }
 
     @GetMapping
     public List<FloorPlan> list() { return service.list(); }

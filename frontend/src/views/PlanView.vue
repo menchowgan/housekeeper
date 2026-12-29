@@ -11,6 +11,7 @@ import { t } from '../i18n'
 import AppSelect from '../components/AppSelect.vue'
 import BaseDialog from '../components/BaseDialog.vue'
 import PlanProperties from '../components/floor-plan/PlanProperties.vue'
+import PlanTransfer from '../components/PlanTransfer.vue'
 import PageHeader from '../components/PageHeader.vue'
 import FurniturePalette from '../components/floor-plan/FurniturePalette.vue'
 import { furnitureStyles, type FurnitureStyle } from '../components/floor-plan/furniture'
@@ -65,6 +66,11 @@ watch(tool, () => {
 watch(error, (e) => {
   if (e) notify(e, true)
 })
+async function refreshImported(id: number) {
+  await load()
+  list.value = await plans.list()
+  current.value = await plans.get(id)
+}
 async function reload() {
   const rows = await plans.list()
   const target =
@@ -225,9 +231,12 @@ onBeforeRouteLeave(
 </script>
 <template>
   <PageHeader :subtitle="t('点击房间或已命名的家具查看物品')">
-    <button class="primary" :disabled="busy || !!draft" @click="metadata()">
-      {{ t('新建平面图') }}
-    </button>
+    <div style="display: flex; gap: 10px; flex-wrap: wrap">
+      <PlanTransfer :current="current?.id" :disabled="busy || !!draft" :refresh="refreshImported" />
+      <button class="primary" :disabled="busy || !!draft" @click="metadata()">
+        {{ t('新建平面图') }}
+      </button>
+    </div>
   </PageHeader>
   <section class="card section plan-page" :class="{ wide }" :aria-busy="busy">
     <div class="filters" v-if="current && !draft">

@@ -1,5 +1,6 @@
 package com.housekeeper.controller;
 
+import com.housekeeper.dto.BatchDelete;
 import com.housekeeper.dto.RoomInput;
 import com.housekeeper.model.Room;
 import com.housekeeper.services.RoomService;
@@ -31,6 +32,10 @@ public class RoomController {
     public Room updateRoom(@PathVariable long id, @Valid @RequestBody RoomInput input) {
         return service.updateRoom(id, input);
     }
+
+    @PostMapping("/rooms/batch-delete")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteMany(@Valid @RequestBody BatchDelete batch) { service.deleteMany(batch.ids()); }
 
     @DeleteMapping("/rooms/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)

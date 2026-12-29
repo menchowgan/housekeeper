@@ -39,6 +39,26 @@ class InventoryTest {
             request("POST","auth/login",admin,200);
     }
 
+    @Test void batchDelete() throws Exception {
+        String login = "{\"username\":\"batch-owner\",\"password\":\"test-pass\"}";
+        request("POST","auth/register",login,201);
+        long other = request("POST","rooms","{\"name\":\"Other\"}",201).get("id").asLong();
+        request("POST","auth/register",login.replace("batch-owner","batch-target"),201);
+        long a = request("POST","rooms","{\"name\":\"Kitchen\"}",201).get("id").asLong();
+        long b = request("POST","rooms","{\"name\":\"Hall\"}",201).get("id").asLong();
+        long x = request("POST","items","{\"name\":\"Tea\",\"roomId\":"+a+"}",201).get("id").asLong();
+        long y = request("POST","items","{\"name\":\"Milk\"}",201).get("id").asLong();
+        request("POST","rooms/batch-delete","{\"ids\":[]}",400);
+        request("POST","items/batch-delete","{\"ids\":[0]}",400);
+        request("POST","rooms/batch-delete","{\"ids\":["+a+","+other+"]}",404);
+        assertEquals(2,request("GET","rooms","",200).size());
+        request("POST","rooms/batch-delete","{\"ids\":["+a+","+b+"]}",204);
+        assertEquals(0,request("GET","rooms","",200).size());
+        assertTrue(request("GET","items/"+x,"",200).path("roomId").isNull());
+        request("POST","items/batch-delete","{\"ids\":["+x+","+y+","+x+"]}",204);
+        assertEquals(0,request("GET","items","",200).size());
+    }
+
     @Test void passwordChange() throws Exception {
         String login = "{\"username\":\"password-test\",\"password\":\"old-password\"}";
         String change = "{\"currentPassword\":\"old-password\",\"newPassword\":\"new-password\"}";
@@ -152,6 +172,48 @@ class InventoryTest {
         request("DELETE", "rooms/" + room, "", 204);
     }
 
+    @Test void inventoryTransfer() throws Exception {
+        String from="{\"username\":\"transfer-source\",\"password\":\"transfer-pass\"}";
+        String to=from.replace("source","target");
+        request("POST","auth/register",from,201);
+        long kitchen=request("POST","rooms","""
+                {"name":"厨房","description":"food","imageUrl":"https://example.org/k.png"}
+                """,201).path("id").asLong();
+        request("POST","rooms","{\"name\":\"Empty\"}",201);
+        String tea="""
+                {"name":"茶 🍵","description":"绿茶","roomId":%d,"quantity":3,"expiresOn":"2030-08-15","imageUrl":"https://example.org/t.png"}
+                """.formatted(kitchen);
+        request("POST","items",tea,201);
+        request("POST","items",tea,201);
+        request("POST","items","{\"name\":\"笔\"}",201);
+        String export="inventory/export",restore="inventory/import";
+        var all=request("GET",export,"",200);
+        assertEquals(2,all.path("rooms").size());
+        assertEquals(3,all.path("items").size());
+        assertFalse(all.toString().contains("roomId"));
+        assertEquals(1,request("GET",export+"?scope=items","",200).path("rooms").size());
+        var onlyRooms=request("GET",export+"?scope=rooms","",200);
+        assertTrue(onlyRooms.path("items").isEmpty());
+        request("POST","auth/register",to,201);
+        String snapshot=all.toString();
+        request("POST",restore,snapshot.replace("2030-08-15","2030-02-31"),400);
+        request("POST",restore,snapshot.replace("\"quantity\":1","\"quantity\":1.2"),400);
+        request("POST",restore,snapshot.replace("\"room\":\"厨房\"","\"room\":\"no\""),400);
+        request("POST",restore,snapshot.replace("housekeeper.inventory","housekeeper.prompts"),400);
+        assertTrue(request("GET","rooms","",200).isEmpty());
+        var result=request("POST",restore,snapshot,200);
+        assertEquals(2,result.path("addedRooms").asInt());
+        assertEquals(3,result.path("addedItems").asInt());
+        assertEquals(all,request("GET",export,"",200));
+        var again=request("POST",restore,snapshot,200);
+        assertEquals(3,again.path("skippedItems").asInt());
+        assertEquals(0,again.path("addedRooms").asInt());
+        assertEquals(3,request("GET","items","",200).size());
+        assertEquals(2,request("POST",restore,onlyRooms.toString(),200).path("reusedRooms").asInt());
+        request("POST","auth/login",from,200);
+        assertEquals(all,request("GET",export,"",200));
+    }
+
     @Test void furnitureInventory() throws Exception {
         String login = "{\"username\":\"furniture-test\",\"password\":\"test-pass\"}";
         request("POST","auth/register",login,201);
@@ -173,6 +235,26 @@ class InventoryTest {
         String item = "items/"+tea.get("id").asLong();
         assertEquals(kitchen,tea.get("roomId").asLong());
         assertEquals(1,request("GET","items?furnitureId="+key,"",200).size());
+        var backup=request("GET","inventory/export","",200);
+        assertEquals("Cabinet",backup.at("/items/0/furniture/name").asString());
+        assertEquals(1,request("POST","inventory/import",backup.toString(),200).path("skippedItems").asInt());
+        var drawing=request("GET","floor-plans/export","",200);
+        assertEquals(drawing,request("GET","floor-plans/export?id="+plan.path("id").asLong(),"",200));
+        request("POST","auth/register",login.replace("furniture-test","no-furniture"),201);
+        var imported=request("POST","inventory/import",backup.toString(),200);
+        assertEquals(1,imported.path("unmatchedFurniture").asInt());
+        assertEquals("Kitchen",request("GET","inventory/export","",200).at("/items/0/room").asString());
+        request("POST","auth/register",login.replace("furniture-test","with-plan"),201);
+        request("GET","floor-plans/export?id="+plan.path("id").asLong(),"",404);
+        request("POST","floor-plans/import",drawing.toString().replace("CABINET","INVALID"),400);
+        assertEquals(0,request("GET","floor-plans","",200).size());
+        assertEquals(0,request("GET","rooms","",200).size());
+        assertEquals(1,request("POST","floor-plans/import",drawing.toString(),200).path("addedPlans").asInt());
+        assertEquals(1,request("POST","floor-plans/import",drawing.toString(),200).path("skippedPlans").asInt());
+        assertEquals(0,request("POST","inventory/import",backup.toString(),200).path("unmatchedFurniture").asInt());
+        assertEquals("Cabinet",request("GET","inventory/export","",200).at("/items/0/furniture/name").asString());
+
+        assertEquals(1,request("POST","inventory/import",backup.toString(),200).path("skippedItems").asInt());
         request("POST","auth/login",admin,200);
         request("POST","items",body,404);
         assertTrue(request("GET","items?furnitureId="+key,"",200).isEmpty());

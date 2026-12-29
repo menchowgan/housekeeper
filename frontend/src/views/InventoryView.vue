@@ -6,6 +6,7 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { items, rooms, due, days, total } from '../stores/house'
 import InventoryPage from '../components/InventoryPage.vue'
+import BatchDelete from '../components/BatchDelete.vue'
 import ItemList from '../components/ItemList.vue'
 const route = useRoute(),
   router = useRouter()
@@ -35,33 +36,36 @@ const filtered = computed(() => {
 </script>
 <template>
   <InventoryPage
+    :exportable="!expiry"
     :subtitle="expiry ? t('已过期及未来 7 天内到期的物品') : summary(items.length, total(items))"
     :room="rooms.find((r) => r.id === Number(room))?.id"
-    v-slot="{ edit }"
   >
-    <section class="card section">
-      <div class="filters">
-        <AppSelect
-          v-model="room"
-          :label="t('分区')"
-          :options="[
-            { value: '', label: t('全部分区') },
-            { value: 'none', label: t('未分区') },
-            ...rooms.map((r) => ({ value: String(r.id), label: r.name })),
-          ]"
-        />
-        <AppSelect
-          v-model="status"
-          :label="t('状态')"
-          :options="[
-            { value: '', label: t('全部状态') },
-            { value: 'soon', label: t('即将到期') },
-            { value: 'late', label: t('已过期') },
-          ]"
-        />
-        <button class="link" @click="router.replace(route.path)">{{ t('重置') }}</button>
-      </div>
-      <ItemList :room-grid="!!room && !expiry" :list="filtered" @edit="edit" />
-    </section>
+    <template #actions><BatchDelete kind="items" :rows="filtered" /></template>
+    <template #default="{ edit }">
+      <section class="card section">
+        <div class="filters">
+          <AppSelect
+            v-model="room"
+            :label="t('分区')"
+            :options="[
+              { value: '', label: t('全部分区') },
+              { value: 'none', label: t('未分区') },
+              ...rooms.map((r) => ({ value: String(r.id), label: r.name })),
+            ]"
+          />
+          <AppSelect
+            v-model="status"
+            :label="t('状态')"
+            :options="[
+              { value: '', label: t('全部状态') },
+              { value: 'soon', label: t('即将到期') },
+              { value: 'late', label: t('已过期') },
+            ]"
+          />
+          <button class="link" @click="router.replace(route.path)">{{ t('重置') }}</button>
+        </div>
+        <ItemList :room-grid="!!room && !expiry" :list="filtered" @edit="edit" />
+      </section>
+    </template>
   </InventoryPage>
 </template>

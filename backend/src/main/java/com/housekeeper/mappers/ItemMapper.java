@@ -55,6 +55,14 @@ public interface ItemMapper {
         """)
     int updateItem(@Param("owner") long owner, @Param("id") long id, @Param("i") ItemInput item);
 
+    @Delete("""
+        <script>
+        DELETE FROM items WHERE owner_id=#{owner} AND id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        </script>
+        """)
+    int deleteMany(@Param("owner") long owner, @Param("ids") java.util.Set<Long> ids);
+
     @Delete("DELETE FROM items WHERE owner_id=#{owner} AND id=#{id}")
     int deleteItem(@Param("owner") long owner, @Param("id") long id);
 

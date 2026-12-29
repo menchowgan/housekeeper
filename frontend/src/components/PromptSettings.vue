@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import AppIcon from './AppIcon.vue'
+import { newPresetId, downloadPrompts, exportPresets, importPrompts } from './promptFiles'
 import AppSelect from './AppSelect.vue'
-import { computed, ref, onMounted, nextTick } from 'vue'
+import { computed, ref, onMounted, onActivated, nextTick } from 'vue'
 import { request } from '../api/client'
 import { useSubmit } from '../composables/useSubmit'
 import { notify } from '../composables/feedback'
@@ -52,9 +54,42 @@ function key(item: object) {
   if (!idMap.has(item)) idMap.set(item, ++nextId)
   return idMap.get(item)
 }
+const expanded = ref(new Set<Group>())
+function collapse() {
+  expanded.value.clear()
+  entry.value = undefined
+}
+onActivated(collapse)
+function toggleGroup(g: Group) {
+  if (expanded.value.has(g)) {
+    expanded.value.delete(g)
+    if (entry.value && g.entries.includes(entry.value)) entry.value = undefined
+  } else expanded.value.add(g)
+}
+
+const fileInput = ref<HTMLInputElement>()
+const appendGroups = ref(false)
+function openFile(append: boolean) {
+  appendGroups.value = append
+  fileInput.value?.click()
+}
+function readFile() {
+  const input = fileInput.value
+  const file = input?.files?.[0]
+  if (!file || !input || !book.value || !preset.value) return
+  input.value = ''
+  const draft = book.value
+  const target = preset.value
+  void run(async () => {
+    const { next, selected: id } = await importPrompts(file, draft, target, appendGroups.value)
+    book.value = next
+    choose(id)
+    notify(t('导入完成，请检查内容后保存全部修改。'))
+  })
+}
 function choose(id: string) {
   selected.value = id
-  entry.value = preset.value?.groups[0]?.entries[0]
+  collapse()
   deleteTarget.value = undefined
 }
 function apply(data: Book) {
@@ -83,7 +118,7 @@ function create(copy: boolean) {
   const source = copy ? preset.value : template.value
   if (!source || !book.value) return
   const next: Preset = JSON.parse(JSON.stringify(source))
-  next.id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
+  next.id = newPresetId()
   next.name = copy
     ? source.name.slice(0, 50) + ' · ' + t('副本')
     : t('新预设') + ' ' + (book.value.presets.length + 1)
@@ -106,6 +141,7 @@ function remove() {
     choose(draft.defaultId)
   } else if ('entries' in target) {
     if (current.groups.length <= 1) return
+    expanded.value.delete(target)
     current.groups = current.groups.filter((g) => g !== target)
     if (entry.value && target.entries.includes(entry.value)) entry.value = undefined
   } else {
@@ -115,6 +151,7 @@ function remove() {
   deleteTarget.value = undefined
 }
 function addEntry(group: Group) {
+  expanded.value.add(group)
   group.entries.push({
     title: t('新条目'),
     text: '',
@@ -158,6 +195,7 @@ function drop(group: number, index?: number) {
   else if (from.group === group)
     move(groups[group].entries, from.index, index ?? groups[group].entries.length - 1)
   else if (groups[group].entries.length < 40) {
+    expanded.value.add(groups[group])
     const list = groups[group].entries
     list.splice(index ?? list.length, 0, groups[from.group].entries.splice(from.index, 1)[0])
   }
@@ -211,6 +249,26 @@ function drop(group: number, index?: number) {
             {{ t('删除预设') }}
           </button>
         </div>
+        <div class="transfer">
+          <input
+            ref="fileInput"
+            type="file"
+            hidden
+            accept=".json,application/json"
+            @change="readFile"
+          />
+          <div class="row">
+            <button @click="openFile(false)">{{ t('导入 JSON') }}</button>
+            <button :disabled="!valid(preset)" @click="exportPresets([preset], preset.id)">
+              <AppIcon name="download" :size="15" />
+              {{ t('导出预设') }}
+            </button>
+            <button :disabled="!!bad" @click="exportPresets(book.presets, book.defaultId)">
+              {{ t('导出全部') }}
+            </button>
+          </div>
+          <p>{{ t('导入预设会新增副本，分组文件会追加到当前预设。') }}</p>
+        </div>
         <aside v-if="deleteTarget" ref="confirmation" role="alert">
           {{ t('确认删除') }} ·
           {{ 'title' in deleteTarget ? deleteTarget.title : deleteTarget.name }}
@@ -222,6 +280,13 @@ function drop(group: number, index?: number) {
         </aside>
         <div class="row">
           <small>{{ t('拖动手柄排序，或使用上下箭头。') }}</small>
+          <button
+            :disabled="preset.groups.length >= 20"
+            :title="t('从单个预设或分组 JSON 文件追加分组')"
+            @click="openFile(true)"
+          >
+            {{ t('追加分组') }}
+          </button>
           <button :disabled="preset.groups.length >= 20" @click="addGroup">
             ＋ {{ t('新增分组') }}
           </button>
@@ -243,13 +308,16 @@ function drop(group: number, index?: number) {
               ⠿
             </span>
             <input type="checkbox" v-model="g.enabled" :aria-label="t('启用分组') + g.name" />
-            <input
-              class="grow"
-              v-model="g.name"
-              :aria-label="t('分组名称')"
-              :placeholder="t('分组名称')"
-              maxlength="60"
-            />
+            <button
+              class="grow toggle"
+              :aria-expanded="expanded.has(g)"
+              :aria-label="t(expanded.has(g) ? '收起分组' : '展开分组') + ' ' + g.name"
+              @click="toggleGroup(g)"
+            >
+              <AppIcon :name="expanded.has(g) ? 'down' : 'right'" :size="16" />
+              <span>{{ g.name || t('分组名称') }}</span>
+              <small>{{ g.entries.length }}</small>
+            </button>
             <button
               :aria-label="t('上移')"
               :disabled="i === 0"
@@ -272,116 +340,134 @@ function drop(group: number, index?: number) {
               ×
             </button>
           </div>
-          <div
-            v-for="(item, j) in g.entries"
-            :key="key(item)"
-            class="module"
-            @dragover.prevent
-            @drop.stop.prevent="drop(i, j)"
-          >
-            <div
-              class="row item"
-              :class="{ active: entry === item, dim: !g.enabled || !item.enabled }"
-            >
-              <span
-                class="grip"
-                draggable="true"
-                @dragstart="start($event, i, j)"
-                @dragend="drag = undefined"
-              >
-                ⠿
-              </span>
+          <template v-if="expanded.has(g)">
+            <div class="row group-tools">
               <input
-                type="checkbox"
-                v-model="item.enabled"
-                :aria-label="t('启用条目') + item.title"
-              />
-              <button
-                class="grow title"
-                :aria-expanded="entry === item"
-                @click="entry = entry === item ? undefined : item"
-              >
-                {{ item.title || t('新条目') }}
-                <small v-if="item.title !== t(tasks[item.task])">{{ t(tasks[item.task]) }}</small>
-              </button>
-              <button :aria-label="t('上移')" :disabled="!j" @click="move(g.entries, j, j - 1)">
-                ↑
-              </button>
-              <button
-                :aria-label="t('下移')"
-                :disabled="j === g.entries.length - 1"
-                @click="move(g.entries, j, j + 1)"
-              >
-                ↓
-              </button>
-              <button :aria-label="t('删除条目')" @click="confirmRemove(item)">×</button>
-            </div>
-            <div v-if="entry === item" class="edit">
-              <input
-                v-model="item.title"
+                class="grow"
+                v-model="g.name"
+                :aria-label="t('分组名称')"
+                :placeholder="t('分组名称')"
                 maxlength="60"
-                :aria-label="t('条目名称')"
-                :placeholder="t('条目名称')"
               />
-              <div class="pair">
-                <label>
-                  {{ t('任务类型') }}
-                  <AppSelect v-model="item.task" :label="t('任务类型')" :options="taskOptions" />
-                </label>
-                <label>
-                  {{ t('触发条件') }}
-                  <AppSelect
-                    v-model="item.trigger"
-                    :label="t('触发条件')"
-                    :options="triggerOptions"
-                  />
-                </label>
-              </div>
-              <input
-                v-if="item.trigger === 'keyword'"
-                v-model="item.keywords"
-                maxlength="160"
-                :placeholder="t('多个关键词用逗号分隔，任一命中即可')"
-                :aria-label="t('包含关键词')"
-              />
-              <textarea
-                :ref="
-                  (el) => {
-                    if (el) editor = el as HTMLTextAreaElement
-                  }
-                "
-                id="prompt-editor"
-                :aria-label="t('系统提示词')"
-                rows="5"
-                v-model="item.text"
-                maxlength="3000"
-              />
-              <div class="row">
-                <AppSelect
-                  class="grow"
-                  :label="t('插入变量')"
-                  :placeholder="'＋ ' + t('插入变量')"
-                  model-value=""
-                  @update:model-value="insert"
-                  :options="
-                    Object.entries(variables).map(([value, name]) => ({
-                      value,
-                      label: t(name) + ' · ' + value,
-                    }))
-                  "
-                />
-                <small>{{ item.text.length }} / 3000</small>
-              </div>
-              <details>
-                <summary>{{ t('查看默认提示词') }}</summary>
-                <p>{{ standard }}</p>
-                <button @click="item.text = standard || ''">{{ t('恢复本项默认') }}</button>
-              </details>
+              <button
+                :disabled="!valid({ ...preset, groups: [g] })"
+                @click="downloadPrompts(g.name, { groups: [g] })"
+              >
+                <AppIcon name="download" :size="15" />
+                {{ t('导出分组') }}
+              </button>
             </div>
-          </div>
-          <button class="add" :disabled="g.entries.length >= 40" @click="addEntry(g)">
-            ＋ {{ t('新增条目') }}
-          </button>
+            <div
+              v-for="(item, j) in g.entries"
+              :key="key(item)"
+              class="module"
+              @dragover.prevent
+              @drop.stop.prevent="drop(i, j)"
+            >
+              <div
+                class="row item"
+                :class="{ active: entry === item, dim: !g.enabled || !item.enabled }"
+              >
+                <span
+                  class="grip"
+                  draggable="true"
+                  @dragstart="start($event, i, j)"
+                  @dragend="drag = undefined"
+                >
+                  ⠿
+                </span>
+                <input
+                  type="checkbox"
+                  v-model="item.enabled"
+                  :aria-label="t('启用条目') + item.title"
+                />
+                <button
+                  class="grow title"
+                  :aria-expanded="entry === item"
+                  @click="entry = entry === item ? undefined : item"
+                >
+                  {{ item.title || t('新条目') }}
+                  <small v-if="item.title !== t(tasks[item.task])">{{ t(tasks[item.task]) }}</small>
+                </button>
+                <button :aria-label="t('上移')" :disabled="!j" @click="move(g.entries, j, j - 1)">
+                  ↑
+                </button>
+                <button
+                  :aria-label="t('下移')"
+                  :disabled="j === g.entries.length - 1"
+                  @click="move(g.entries, j, j + 1)"
+                >
+                  ↓
+                </button>
+                <button :aria-label="t('删除条目')" @click="confirmRemove(item)">×</button>
+              </div>
+              <div v-if="entry === item" class="edit">
+                <input
+                  v-model="item.title"
+                  maxlength="60"
+                  :aria-label="t('条目名称')"
+                  :placeholder="t('条目名称')"
+                />
+                <div class="pair">
+                  <label>
+                    {{ t('任务类型') }}
+                    <AppSelect v-model="item.task" :label="t('任务类型')" :options="taskOptions" />
+                  </label>
+                  <label>
+                    {{ t('触发条件') }}
+                    <AppSelect
+                      v-model="item.trigger"
+                      :label="t('触发条件')"
+                      :options="triggerOptions"
+                    />
+                  </label>
+                </div>
+                <input
+                  v-if="item.trigger === 'keyword'"
+                  v-model="item.keywords"
+                  maxlength="160"
+                  :placeholder="t('多个关键词用逗号分隔，任一命中即可')"
+                  :aria-label="t('包含关键词')"
+                />
+                <textarea
+                  :ref="
+                    (el) => {
+                      if (el) editor = el as HTMLTextAreaElement
+                    }
+                  "
+                  id="prompt-editor"
+                  :aria-label="t('系统提示词')"
+                  rows="5"
+                  v-model="item.text"
+                  maxlength="3000"
+                />
+                <div class="row">
+                  <AppSelect
+                    class="grow"
+                    :label="t('插入变量')"
+                    :placeholder="'＋ ' + t('插入变量')"
+                    model-value=""
+                    @update:model-value="insert"
+                    :options="
+                      Object.entries(variables).map(([value, name]) => ({
+                        value,
+                        label: t(name) + ' · ' + value,
+                      }))
+                    "
+                  />
+                  <small>{{ item.text.length }} / 3000</small>
+                </div>
+                <details>
+                  <summary>{{ t('查看默认提示词') }}</summary>
+                  <p>{{ standard }}</p>
+                  <button @click="item.text = standard || ''">{{ t('恢复本项默认') }}</button>
+                </details>
+              </div>
+            </div>
+            <button class="add" :disabled="g.entries.length >= 40" @click="addEntry(g)">
+              ＋ {{ t('新增条目') }}
+            </button>
+          </template>
         </section>
         <p>{{ t('条件按关键词匹配。库存变量仅用于获授权的对话，分区列表最多 50 项。') }}</p>
         <p>
@@ -494,14 +580,40 @@ aside {
 .grouphead {
   background: var(--tint);
 }
-.grouphead input.grow {
-  background: transparent;
-  border-color: transparent;
-  font-weight: 650;
-  padding: 5px;
+.group-tools {
+  padding: 10px;
+  border-bottom: 1px solid var(--outline);
 }
-.grouphead input.grow:focus {
-  border-color: var(--blue);
+.transfer {
+  padding: 8px 0;
+  border-block: 1px solid var(--outline);
+}
+.transfer .row {
+  justify-content: flex-start;
+}
+.transfer p {
+  margin: 4px 0;
+}
+.transfer button,
+.group-tools button {
+  color: var(--blue);
+  gap: 5px;
+}
+.grouphead button.toggle {
+  font-size: 14px;
+  font-weight: 600;
+  justify-content: flex-start;
+  min-width: 0;
+}
+.toggle span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.toggle small {
+  margin-left: auto;
+}
+.toggle:hover {
+  color: var(--blue);
 }
 .grip {
   font-size: 21px;

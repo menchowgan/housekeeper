@@ -35,6 +35,11 @@ public class RoomService {
         return room(id);
     }
 
+    public void deleteMany(java.util.Set<Long> ids) {
+        // Roll back the whole batch if any record is missing or belongs to another account.
+        if (mapper.deleteMany(account.id(), ids) != ids.size()) throw new ResourceNotFoundException();
+    }
+
     public void deleteRoom(long id) {
         if (mapper.deleteRoom(account.id(), id) == 0) throw new ResourceNotFoundException();
     }

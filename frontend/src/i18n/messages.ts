@@ -180,6 +180,18 @@ export const messages = {
   已执行: { en: 'Applied', fr: 'Appliqué' },
   已取消: { en: 'Cancelled', fr: 'Annulé' },
   确认执行: { en: 'Confirm change', fr: 'Confirmer la modification' },
+  批量删除: { en: 'Bulk delete', fr: 'Suppression groupée' },
+  批量删除物品: { en: 'Delete items', fr: 'Supprimer des objets' },
+  批量删除分区: { en: 'Delete rooms', fr: 'Supprimer des pièces' },
+  全选当前列表: { en: 'Select all listed', fr: 'Tout sélectionner' },
+  '将删除所选物品的全部数量，此操作无法撤销。': {
+    en: 'This permanently removes all units of the selected items.',
+    fr: 'Toutes les unités des objets sélectionnés seront supprimées définitivement.',
+  },
+  '单次最多删除 10000 条记录。': {
+    en: 'Delete up to 10,000 records at once.',
+    fr: 'Limite de 10 000 entrées par suppression.',
+  },
   确认删除: { en: 'Confirm deletion', fr: 'Confirmer la suppression' },
   '正在回复…': { en: 'Thinking…', fr: 'Réponse en cours…' },
   '今天想了解什么？': {
@@ -388,6 +400,57 @@ export const messages = {
   撤销全部修改: { en: 'Discard edits', fr: 'Annuler les modifications' },
   跟随默认: { en: 'Follow default', fr: 'Par défaut' },
   批量入库: { en: 'Batch stocking', fr: 'Ajout groupé' },
+  '提示词 JSON 格式或字段不正确，请检查文件。': {
+    en: 'Invalid prompt JSON or fields. Check the file.',
+    fr: 'Format JSON ou champs incorrects. Vérifiez le fichier.',
+  },
+  '提示词文件不能超过 4 MB。': {
+    en: 'Prompt files cannot exceed 4 MB.',
+    fr: 'Le fichier ne doit pas dépasser 4 Mo.',
+  },
+  '无法读取文件，请选择 UTF-8 编码的 JSON 文件。': {
+    en: 'Choose a readable UTF-8 JSON file.',
+    fr: 'Choisissez un fichier JSON encodé en UTF-8.',
+  },
+  '不支持此提示词文件版本。': {
+    en: 'Unsupported prompt file version.',
+    fr: 'Version de fichier non prise en charge.',
+  },
+  '追加分组时请选择单个预设或分组文件。': {
+    en: 'To append groups, choose a single preset or group file.',
+    fr: 'Pour ajouter des groupes, choisissez un seul profil ou un fichier de groupes.',
+  },
+  '追加后超出每套 20 个分组或 80 个条目的上限。': {
+    en: 'Adding these groups would exceed 20 groups or 80 entries per preset.',
+    fr: 'Cet ajout dépasserait 20 groupes ou 80 entrées par profil.',
+  },
+  '导入后预设总数不能超过 24。': {
+    en: 'Import would exceed the 24 preset limit.',
+    fr: 'Le nombre de profils dépasserait 24.',
+  },
+  '提示词库容量不足，请减少导入内容。': {
+    en: 'Not enough library space. Import fewer prompts.',
+    fr: 'Espace insuffisant. Importez moins de consignes.',
+  },
+  '导入 JSON': { en: 'Import JSON', fr: 'Importer JSON' },
+  导出预设: { en: 'Export preset', fr: 'Exporter le profil' },
+  导出全部: { en: 'Export all', fr: 'Tout exporter' },
+  追加分组: { en: 'Append groups', fr: 'Ajouter des groupes' },
+  导出分组: { en: 'Export group', fr: 'Exporter le groupe' },
+  '导入完成，请检查内容后保存全部修改。': {
+    en: 'Imported. Review the content and save all changes.',
+    fr: 'Import terminé. Vérifiez puis enregistrez les modifications.',
+  },
+  '导入预设会新增副本，分组文件会追加到当前预设。': {
+    en: 'Presets are imported as copies. Group files append to this preset.',
+    fr: 'Les profils sont copiés. Les groupes sont ajoutés au profil actuel.',
+  },
+  展开分组: { en: 'Expand group', fr: 'Déplier le groupe' },
+  收起分组: { en: 'Collapse group', fr: 'Replier le groupe' },
+  '从单个预设或分组 JSON 文件追加分组': {
+    en: 'Append groups from a single preset or group JSON file',
+    fr: 'Ajouter les groupes d’un profil ou d’un fichier JSON de groupes',
+  },
   提示词管理: { en: 'Prompts', fr: 'Consignes' },
   日常对话: { en: 'Conversation', fr: 'Discussion' },
   库存操作: { en: 'Inventory', fr: 'Stock' },
@@ -745,6 +808,82 @@ export const messages = {
   },
 
   家庭概览: { en: 'Overview', fr: 'Vue d’ensemble' },
+  导入导出: { en: 'Import / export', fr: 'Importer / exporter' },
+  物品与分区迁移: { en: 'Transfer items and rooms', fr: 'Transférer les articles et les pièces' },
+  '导出 JSON': { en: 'Export JSON', fr: 'Exporter JSON' },
+  导出范围: { en: 'Export scope', fr: 'Étendue de l’export' },
+  全部分区和物品: { en: 'All rooms and items', fr: 'Toutes les pièces et articles' },
+  物品及关联分区: { en: 'Items and linked rooms', fr: 'Articles et pièces associées' },
+  仅分区: { en: 'Rooms only', fr: 'Pièces uniquement' },
+  '导出当前账号的数据，不受页面筛选影响。图片只保存地址。': {
+    en: 'Exports this account regardless of filters. Images are saved as URLs only.',
+    fr: 'Export du compte sans filtres. Seules les adresses des images sont conservées.',
+  },
+  '同名分区会复用，完全相同的记录会跳过。不同记录将新增，不会覆盖现有物品。': {
+    en: 'Rooms with matching names are reused. Identical records are skipped. Other records are added without overwriting items.',
+    fr: 'Les pièces de même nom sont réutilisées. Les doublons exacts sont ignorés. Les autres articles sont ajoutés sans écrasement.',
+  },
+  '不导入平面图。无法唯一匹配家具时，仅保留物品的分区。': {
+    en: 'Floor plans are excluded. Without a unique furniture match, only the room is retained.',
+    fr: 'Les plans sont exclus. Sans meuble correspondant unique, seule la pièce est conservée.',
+  },
+  '选择 JSON 文件': { en: 'Choose JSON file', fr: 'Choisir un fichier JSON' },
+  物品记录: { en: 'Item records', fr: 'Fiches articles' },
+  一键导入: { en: 'Import now', fr: 'Importer' },
+  '正在导入…': { en: 'Importing…', fr: 'Import en cours…' },
+  导入完成: { en: 'Import complete', fr: 'Import terminé' },
+  复用分区: { en: 'Rooms reused', fr: 'Pièces réutilisées' },
+  新增物品: { en: 'Items added', fr: 'Articles ajoutés' },
+  跳过重复记录: { en: 'Duplicates skipped', fr: 'Doublons ignorés' },
+  未绑定家具的新增记录: {
+    en: 'New items without matching furniture',
+    fr: 'Nouveaux articles sans meuble correspondant',
+  },
+  '导入文件不能超过 5 MB。': {
+    en: 'Import files must not exceed 5 MB.',
+    fr: 'Le fichier ne doit pas dépasser 5 Mo.',
+  },
+  '请选择拾居导出的物品或分区 JSON 文件。': {
+    en: 'Choose an inventory JSON file exported by Housekeeper.',
+    fr: 'Choisissez un fichier JSON de stock exporté par Housekeeper.',
+  },
+  '导出的文件超过 5 MB，当前环境无法直接导入。': {
+    en: 'The file exceeds 5 MB and cannot be imported directly here.',
+    fr: 'Le fichier dépasse 5 Mo et ne peut pas être importé directement ici.',
+  },
+  '已导出 JSON 文件': { en: 'JSON file exported', fr: 'Fichier JSON exporté' },
+  '数据已导入，请刷新页面更新列表。': {
+    en: 'Import succeeded. Refresh the page to update the list.',
+    fr: 'Import réussi. Actualisez la page pour mettre la liste à jour.',
+  },
+  '库存文件无效，请检查分区、数量、日期和图片地址。': {
+    en: 'Invalid inventory file. Check rooms, quantities, dates and image URLs.',
+    fr: 'Fichier invalide. Vérifiez les pièces, quantités, dates et URL des images.',
+  },
+  '库存数据冲突，未导入。请检查分区名称或刷新后重试。': {
+    en: 'Inventory conflict. Nothing imported. Check room names or refresh and retry.',
+    fr: 'Conflit de stock. Aucun import. Vérifiez les noms des pièces ou actualisez la page.',
+  },
+  平面图迁移: { en: 'Transfer floor plans', fr: 'Transférer les plans' },
+  当前平面图: { en: 'Current floor plan', fr: 'Plan actuel' },
+  全部平面图: { en: 'All floor plans', fr: 'Tous les plans' },
+  新增平面图: { en: 'Added plans', fr: 'Plans ajoutés' },
+  '包含底图、家具和关联分区。迁移时请先导入平面图，再导入物品。': {
+    en: 'Includes backgrounds, furniture and linked rooms. Import plans before inventory.',
+    fr: 'Comprend les fonds, les meubles et les pièces associées. Importez les plans avant le stock.',
+  },
+  '复用同名分区，跳过相同平面图。同名但内容不同的图会另存。': {
+    en: 'Reuse rooms by name and skip identical plans. Different layouts are saved separately.',
+    fr: 'Les pièces de même nom sont réutilisées et les plans identiques ignorés. Les variantes sont ajoutées séparément.',
+  },
+  '请选择有效的平面图 JSON 文件。': {
+    en: 'Select a valid floor plan JSON file.',
+    fr: 'Sélectionnez un fichier JSON de plans valide.',
+  },
+  '文件超过 5 MB，请按当前平面图分别导出。': {
+    en: 'File exceeds 5 MB. Export one plan at a time.',
+    fr: 'Le fichier dépasse 5 Mo. Exportez les plans séparément.',
+  },
   导出全部物品: { en: 'Export all items', fr: 'Exporter tout le stock' },
   '导出中…': { en: 'Exporting…', fr: 'Export en cours…' },
   '导出失败，请重试': { en: 'Export failed. Please retry.', fr: 'Échec de l’export. Réessayez.' },

@@ -22,6 +22,14 @@ public interface RoomMapper {
     @Update("UPDATE rooms SET name=#{r.name}, description=#{r.description}, image_url=#{r.imageUrl} WHERE owner_id=#{owner} AND id=#{id}")
     int updateRoom(@Param("owner") long owner, @Param("id") long id, @Param("r") RoomInput room);
 
+    @Delete("""
+        <script>
+        DELETE FROM rooms WHERE owner_id=#{owner} AND id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        </script>
+        """)
+    int deleteMany(@Param("owner") long owner, @Param("ids") java.util.Set<Long> ids);
+
     @Delete("DELETE FROM rooms WHERE owner_id=#{owner} AND id=#{id}")
     int deleteRoom(@Param("owner") long owner, @Param("id") long id);
 }

@@ -86,3 +86,16 @@ export async function deleteItem(id: number) {
   await request('/items/' + id, 'DELETE')
   items.value = items.value.filter((o) => o.id !== id)
 }
+
+export async function deleteBatch(kind: 'items' | 'rooms', ids: number[]) {
+  await request('/' + kind + '/batch-delete', 'POST', { ids })
+  const removed = new Set(ids)
+  if (kind === 'items') {
+    items.value = items.value.filter((item) => !removed.has(item.id))
+    return
+  }
+  rooms.value = rooms.value.filter((room) => !removed.has(room.id))
+  for (const row of [...items.value, ...furniture.value]) {
+    if (row.roomId !== null && removed.has(row.roomId)) row.roomId = null
+  }
+}

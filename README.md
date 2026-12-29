@@ -128,6 +128,14 @@ Each account has its own floor plans and default plan. Deleting a plan cascades 
 
 A layout can contain at most 500 elements; coordinates are integer canvas units, and the order of the elements array determines layer order within the same category. Polygon points use integer coordinates from 0 to 1000 relative to the bounding box, for example `0,0 1000,0 0,1000`. A failed save rolls back the entire transaction. A version mismatch returns 409; reload before editing again.
 
+## Move inventory between environments
+
+In Overview, Items or Rooms, choose **Import / export → All rooms and items → Export JSON**. In the new environment sign into the intended account, open the same dialog, choose the JSON file, check the counts, and click **Import now**. The other export scopes are rooms only, or all items plus referenced rooms. Search filters are ignored. Files are UTF-8 JSON, with a 5 MiB import limit.
+
+The version 1 format uses `format: "housekeeper.inventory"`, numeric `version: 1`, and arrays `rooms` and `items`. Rooms are linked by name. Items keep names, descriptions, image URLs, quantities, ISO expiry dates and locations. No account IDs, credentials or database IDs are transferred. Floor plans and image binaries are excluded. An item is linked to furniture only when its plan name, furniture name and room constraints identify one destination match. Otherwise it keeps its room and the report counts the missing link.
+
+Import is an additive transaction, not a sync. Existing rooms with identical names are reused without overwriting their metadata. Identical item records are matched by all stored fields and resolved location, respecting multiple copies within the file. Changed quantities or expiry dates create separate records. Replaying a file against unchanged inventory adds nothing. Invalid files make no changes. Import only files you trust since item images can reference external hosts.
+
 ## Assistant prompts
 
 Open **Settings → Prompts** to edit conversation, inventory, summary and memory-extraction instructions for the current account and provider. Save all changes to apply them to subsequent calls. Reset individual prompts and save to follow future application defaults. Inventory instructions apply only with inventory access. Permission checks, confirmation, summary length and extraction format remain application-managed. Instructions go to the assigned model and use context space. Keep them concise and do not include secrets. Existing summaries and memories are not regenerated.
@@ -139,6 +147,14 @@ The first visit seeds a household preset from your four existing instructions. S
 Entries run in display order within the relevant task. Stock entries require inventory access. Intent triggers use keyword heuristics, including a separate batch-stocking rule. Custom keywords are comma-separated alternatives, case insensitive. Disabling a prompt entry does not disable the corresponding service. Use assistant permissions to disable access. There are up to 24 presets, 20 groups per preset, 40 entries per group and 80 entries total per preset.
 
 Insert variables such as {{date}}, {{user.name}}, {{assistant.name}} (preset name) and {{room.list}}. Dates use Asia/Shanghai. Inventory counts measure records, expiry includes today through day seven, and room names are limited to 50. Inventory variables are excluded from summary and extraction. Unavailable variables skip the containing entry. Preview estimates an empty chat without any model call or retrieval. It uses a placeholder session ID and lists background instructions separately. Check the chat debug panel for actual history, memories and tool calls.
+
+### Move prompts between environments
+
+In Settings → Prompts, export the current preset, all presets, or expand a group to export just that group. Exports include the current draft. JSON files contain literal prompt text, variables, order, triggers and enabled flags. Check the text for sensitive information before sharing. Credentials, account IDs, provider settings and chat bindings are not exported.
+
+On another installation, use Import JSON to add presets as new copies or append a group file to the selected preset. Append groups also accepts a single-preset file. Review the draft, choose Set as default if desired, then Save all changes. Import leaves existing presets and the local default intact. All groups start collapsed. Try the [sample group](examples/prompts/xiaoshi.json).
+
+Files are UTF-8 JSON with format `housekeeper.prompts` and version `1`. Group files contain a `groups` array. Preset files contain a `presets` array of objects with `name` and `groups`, plus a zero-based `defaultIndex` selecting the initially displayed imported preset.
 
 ## Optional chat memory
 

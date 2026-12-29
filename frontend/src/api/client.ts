@@ -72,6 +72,16 @@ export async function request<T = void>(
       throw new Error(t('模型选择已变化，请刷新后重试'))
     if (res.status === 409 && path === '/auth/register') throw new Error(t('用户名已被使用'))
     if (res.status === 422) throw new Error(t('请先在模型设置中填写 API Key'))
+    if (path === '/floor-plans/import') {
+      if (res.status === 413) throw new Error(t('导入文件不能超过 5 MB。'))
+      if ([400, 409].includes(res.status)) throw new Error(t('请选择有效的平面图 JSON 文件。'))
+    }
+    if (path === '/inventory/import') {
+      if (res.status === 400) throw new Error(t('库存文件无效，请检查分区、数量、日期和图片地址。'))
+      if (res.status === 409)
+        throw new Error(t('库存数据冲突，未导入。请检查分区名称或刷新后重试。'))
+      if (res.status === 413) throw new Error(t('导入文件不能超过 5 MB。'))
+    }
     if (res.status === 413) throw new Error(t('内容过长，请缩短问题或增大上下文'))
     if (res.status === 502) throw new Error(t('模型请求失败，请检查密钥、额度和服务状态'))
     if (path.startsWith('/floor-plans') && res.status === 409)
