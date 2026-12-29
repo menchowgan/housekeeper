@@ -1,5 +1,6 @@
 package com.housekeeper.services;
 
+import static com.housekeeper.services.PluginEvent.Kind.*;
 import com.housekeeper.dto.ItemInput;
 import com.housekeeper.dto.RoomInput;
 import com.housekeeper.mappers.*;
@@ -18,6 +19,7 @@ import tools.jackson.databind.JsonNode;
 
 @Service
 public class InventoryTransfer {
+    private final PluginEvents events;
     static final String FORMAT="housekeeper.inventory";
     public record Place(String plan,String name) {}
     public record Row(String name,String description,String imageUrl,int quantity,LocalDate expiresOn,
@@ -31,7 +33,8 @@ public class InventoryTransfer {
     private final ItemMapper items;
     private final FloorPlanService plans;
 
-    public InventoryTransfer(CurrentAccount account,JdbcTemplate db,RoomMapper rooms,ItemMapper items,FloorPlanService plans) {
+    public InventoryTransfer(CurrentAccount account,JdbcTemplate db,RoomMapper rooms,ItemMapper items,FloorPlanService plans, PluginEvents events) {
+        this.events = events;
         this.account=account;
         this.db=db;
         this.rooms=rooms;
@@ -179,6 +182,8 @@ public class InventoryTransfer {
             if(furniture!=null)items.storeIn(key.id,furniture);
             addedItems++;
         }
+        events.emit(ROOM_ADDED, addedRooms);
+        events.emit(ITEM_ADDED, addedItems);
         return new Result(addedRooms,data.rooms().size()-addedRooms,addedItems,data.items().size()-addedItems,unmatched);
     }
 }

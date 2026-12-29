@@ -2,6 +2,12 @@ package com.housekeeper.inventory;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.housekeeper.services.PluginEvent;
+import com.housekeeper.services.ServerPlugin;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.core.annotation.Order;
 import java.net.URI;
 import java.net.http.*;
 import java.time.LocalDate;
@@ -17,7 +23,28 @@ import tools.jackson.databind.ObjectMapper;
     "spring.datasource.url=jdbc:h2:mem:inventory;MODE=MySQL;DB_CLOSE_DELAY=-1",
     "HK_INITIAL_ADMIN_PASSWORD=admin", "USER_ADMIN_TOKEN=test-admin", "spring.sql.init.mode=always"
 })
+@Import(InventoryTest.PluginFixtures.class)
 class InventoryTest {
+    @TestConfiguration
+    static class PluginFixtures {
+        @Bean
+        @Order(1)
+        ServerPlugin failingPlugin() {
+            return new ServerPlugin() {
+                public String id() { return "failing"; }
+                public String version() { return "1"; }
+                public java.util.Set<PluginEvent.Topic> topics() { return java.util.Set.of(PluginEvent.Topic.STOCK); }
+                public void handle(PluginEvent event) { throw new IllegalStateException("Test failure"); }
+            };
+        }
+    }
+
+    private JsonNode activity() throws Exception {
+        for (var plugin:request("GET","plugins","",200))
+            if ("activity".equals(plugin.path("id").asString())) return plugin;
+        throw new AssertionError("Missing activity plugin");
+    }
+
     @Value("${local.server.port}") int port;
     private final HttpClient client = HttpClient.newBuilder().cookieHandler(new java.net.CookieManager(null, java.net.CookiePolicy.ACCEPT_ALL)).build();
     private final ObjectMapper json = new ObjectMapper();
@@ -58,6 +85,52 @@ class InventoryTest {
         request("POST","auth/login",login,200);
         request("DELETE",path,"",204);
         assertEquals(0,request("GET","reminders","",200).size());
+    }
+
+    @Test void pluginEvents() throws Exception {
+        String login="{\"username\":\"plugin-test\",\"password\":\"test-pass\"}";
+        request("POST","auth/register",login,201);
+        String plugin="plugins/activity", logs=plugin+"/runs";
+        String config="{\"enabled\":true,\"topics\":[\"STOCK\"]}";
+        assertFalse(activity().path("enabled").asBoolean());
+        String body="{\"name\":\"Tea\"}";
+        long a=request("POST","items",body,201).path("id").asLong();
+        request("PUT","plugins/unknown",config,404);
+        request("PUT",plugin,config.replace("\"STOCK\"",""),400);
+        request("PUT","plugins/failing",config.replace("STOCK","ROOMS"),400);
+        request("PUT","plugins/failing",config,204);
+        request("PUT",plugin,config,204);
+        request("POST","rooms","{\"name\":\"Hall\"}",201);
+        assertEquals(0,request("GET",logs,"",200).size());
+        long b=request("POST","items",body,201).path("id").asLong();
+        request("POST","items/batch-delete","{\"ids\":["+a+",999999]}",404);
+        assertEquals(1,request("GET",logs,"",200).size());
+        request("POST","items/batch-delete","{\"ids\":["+a+","+b+"]}",204);
+        var runs=request("GET",logs,"",200);
+        assertEquals(2,runs.size());
+        assertEquals("ITEM_REMOVED",runs.get(0).path("kind").asString());
+        assertEquals(2,runs.get(0).path("count").asInt());
+        assertTrue(runs.get(0).path("succeeded").asBoolean());
+        var failures=request("GET","plugins/failing/runs","",200);
+        assertEquals(2,failures.size());
+        assertFalse(failures.get(0).path("succeeded").asBoolean());
+        assertEquals(0,request("GET","items","",200).size());
+        assertEquals(3,activity().at("/totals/STOCK").asInt());
+        request("PUT",plugin,config.replace("STOCK","REMINDERS"),204);
+        request("POST","reminders","{\"content\":\"Private reminder\"}",204);
+        var withReminder=request("GET",logs,"",200);
+        assertFalse(withReminder.toString().contains("Private reminder"));
+        assertEquals("REMINDER_CREATED",withReminder.get(0).path("kind").asString());
+        request("PUT",plugin,config.replace("true","false"),204);
+        request("POST","items",body,201);
+        assertEquals(3,request("GET",logs,"",200).size());
+        request("POST","auth/register",login.replace("plugin-test","plugin-other"),201);
+        assertEquals(0,request("GET",logs,"",200).size());
+        request("DELETE",logs,"",204);
+        request("POST","auth/login",login,200);
+        assertEquals(3,request("GET",logs,"",200).size());
+        request("DELETE",logs,"",204);
+        assertEquals(0,request("GET",logs,"",200).size());
     }
 
     @Test void batchDelete() throws Exception {

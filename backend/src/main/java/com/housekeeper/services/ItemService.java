@@ -1,5 +1,6 @@
 package com.housekeeper.services;
 
+import static com.housekeeper.services.PluginEvent.Kind.*;
 import static com.housekeeper.services.ResourceNotFoundException.required;
 
 import com.housekeeper.dto.ItemInput;
@@ -15,12 +16,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class ItemService {
+    private final PluginEvents events;
     private final CurrentAccount account;
     private final ItemMapper mapper;
     private final RoomService rooms;
     private final FloorPlanService plans;
 
-    public ItemService(CurrentAccount account, ItemMapper mapper, RoomService rooms, FloorPlanService plans) {
+    public ItemService(CurrentAccount account, ItemMapper mapper, RoomService rooms, FloorPlanService plans, PluginEvents events) {
+        this.events = events;
         this.account = account;
         this.mapper = mapper;
         this.rooms = rooms;
@@ -33,6 +36,12 @@ public class ItemService {
     public Item item(long id) { return required(mapper.item(account.id(), id)); }
 
     public Item createItem(ItemInput input) {
+        Item saved = insert(input);
+        events.emit(ITEM_ADDED, 1);
+        return saved;
+    }
+
+    private Item insert(ItemInput input) {
         GeneratedKey key = new GeneratedKey();
         mapper.createItem(account.id(), input, key);
         locate(key.id, input);
@@ -42,13 +51,14 @@ public class ItemService {
     public List<Item> createBatch(List<StockEntry> entries) {
         var saved = new java.util.ArrayList<Item>();
         for (var entry : entries) {
-            Item item = createItem(entry.input());
+            Item item = insert(entry.input());
             // Furniture may have moved since the user reviewed the draft.
             if (!entry.roomId().equals(item.roomId()))
                 throw new org.springframework.web.server.ResponseStatusException(
                         org.springframework.http.HttpStatus.CONFLICT, "Furniture location changed");
             saved.add(item);
         }
+        events.emit(ITEM_ADDED, saved.size());
         return saved;
     }
 
@@ -61,9 +71,13 @@ public class ItemService {
                 || !java.util.Objects.equals(current.furnitureId(),input.furnitureId()))
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.CONFLICT,"Stock changed");
-        if (input.quantity()==0) deleteItem(id);
-        else mapper.updateItem(account.id(),id,new ItemInput(current.name(),current.description(),
+        if (input.quantity()==0) {
+            deleteItem(id);
+            return;
+        }
+        mapper.updateItem(account.id(),id,new ItemInput(current.name(),current.description(),
                 current.imageUrl(),input.quantity(),input.expiresOn(),current.roomId(),current.furnitureId()));
+        events.emit(ITEM_UPDATED, 1);
     }
 
     public Item updateItem(long id, ItemInput input) {
@@ -71,6 +85,7 @@ public class ItemService {
         mapper.updateItem(account.id(), id, input);
         mapper.releaseItem(id);
         locate(id, input);
+        events.emit(ITEM_UPDATED, 1);
         return item(id);
     }
 
@@ -88,10 +103,12 @@ public class ItemService {
     public void deleteMany(java.util.Set<Long> ids) {
         // Roll back the whole batch if any record is missing or belongs to another account.
         if (mapper.deleteMany(account.id(), ids) != ids.size()) throw new ResourceNotFoundException();
+        events.emit(ITEM_REMOVED, ids.size());
     }
 
     public void deleteItem(long id) {
         if (mapper.deleteItem(account.id(), id) == 0) throw new ResourceNotFoundException();
+        events.emit(ITEM_REMOVED, 1);
     }
 
     public Assignment assignment(long id) {
@@ -102,7 +119,9 @@ public class ItemService {
     public Assignment assign(long id, long roomId) {
         required(mapper.lockItem(account.id(), id));
         if (!java.util.Objects.equals(item(id).roomId(), roomId)) mapper.releaseItem(id);
-        return setRoom(id, roomId);
+        Assignment result = setRoom(id, roomId);
+        events.emit(ITEM_MOVED, 1);
+        return result;
     }
 
     private Assignment setRoom(long id, long roomId) {
@@ -116,5 +135,6 @@ public class ItemService {
         required(mapper.lockItem(account.id(), id));
         mapper.releaseItem(id);
         if (mapper.unassign(id) == 0) throw new ResourceNotFoundException();
+        events.emit(ITEM_MOVED, 1);
     }
 }

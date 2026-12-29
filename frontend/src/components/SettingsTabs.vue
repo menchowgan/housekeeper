@@ -19,7 +19,7 @@ import {
   setMemory,
 } from '../stores/assistantPreferences'
 import { t } from '../i18n'
-import { plugins } from '../plugins'
+import PluginCenter from './PluginCenter.vue'
 const tabs = ['model', 'tasks', 'assistant', 'context', 'prompts', 'plugins'] as const
 export type SettingsTab = (typeof tabs)[number]
 const labels = {
@@ -209,18 +209,7 @@ function navigate(event: KeyboardEvent) {
         :id="id + '-panel-plugins'"
         :aria-labelledby="id + '-plugins'"
       >
-        <small class="muted">{{ t('插件偏好仅保存在此浏览器的当前账号下。') }}</small>
-        <section class="assistant-preference" v-for="plugin in plugins" :key="plugin.id">
-          <AppSwitch
-            :label="t(plugin.name)"
-            :disabled="!plugin.available"
-            :model-value="plugin.enabled.value"
-            @update:model-value="plugin.setEnabled"
-          />
-          <p class="muted">{{ t(plugin.description) }}</p>
-          <p v-if="!plugin.available" role="status">{{ t('当前浏览器不支持此插件。') }}</p>
-          <component v-if="plugin.enabled.value && plugin.settings" :is="plugin.settings" />
-        </section>
+        <PluginCenter />
       </div>
     </div>
   </div>

@@ -1,5 +1,6 @@
 package com.housekeeper.controller;
 
+import static com.housekeeper.services.PluginEvent.Kind.*;
 import com.housekeeper.dto.*;
 import jakarta.validation.constraints.*;
 import com.housekeeper.model.ModelConfig;
@@ -14,12 +15,14 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/assistant")
 public class AssistantController {
+    private final PluginEvents events;
     private final ObjectMapper json;
     private final CurrentAccount account;
     private final MemoryServices services;
     private final AssistantService assistant;
 
-    public AssistantController(CurrentAccount account, AssistantService assistant, ObjectMapper json, MemoryServices services) {
+    public AssistantController(CurrentAccount account, AssistantService assistant, ObjectMapper json, MemoryServices services, PluginEvents events) {
+        this.events = events;
         this.services=services;
         this.json = json;
         this.account = account;
@@ -85,6 +88,7 @@ public class AssistantController {
                 }
             },audit);
             write(out, Map.of("done", result));
+            events.emit(REPLY_COMPLETED, 1);
         } catch (UncheckedIOException disconnected) {
             throw disconnected.getCause();
         } catch (RuntimeException failure) {
@@ -109,6 +113,8 @@ public class AssistantController {
 
     @PostMapping("/chat")
     AssistantService.Reply chat(@Valid @RequestBody ChatInput input) {
-        return assistant.chat(account.id(), input);
+        var reply = assistant.chat(account.id(), input);
+        events.emit(REPLY_COMPLETED, 1);
+        return reply;
     }
 }

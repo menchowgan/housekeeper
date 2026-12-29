@@ -248,3 +248,32 @@ CREATE TABLE IF NOT EXISTS reminders (
     INDEX idx_reminders_owner_time (owner_id,remind_at),
     FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS plugin_settings (
+    owner_id BIGINT NOT NULL,
+    plugin_id VARCHAR(48) NOT NULL,
+    enabled BOOLEAN NOT NULL,
+    topics VARCHAR(512) NOT NULL,
+    PRIMARY KEY (owner_id,plugin_id),
+    FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS plugin_runs (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    owner_id BIGINT NOT NULL,
+    plugin_id VARCHAR(48) NOT NULL,
+    event_kind VARCHAR(64) NOT NULL,
+    affected INT NOT NULL,
+    succeeded BOOLEAN NOT NULL,
+    recorded_ms BIGINT NOT NULL,
+    INDEX idx_plugin_runs (owner_id,plugin_id,id),
+    FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS plugin_activity (
+    owner_id BIGINT NOT NULL,
+    topic VARCHAR(48) NOT NULL,
+    affected BIGINT NOT NULL,
+    PRIMARY KEY (owner_id,topic),
+    FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

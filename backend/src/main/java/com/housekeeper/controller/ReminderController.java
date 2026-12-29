@@ -1,6 +1,8 @@
 package com.housekeeper.controller;
 
+import static com.housekeeper.services.PluginEvent.Kind.*;
 import com.housekeeper.services.CurrentAccount;
+import com.housekeeper.services.PluginEvents;
 import com.housekeeper.services.ResourceNotFoundException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -13,10 +15,12 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/reminders")
 public class ReminderController {
+    private final PluginEvents events;
     private final JdbcTemplate db;
     private final CurrentAccount account;
 
-    public ReminderController(JdbcTemplate db, CurrentAccount account) {
+    public ReminderController(JdbcTemplate db, CurrentAccount account, PluginEvents events) {
+        this.events = events;
         this.db=db;
         this.account=account;
     }
@@ -37,6 +41,7 @@ public class ReminderController {
     public void create(@Valid @RequestBody Input input) {
         db.update("INSERT INTO reminders(owner_id,content,remind_at) VALUES(?,?,?)",
                 account.id(),input.content().strip(),input.remindAt());
+        events.emit(REMINDER_CREATED, 1);
     }
 
     @DeleteMapping("/{id}")
@@ -44,5 +49,6 @@ public class ReminderController {
     public void complete(@PathVariable long id) {
         if (db.update("DELETE FROM reminders WHERE owner_id=? AND id=?",account.id(),id)==0)
             throw new ResourceNotFoundException();
+        events.emit(REMINDER_COMPLETED, 1);
     }
 }

@@ -52,7 +52,7 @@ If the proposal is wrong, cancel it and explain the correction. Sending another 
 Use a browser with speech recognition over HTTPS or localhost. Allow microphone access. The browser may process speech and replies online.
 
 - **Hold to talk** fills the message box when you release the button. Review the text before sending.
-- Under **Settings → Plugins**, enable **Read aloud** to preview a voice, adjust speed or stop playback. Plugin preferences are stored for this account in this browser.
+- Under **Settings → Plugins**, enable **Read aloud** to preview a voice, adjust speed or stop playback. Voice plugin preferences are stored for this account in this browser.
 - Enable **Continuous voice chat** and choose **Start conversation** in the chat. The assistant sends each utterance automatically, pauses listening during playback and listens again afterwards. **Read aloud** is optional. Say “end conversation” or click **End conversation** to leave.
 - Say “confirm” or “cancel” for quantity changes, date changes and reminders. Continuous mode sends these commands automatically. Use the card for additions, moves and deletions.
 
@@ -61,6 +61,12 @@ Use a browser with speech recognition over HTTPS or localhost. Allow microphone 
 - **AI model assignments** lets you choose models by task. In **Recall & budget**, test retrieval and adjust the number of results, similarity threshold and context allocation.
 - In **Settings → AI assistant**, enable **Recall history** or **Conversation summary** as needed. Use **Manage memory** to inspect, edit or remove memories. When deleting a chat, check whether you also want to delete its memories.
 - In **Prompts**, edit presets and groups, then choose **Save all changes**. The chat can follow the default preset or use a preset for that session.
+
+## Plugin center
+
+Filter **Settings → Plugins** by Browser or Server. Browser preferences are local. Server settings follow the account.
+
+Enable **Household activity** and select the categories to track. Add an item, return to the center and choose **Refresh → Run history**. Adding three records in one batch produces one run with a count of three. The last 100 runs are kept. Clearing history preserves totals. Disabled periods are not backfilled.
 
 ## Moving your data
 

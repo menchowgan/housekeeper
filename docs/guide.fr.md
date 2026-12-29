@@ -62,6 +62,12 @@ Utilisez un navigateur compatible avec la reconnaissance vocale, via HTTPS ou lo
 - Dans **Réglages → Assistant IA**, activez au besoin **Mémoire** ou **Résumé de la conversation**. Utilisez **Gérer la mémoire** pour consulter, modifier ou supprimer des souvenirs. Lors de la suppression d’une discussion, vérifiez si vous souhaitez aussi supprimer les souvenirs associés.
 - Dans **Consignes**, modifiez les préréglages et les groupes, puis choisissez **Tout enregistrer**. Une discussion peut suivre le préréglage par défaut ou utiliser son propre préréglage.
 
+## Centre des extensions
+
+Dans **Réglages → Extensions**, filtrez par navigateur ou serveur. Les préférences du navigateur sont locales. Les paramètres du serveur sont liés au compte.
+
+Activez **Activité du foyer** et sélectionnez les catégories à suivre. Ajoutez un objet, puis choisissez **Actualiser → Historique** dans le centre. Un ajout groupé de trois fiches produit une seule exécution avec un compteur de trois. Seules les 100 dernières exécutions sont conservées. Effacer l’historique conserve les totaux. Les périodes de désactivation ne sont pas comptabilisées rétroactivement.
+
 ## Transférer vos données
 
 Exportez les fichiers JSON depuis le compte d’origine. Sauvegardez les données de destination, connectez-vous au bon compte et importez les fichiers dans cet ordre.
