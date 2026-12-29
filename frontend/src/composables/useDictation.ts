@@ -14,12 +14,14 @@ interface Recognition {
 }
 type Engine = new () => Recognition
 
+const browser = window as Window & {
+  SpeechRecognition?: Engine
+  webkitSpeechRecognition?: Engine
+}
+export const recognitionEngine = browser.SpeechRecognition ?? browser.webkitSpeechRecognition
+
 export function useDictation(draft: Ref<string>) {
-  const browser = window as Window & {
-    SpeechRecognition?: Engine
-    webkitSpeechRecognition?: Engine
-  }
-  const Engine = browser.SpeechRecognition ?? browser.webkitSpeechRecognition
+  const Engine = recognitionEngine
   const state = ref<'idle' | 'starting' | 'listening' | 'ended' | 'stopping'>('idle')
   const active = computed(() => state.value !== 'idle')
   const notice = ref('')

@@ -1,6 +1,11 @@
 * {
   box-sizing: border-box;
 }
+::selection {
+  background-color: var(--blue);
+  color: var(--surface);
+  text-shadow: none;
+}
 body {
   margin: 0;
   background: #f6f8fc;

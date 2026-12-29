@@ -942,6 +942,28 @@ export const messages = {
     en: 'Stock saved. Refresh the list.',
     fr: 'Stock enregistré. Actualisez la liste.',
   },
+  连续语音对话: { en: 'Continuous voice chat', fr: 'Conversation vocale continue' },
+  '在聊天框点击开始对话，说完自动发送，播报后继续听。浏览器可能联网处理语音和回复。': {
+    en: 'Select Start conversation in chat. Speech is sent automatically, and listening resumes after each reply. Your browser may process speech and replies online.',
+    fr: 'Démarrez la conversation dans le chat. Votre message est envoyé automatiquement et l’écoute reprend après la réponse. Le navigateur peut traiter la voix et les réponses en ligne.',
+  },
+  开始对话: { en: 'Start conversation', fr: 'Démarrer la conversation' },
+  结束对话: { en: 'End conversation', fr: 'Terminer la conversation' },
+  '正在播报…': { en: 'Speaking…', fr: 'Lecture en cours…' },
+  '正在处理…': { en: 'Processing…', fr: 'Traitement en cours…' },
+  请在卡片上确认或取消: {
+    en: 'Confirm or cancel on the card',
+    fr: 'Confirmez ou annulez sur la fiche',
+  },
+  '长时间未听到说话，已结束对话': {
+    en: 'Conversation ended after inactivity',
+    fr: 'Conversation terminée pour inactivité',
+  },
+  跳过播报: { en: 'Skip speech', fr: 'Passer la lecture' },
+  '说完自动发送，可说“结束对话”退出': {
+    en: 'Speech sends automatically. Say “end conversation” to exit.',
+    fr: 'Envoi automatique. Dites « fin de conversation » pour quitter.',
+  },
   导出全部物品: { en: 'Export all items', fr: 'Exporter tout le stock' },
   '导出中…': { en: 'Exporting…', fr: 'Export en cours…' },
   '导出失败，请重试': { en: 'Export failed. Please retry.', fr: 'Échec de l’export. Réessayez.' },

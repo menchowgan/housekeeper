@@ -65,7 +65,7 @@ function chunks(source: string) {
   if (part.trim()) parts.push(part.trim())
   return parts
 }
-export function speak(text: string, index: number) {
+export function speak(text: string, index: number, onFailure?: () => void) {
   stop()
   if (!available) return
   const parts = chunks(text)
@@ -78,6 +78,7 @@ export function speak(text: string, index: number) {
   function fail() {
     current = undefined
     playing.value = undefined
+    onFailure?.()
     notify(t('无法播报，请检查浏览器语音权限与系统语音包。'), true)
   }
   function next() {

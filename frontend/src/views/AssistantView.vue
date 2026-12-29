@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useConversation } from '../plugins/conversation'
 import { activePlugins, replyCompleted, stopPlugins } from '../plugins'
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import ChatAuditPanel, { type ChatTrace, type DebugTurn } from '../components/ChatAuditPanel.vue'
@@ -67,7 +68,7 @@ async function copyReply(turn: Turn) {
   }
 }
 function fill(text: string) {
-  if (busy.value || dictating.value || draft.value.trim()) return
+  if (inCall.value || busy.value || dictating.value || draft.value.trim()) return
   draft.value = text
   editor.value?.focus()
 }
@@ -82,8 +83,8 @@ function dismissInterruption() {
 function stopGeneration() {
   controller?.abort()
 }
-function resetInteraction() {
-  stopPlugins()
+function resetInteraction(keepConversation = false) {
+  stopPlugins(keepConversation)
   interrupted.value = undefined
   copied.value = undefined
   manualCopy.value = ''
@@ -98,9 +99,9 @@ watch(debug, clearDiagnostics)
 watch([inventory, memory, summarize], clearDiagnostics)
 
 function resolveProposal(turn: Turn, confirm: boolean, stock?: Entry[]) {
-  run(async () => {
+  return run(async () => {
     if (!turn.proposal || !inventory.value) return
-    stopPlugins()
+    stopPlugins(true)
     if (confirm && turn.proposal.change.action === 'add') {
       if (!stock) return
       turn.answer = (await confirmStock(stock)) + '\n' + t('已入库')
@@ -116,7 +117,7 @@ function resolveProposal(turn: Turn, confirm: boolean, stock?: Entry[]) {
     }
     const feedback = turn.answer.split('\n').at(-1)
     turn.proposal = undefined
-    if (feedback) replyCompleted(feedback, turns.value.indexOf(turn))
+    if (feedback) replyCompleted(feedback, turns.value.indexOf(turn), inCall.value)
     await saveSession()
   })
 }
@@ -209,7 +210,7 @@ watch(
   },
   { flush: 'sync' },
 )
-onBeforeUnmount(stopPlugins)
+onBeforeUnmount(() => stopPlugins())
 
 watch(
   draft,
@@ -297,8 +298,8 @@ function remember() {
   }
 }
 
-function showSession(id = '', messages: Turn[] = [], version = 0) {
-  resetInteraction()
+function showSession(id = '', messages: Turn[] = [], version = 0, keepConversation = false) {
+  resetInteraction(keepConversation)
   clearDiagnostics()
   current.value = id
   revision = version
@@ -318,12 +319,12 @@ async function openSession(id: string) {
   showSession(id, result.turns, result.revision)
 }
 
-async function createSession() {
+async function createSession(keepConversation = false) {
   const session = await request<Session>(sessionPath, 'POST', {
     provider: settings.value!.provider,
   })
   sessions.value.unshift(session)
-  showSession(session.id)
+  showSession(session.id, [], 0, keepConversation)
 }
 
 async function ensurePromptSession() {
@@ -433,6 +434,42 @@ watch(
   { immediate: true },
 )
 
+const conversationEnabled = computed(() => activePlugins.value.some((p) => p.id === 'conversation'))
+const cardOnly = () => {
+  const action = turns.value.at(-1)?.proposal?.change.action
+  return !!action && !['update', 'remind'].includes(action)
+}
+const {
+  active: inCall,
+  transcript,
+  status: callStatus,
+  speaking,
+  start: startCall,
+  end: endCall,
+  skip: skipSpeech,
+} = useConversation(conversationEnabled, busy, cardOnly, async (text) => {
+  draft.value = text
+  await send()
+  if (error.value || interrupted.value || unsaved.value || draft.value) endCall()
+})
+watch(
+  inCall,
+  (active) => {
+    if (!active && generating.value) stopGeneration()
+  },
+  { flush: 'sync' },
+)
+watch(
+  [locale, configuring, managing, drawer, deleting, inventory, () => account.value?.id],
+  () => endCall(),
+  { flush: 'sync' },
+)
+function beginConversation() {
+  if (!settings.value?.hasKey) return openSettings('model')
+  voiceNotice.value = ''
+  startCall()
+}
+
 function handleEnter(event: KeyboardEvent) {
   if (event.isComposing) return
   event.preventDefault()
@@ -476,7 +513,7 @@ async function send(replace = false) {
     ].includes(command)
     if (confirm || ['取消', '取消操作', 'cancel', 'annuler'].includes(command)) {
       draft.value = ''
-      resolveProposal(last, confirm)
+      await resolveProposal(last, confirm)
       return
     }
   }
@@ -484,7 +521,8 @@ async function send(replace = false) {
     openSettings('model')
     return
   }
-  stopPlugins()
+  const voiceTurn = inCall.value
+  stopPlugins(true)
   interrupted.value = undefined
   failedStage.value = ''
   cancelPending()
@@ -496,11 +534,16 @@ async function send(replace = false) {
   if (!editor.value) return
   resize()
   await scrollChat()
+  if (voiceTurn && !inCall.value) {
+    pending.value = ''
+    draft.value = question
+    return
+  }
   await run(async () => {
     controller = new AbortController()
     const signal = controller.signal
     generating.value = true
-    if (!current.value) await createSession()
+    if (!current.value) await createSession(inCall.value)
     if (signal.aborted) return
     const reveal = createReveal(controller.signal)
     const inventoryAtSend = inventory.value
@@ -608,6 +651,7 @@ async function send(replace = false) {
             t('请确认以上信息。')
         : answer,
       turns.value.length - 1,
+      inCall.value,
     )
   })
   if (turns.value.length > 20) turns.value[turns.value.length - 21].diagnostic = undefined
@@ -624,7 +668,7 @@ async function send(replace = false) {
   if (!interrupted.value) await run(() => saveSession(memoryAtSend && memory.value))
   if (!away.value) await scrollChat()
   else await nextTick(trackScroll)
-  if (editor.value) {
+  if (editor.value && !inCall.value) {
     resize()
     editor.value.focus({ preventScroll: true })
   }
@@ -728,7 +772,7 @@ async function send(replace = false) {
                   ? [t('未来七天有哪些物品到期？'), t('帮我检查需要补货的物品')]
                   : [t('帮我制定一周清洁计划'), t('厨房收纳有哪些技巧？')]"
                 :key="label"
-                :disabled="busy || dictating || !!draft.trim()"
+                :disabled="inCall || busy || dictating || !!draft.trim()"
                 @click="fill(label)"
               >
                 {{ label }}
@@ -776,7 +820,7 @@ async function send(replace = false) {
                 <template v-for="plugin in activePlugins" :key="plugin.id">
                   <button
                     v-if="plugin.action && plugin.onAction"
-                    :disabled="generating || dictating"
+                    :disabled="inCall || generating || dictating"
                     @click="plugin.onAction(turn.answer, index)"
                   >
                     {{ t(plugin.action(index)) }}
@@ -788,12 +832,15 @@ async function send(replace = false) {
                   </button>
                   <template v-if="index === turns.length - 1 && !turn.proposal">
                     <button
-                      :disabled="busy || dictating || !!draft.trim()"
+                      :disabled="inCall || busy || dictating || !!draft.trim()"
                       @click="fill(turn.question)"
                     >
                       {{ t('编辑后追问') }}
                     </button>
-                    <button :disabled="busy || dictating || !!draft.trim()" @click="send(true)">
+                    <button
+                      :disabled="inCall || busy || dictating || !!draft.trim()"
+                      @click="send(true)"
+                    >
                       {{ t('重新生成') }}
                     </button>
                   </template>
@@ -915,7 +962,18 @@ async function send(replace = false) {
           <button v-if="away" type="button" class="jump" @click="scrollChat">
             ↓ {{ t('回到底部') }}
           </button>
+          <div v-if="inCall" class="call-strip">
+            <div role="status">
+              <b>{{ callStatus }}</b>
+              <small>{{ transcript || t('说完自动发送，可说“结束对话”退出') }}</small>
+            </div>
+            <button v-if="speaking" type="button" class="link" @click="skipSpeech">
+              {{ t('跳过播报') }}
+            </button>
+            <button type="button" class="hangup" @click="endCall">{{ t('结束对话') }}</button>
+          </div>
           <textarea
+            v-show="!inCall"
             ref="editor"
             v-model="draft"
             rows="2"
@@ -946,7 +1004,7 @@ async function send(replace = false) {
           <small v-if="voiceNotice || voiceState === 'stopping'" role="status" class="voice-status">
             {{ voiceNotice || t('正在完成识别…') }}
           </small>
-          <div class="toolbar">
+          <div v-show="!inCall" class="toolbar">
             <button
               type="button"
               aria-haspopup="dialog"
@@ -972,6 +1030,16 @@ async function send(replace = false) {
                 · T {{ settings.temperature }}
               </template>
             </span>
+            <button
+              type="button"
+              v-if="conversationEnabled"
+              class="call-start"
+              :disabled="busy || dictating || !!draft.trim() || !!unsaved"
+              @click="beginConversation"
+            >
+              <AppIcon name="microphone" :size="17" />
+              {{ t('开始对话') }}
+            </button>
             <button
               type="button"
               class="voice"
@@ -1252,6 +1320,49 @@ async function send(replace = false) {
   border: 1px solid var(--outline);
   border-radius: 18px;
   padding: 14px 14px 10px;
+}
+.call-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px;
+}
+.call-strip div {
+  flex: 1 1 150px;
+  min-width: 0;
+  color: var(--blue);
+}
+.call-strip b::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+  margin-right: 8px;
+}
+.call-strip small {
+  display: block;
+  color: var(--muted);
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+  max-height: 72px;
+  overflow: auto;
+}
+.call-strip .hangup {
+  color: white;
+  background: #bf3548;
+  border-radius: 20px;
+}
+.toolbar .call-start {
+  background: var(--blue);
+  color: white;
+  border-radius: 20px;
+  margin-left: auto;
+}
+.toolbar .call-start + .voice {
+  margin-left: 0;
 }
 .composer:focus-within {
   border-color: var(--blue);
