@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import ChatAuditPanel, { type ChatTrace, type DebugTurn } from '../components/ChatAuditPanel.vue'
 import MarkdownReply from '../components/MarkdownReply.vue'
 import MemoryPanel from '../components/MemoryPanel.vue'
@@ -214,6 +214,27 @@ onBeforeUnmount(() => window.removeEventListener('resize', resize))
 const narrow = window.matchMedia('(max-width: 900px)')
 const mobile = ref(narrow.matches)
 const collapsed = ref(false)
+const sessionLabel = computed(() => t(collapsed.value ? '展开会话列表' : '收起会话列表'))
+const sessionPreference = computed(() => 'hk.sessions.collapsed.' + account.value?.id)
+watch(
+  sessionPreference,
+  (key) => {
+    try {
+      collapsed.value = localStorage.getItem(key) === 'true'
+    } catch {
+      collapsed.value = false
+    }
+  },
+  { immediate: true },
+)
+function toggleSessions() {
+  collapsed.value = !collapsed.value
+  try {
+    localStorage.setItem(sessionPreference.value, String(collapsed.value))
+  } catch {
+    /* Collapsing also works when storage is disabled. */
+  }
+}
 const drawer = ref(false)
 function layoutChanged() {
   mobile.value = narrow.matches
@@ -543,11 +564,12 @@ async function send(replace = false) {
     >
       <div class="actions">
         <button
+          v-if="mobile"
           class="toggle"
           :aria-label="t('会话列表')"
           :title="t('会话列表')"
-          :aria-expanded="mobile ? drawer : !collapsed"
-          @click="mobile ? (drawer = true) : (collapsed = !collapsed)"
+          :aria-expanded="drawer"
+          @click="drawer = true"
         >
           <svg
             width="19"
@@ -564,7 +586,7 @@ async function send(replace = false) {
           <span>{{ t('会话列表') }}</span>
         </button>
         <button
-          v-if="mobile || collapsed"
+          v-if="mobile"
           :disabled="busy || !settings || !!unsaved"
           :aria-label="t('新建会话')"
           :title="t('新建会话')"
@@ -576,9 +598,9 @@ async function send(replace = false) {
         <button v-if="turns.length" :disabled="busy" @click="clearChat">{{ t('清空对话') }}</button>
       </div>
     </PageHeader>
-    <div class="workspace" :class="{ split: !mobile && !collapsed }">
+    <div class="workspace" :class="{ split: !mobile, compact: !mobile && collapsed }">
       <component
-        v-if="mobile ? drawer : !collapsed"
+        v-if="!mobile || drawer"
         :is="mobile ? BaseDialog : 'div'"
         v-bind="
           mobile
@@ -589,7 +611,21 @@ async function send(replace = false) {
         :drawer="mobile || undefined"
         @close="drawer = false"
       >
+        <button
+          v-if="!mobile"
+          type="button"
+          class="nav-toggle"
+          aria-controls="chat-sessions"
+          :aria-expanded="!collapsed"
+          :aria-label="sessionLabel"
+          :title="sessionLabel"
+          @click="toggleSessions"
+        >
+          <AppIcon name="right" :size="16" />
+        </button>
         <SessionList
+          id="chat-sessions"
+          :compact="!mobile && collapsed"
           :sessions="sessions"
           :current="current"
           :locked="busy || !settings || !!unsaved"
@@ -948,7 +984,27 @@ async function send(replace = false) {
 .workspace.split {
   grid-template-columns: clamp(205px, 20vw, 270px) minmax(0, 1fr);
 }
+.workspace.compact {
+  grid-template-columns: 78px minmax(0, 1fr);
+}
+.compact .session-panel {
+  padding-inline: 12px;
+}
+.session-panel > .nav-toggle {
+  z-index: 2;
+  top: 50%;
+  transform: translateY(-50%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace.split {
+    transition: grid-template-columns 180ms ease;
+  }
+  .session-panel {
+    transition: padding 180ms ease;
+  }
+}
 .session-panel {
+  position: relative;
   min-height: 0;
   min-width: 0;
   background: var(--surface);

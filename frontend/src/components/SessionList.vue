@@ -8,9 +8,21 @@ export interface Session {
   title: string
   updatedAt: number
 }
-const props = defineProps<{ sessions: Session[]; current: string; locked: boolean }>()
+const props = defineProps<{
+  compact?: boolean
+  sessions: Session[]
+  current: string
+  locked: boolean
+}>()
 const emit = defineEmits<{ create: []; select: [id: string]; remove: [session: Session] }>()
 const menu = ref('')
+watch(
+  () => props.compact,
+  () => {
+    menu.value = ''
+    fallback.value = ''
+  },
+)
 const copied = ref('')
 const fallback = ref('')
 const list = ref<HTMLElement>()
@@ -35,7 +47,7 @@ onBeforeUnmount(() => {
   window.clearTimeout(timer)
 })
 watch(
-  () => props.current,
+  [() => props.current, () => props.compact],
   async () => {
     await nextTick()
     list.value?.querySelector('.selected')?.scrollIntoView({ block: 'nearest' })
@@ -71,66 +83,89 @@ async function copy(id: string) {
 }
 </script>
 <template>
-  <div class="sessions" @keydown.esc="escapeMenu">
-    <button class="primary create" :disabled="locked" @click="emit('create')">
+  <div class="sessions" :class="{ compact }" @keydown.esc="escapeMenu">
+    <button
+      class="primary create"
+      :aria-label="t('新建会话')"
+      :title="compact ? t('新建会话') : undefined"
+      :disabled="locked"
+      @click="emit('create')"
+    >
       <AppIcon name="plus" :size="18" />
-      {{ t('新建会话') }}
+      <span v-if="!compact">{{ t('新建会话') }}</span>
     </button>
     <div ref="list" class="entries">
-      <p v-if="!sessions.length" class="muted">{{ t('暂无会话') }}</p>
-      <section v-for="group in groups" :key="group.label">
-        <h3 class="muted">{{ t(group.label) }}</h3>
-        <div
-          v-for="item in group.rows"
+      <template v-if="compact">
+        <button
+          v-for="item in sessions"
           :key="item.id"
-          class="entry"
+          class="shortcut"
           :class="{ selected: current === item.id }"
+          :aria-current="current === item.id ? 'true' : undefined"
+          :title="item.title || t('新建会话')"
+          :aria-label="item.title || t('新建会话')"
+          :disabled="locked"
+          @click="emit('select', item.id)"
         >
-          <button
-            class="pick"
-            :aria-current="current === item.id ? 'true' : undefined"
-            :title="item.title || t('新建会话')"
-            :disabled="locked"
-            @click="emit('select', item.id)"
+          {{ Array.from(item.title.trim() || t('新建会话'))[0] }}
+        </button>
+      </template>
+      <template v-else>
+        <p v-if="!sessions.length" class="muted">{{ t('暂无会话') }}</p>
+        <section v-for="group in groups" :key="group.label">
+          <h3 class="muted">{{ t(group.label) }}</h3>
+          <div
+            v-for="item in group.rows"
+            :key="item.id"
+            class="entry"
+            :class="{ selected: current === item.id }"
           >
-            <span>{{ item.title || t('新建会话') }}</span>
-          </button>
-          <button
-            class="identifier muted"
-            :title="item.id"
-            :aria-label="t('复制会话 ID') + ' ' + item.id"
-            @click="copy(item.id)"
-          >
-            <span aria-live="polite">
-              {{ copied === item.id ? t('已复制') : 'ID: ' + item.id.slice(0, 8) }}
-            </span>
-          </button>
-          <div class="session-actions">
             <button
-              class="more"
-              :aria-label="t('会话操作')"
-              :aria-expanded="menu === item.id"
+              class="pick"
+              :aria-current="current === item.id ? 'true' : undefined"
+              :title="item.title || t('新建会话')"
               :disabled="locked"
-              @click="menu = menu === item.id ? '' : item.id"
+              @click="emit('select', item.id)"
             >
-              •••
+              <span>{{ item.title || t('新建会话') }}</span>
             </button>
-            <div v-if="menu === item.id" class="options">
-              <button @click="copy(item.id)">{{ t('复制会话 ID') }}</button>
-              <button :disabled="locked" @click="remove(item)">
-                {{ t('删除会话') }}
+            <button
+              class="identifier muted"
+              :title="item.id"
+              :aria-label="t('复制会话 ID') + ' ' + item.id"
+              @click="copy(item.id)"
+            >
+              <span aria-live="polite">
+                {{ copied === item.id ? t('已复制') : 'ID: ' + item.id.slice(0, 8) }}
+              </span>
+            </button>
+            <div class="session-actions">
+              <button
+                class="more"
+                :aria-label="t('会话操作')"
+                :aria-expanded="menu === item.id"
+                :disabled="locked"
+                @click="menu = menu === item.id ? '' : item.id"
+              >
+                •••
               </button>
+              <div v-if="menu === item.id" class="options">
+                <button @click="copy(item.id)">{{ t('复制会话 ID') }}</button>
+                <button :disabled="locked" @click="remove(item)">
+                  {{ t('删除会话') }}
+                </button>
+              </div>
             </div>
+            <input
+              v-if="fallback === item.id"
+              readonly
+              :value="item.id"
+              aria-label="Session ID"
+              @focus="($event.target as HTMLInputElement).select()"
+            />
           </div>
-          <input
-            v-if="fallback === item.id"
-            readonly
-            :value="item.id"
-            aria-label="Session ID"
-            @focus="($event.target as HTMLInputElement).select()"
-          />
-        </div>
-      </section>
+        </section>
+      </template>
     </div>
   </div>
 </template>
@@ -141,6 +176,28 @@ async function copy(id: string) {
   height: 100%;
   min-height: 0;
   gap: 6px;
+}
+.compact .create,
+.shortcut {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  padding: 0;
+  margin-inline: auto;
+  justify-content: center;
+}
+.shortcut {
+  display: flex;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  margin-block: 5px;
+  border-radius: 12px;
+}
+.shortcut.selected,
+.shortcut:hover {
+  color: var(--blue);
+  background: var(--tint);
 }
 .create {
   width: 100%;

@@ -423,6 +423,8 @@ export const messages = {
     en: 'Extract preferences and rules using the assigned model. Relevant memories go to the current model.',
     fr: 'Extraction des préférences et règles par le modèle sélectionné. Les souvenirs pertinents sont transmis au modèle actuel.',
   },
+  展开会话列表: { en: 'Expand chat sessions', fr: 'Développer les discussions' },
+  收起会话列表: { en: 'Collapse chat sessions', fr: 'Réduire les discussions' },
   会话列表: { en: 'Chat sessions', fr: 'Discussions' },
   删除会话: { en: 'Delete chat', fr: 'Supprimer la discussion' },
   '删除此会话及全部消息？此操作无法撤销。': {

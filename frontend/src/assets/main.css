@@ -377,7 +377,7 @@ form .primary {
   font-size: 13px;
   color: #60708e;
 }
-aside > .nav-toggle {
+.nav-toggle {
   position: absolute;
   right: -14px;
   top: 30px;
@@ -392,12 +392,12 @@ aside > .nav-toggle {
   border-radius: 50%;
   box-shadow: 0 2px 6px #172b5414;
 }
-aside > .nav-toggle:hover,
-aside > .nav-toggle:focus-visible {
+.nav-toggle:hover,
+.nav-toggle:focus-visible {
   color: var(--blue);
   background: var(--tint);
 }
-aside:not(.nav-collapsed) .nav-toggle svg {
+.nav-toggle[aria-expanded='true'] svg {
   transform: rotate(180deg);
 }
 @media (min-width: 821px) {
