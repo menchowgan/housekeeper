@@ -73,3 +73,14 @@ Each account has its own floor plans and default plan. Deleting a plan removes i
 | DELETE /api/floor-plans/{id}?version={version} | Delete a plan; if the default plan is deleted, automatically select the earliest remaining plan |
 
 A layout can contain at most 500 elements; coordinates are integer canvas units, and the order of the elements array determines layer order within the same category. Polygon points use integer coordinates from 0 to 1000 relative to the bounding box, for example `0,0 1000,0 0,1000`. A failed save rolls back the entire transaction. A version mismatch returns 409; reload before editing again.
+
+## Saving assistant sessions
+
+`GET /api/assistant/sessions/{id}` returns the complete history with its revision.
+`PUT /api/assistant/sessions/{id}` keeps the first `from` turns and replaces everything after them. Omit `from` to replace the full history. For a session with 100 saved turns, append one turn with the current revision as follows.
+
+```json
+{"revision":12,"from":100,"turns":[{"question":"Hello","answer":"Hi","inventory":false}],"extract":false}
+```
+
+A successful save returns HTTP 204 and advances the revision by one. A stale revision or a gap returns HTTP 409. Reload the history before reconciling conflicting edits. To clear the session send `from: 0` with an empty array. The first write converts legacy history inside the same transaction. Back up the database before upgrading. Older binaries cannot read converted sessions from the legacy column.

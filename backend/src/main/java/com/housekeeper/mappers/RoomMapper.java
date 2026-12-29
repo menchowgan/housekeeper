@@ -19,6 +19,16 @@ public interface RoomMapper {
     @Options(useGeneratedKeys = true, keyProperty = "key.id")
     void createRoom(@Param("owner") long owner, @Param("r") RoomInput room, @Param("key") GeneratedKey key);
 
+    @Insert("""
+        <script>
+        INSERT INTO rooms(owner_id,name,description,image_url) VALUES
+        <foreach collection="rows" item="r" separator=",">
+        (#{owner},#{r.name},#{r.description},#{r.imageUrl})
+        </foreach>
+        </script>
+        """)
+    void insertBatch(@Param("owner") long owner,@Param("rows") List<RoomInput> rows);
+
     @Update("UPDATE rooms SET name=#{r.name}, description=#{r.description}, image_url=#{r.imageUrl} WHERE owner_id=#{owner} AND id=#{id}")
     int updateRoom(@Param("owner") long owner, @Param("id") long id, @Param("r") RoomInput room);
 

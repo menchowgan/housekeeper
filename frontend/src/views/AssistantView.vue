@@ -118,6 +118,7 @@ function resolveProposal(turn: Turn, confirm: boolean, stock?: Entry[]) {
     const feedback = turn.answer.split('\n').at(-1)
     turn.proposal = undefined
     if (feedback) replyCompleted(feedback, turns.value.indexOf(turn), inCall.value)
+    savedCount = Math.min(savedCount, turns.value.indexOf(turn))
     await saveSession()
   })
 }
@@ -282,6 +283,7 @@ async function confirmRemoval(session: Session) {
 const unsaved = ref('')
 const sessionPath = '/assistant/sessions'
 let revision = 0
+let savedCount = 0
 watch(
   [current, locale, busy, configuring, managing, drawer, deleting, () => settings.value?.provider],
   cancelVoice,
@@ -303,6 +305,7 @@ function showSession(id = '', messages: Turn[] = [], version = 0, keepConversati
   clearDiagnostics()
   current.value = id
   revision = version
+  savedCount = messages.length
   turns.value = messages
   draft.value = ''
   unsaved.value = ''
@@ -337,22 +340,26 @@ async function ensurePromptSession() {
 async function saveSession(extract = memory.value) {
   try {
     // Unconfirmed inventory actions must never become executable after reopening.
-    const messages = turns.value.map(
-      ({ question, answer, inventory, usage, proposal, digest }) => ({
+    const from = Math.min(savedCount, Math.max(0, turns.value.length - 1))
+    savedCount = from
+    const messages = turns.value
+      .slice(from)
+      .map(({ question, answer, inventory, usage, proposal, digest }) => ({
         digest,
         question,
         answer: proposal ? answer + '\n' + t('已取消') : answer,
         inventory,
         usage,
-      }),
-    )
+      }))
     await request(sessionPath + '/' + current.value, 'PUT', {
       revision,
+      from,
       turns: messages,
       extract,
     })
     revision++
-    const title = Array.from(messages[0]?.question ?? '')
+    savedCount = from + messages.length
+    const title = Array.from(turns.value[0]?.question ?? '')
       .slice(0, 60)
       .join('')
     sessions.value = [

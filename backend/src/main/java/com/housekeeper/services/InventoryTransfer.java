@@ -149,14 +149,13 @@ public class InventoryTransfer {
                 Long.class,owner);
         var ids=new HashMap<String,Long>();
         for(var room:rooms.rooms(owner)) ids.put(room.name(),room.id());
-        int addedRooms=0,addedItems=0,unmatched=0;
-        for(var room:data.rooms()) {
-            if(ids.containsKey(room.name())) continue;
-            var key=new GeneratedKey();
-            rooms.createRoom(owner,room,key);
-            ids.put(room.name(),key.id);
-            addedRooms++;
-        }
+        final int chunk=200;
+        var missing=data.rooms().stream().filter(r->!ids.containsKey(r.name())).toList();
+        int addedRooms=missing.size(),unmatched=0;
+        for(int i=0;i<addedRooms;i+=chunk)
+            rooms.insertBatch(owner,missing.subList(i,Math.min(i+chunk,addedRooms)));
+        if(addedRooms>0) for(var room:rooms.rooms(owner)) ids.put(room.name(),room.id());
+        var pending=new ArrayList<ItemMapper.BatchRow>();
         var places=new HashMap<Place,List<Furniture>>();
         if(matchFurniture)
             for(var f:plans.furniture()) places.computeIfAbsent(place(f),k->new ArrayList<>()).add(f);
@@ -176,12 +175,11 @@ public class InventoryTransfer {
                 continue;
             }
             if(row.furniture()!=null && furniture==null)unmatched++;
-            var key=new GeneratedKey();
-            items.createItem(owner,item,key);
-            if(room!=null)items.assign(key.id,room);
-            if(furniture!=null)items.storeIn(key.id,furniture);
-            addedItems++;
+            pending.add(new ItemMapper.BatchRow(item));
         }
+        int addedItems=pending.size();
+        for(int i=0;i<addedItems;i+=chunk)
+            items.insertLocated(owner,pending.subList(i,Math.min(i+chunk,addedItems)));
         events.emit(ROOM_ADDED, addedRooms);
         events.emit(ITEM_ADDED, addedItems);
         return new Result(addedRooms,data.rooms().size()-addedRooms,addedItems,data.items().size()-addedItems,unmatched);

@@ -10,12 +10,12 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class InventoryTools {
-    private final ItemMapper items;
+    private final org.springframework.jdbc.core.JdbcTemplate db;
     private final RoomMapper rooms;
     private final FloorPlanService plans;
 
-    public InventoryTools(ItemMapper items, RoomMapper rooms, FloorPlanService plans) {
-        this.items = items;
+    public InventoryTools(org.springframework.jdbc.core.JdbcTemplate db, RoomMapper rooms, FloorPlanService plans) {
+        this.db = db;
         this.rooms = rooms;
         this.plans = plans;
     }
@@ -56,33 +56,77 @@ public class InventoryTools {
                 value.toLowerCase(Locale.ROOT).contains(filter.strip().toLowerCase(Locale.ROOT));
     }
 
-    private Object page(List<?> list, int offset) {
-        return Map.of("matches",list.size(),"results",list.stream().skip(offset).limit(10).toList());
+    private void filter(StringBuilder sql,List<Object> args,String column,String text) {
+        if (text==null || text.isBlank()) return;
+        // LOCATE treats percent and underscore as literal characters.
+        sql.append(" AND LOCATE(LOWER(?),LOWER(").append(column).append("))>0");
+        args.add(text.strip());
+    }
+
+    private Object page(String select,StringBuilder from,List<Object> args,int offset,
+                        org.springframework.jdbc.core.RowMapper<?> mapper) {
+        var params=new ArrayList<>(args);
+        params.add(offset);
+        var rows=db.query(select+from+" ORDER BY i.id DESC LIMIT 10 OFFSET ?",mapper,params.toArray());
+        long count=rows.size()<10 && (offset==0 || !rows.isEmpty()) ? (long)offset+rows.size()
+                : db.queryForObject("SELECT COUNT(*)"+from,Long.class,args.toArray());
+        return Map.of("matches",count,"results",rows);
     }
 
     Object read(long owner, Query q, Map<Long,Row> seen) {
-        int offset = Math.max(0, Objects.requireNonNullElse(q.offset(),0));
-        Map<Long,String> names = new LinkedHashMap<>();
-        rooms.rooms(owner).forEach(r -> names.put(r.id(),r.name()));
-        if ("rooms".equals(q.query()))
-            return page(names.entrySet().stream().filter(e -> matches(e.getValue(),q.keyword()))
-                    .map(e -> Map.of("id",e.getKey(),"name",e.getValue())).toList(),offset);
-        if ("furniture".equals(q.query()))
-            return page(plans.furniture().stream().filter(f -> matches(f.name(),q.keyword())
-                    && matches(names.get(f.roomId()),q.room())).toList(),offset);
-        if (!Set.of("search","detail","expiring","stats").contains(q.query())
+        int offset=Math.max(0,Objects.requireNonNullElse(q.offset(),0));
+        var args=new ArrayList<Object>();
+        args.add(owner);
+        if ("rooms".equals(q.query())) {
+            var from=new StringBuilder(" FROM rooms i WHERE i.owner_id=?");
+            filter(from,args,"i.name",q.keyword());
+            return page("SELECT i.id,i.name",from,args,offset,
+                    (r,n)->Map.of("id",r.getLong(1),"name",r.getString(2)));
+        }
+        if ("furniture".equals(q.query())) {
+            Map<Long,String> names=new HashMap<>();
+            if(q.room()!=null && !q.room().isBlank())
+                rooms.rooms(owner).forEach(r->names.put(r.id(),r.name()));
+            // Furniture containment depends on polygon geometry, not just its label.
+            var list=plans.furniture().stream().filter(f->matches(f.name(),q.keyword())
+                    && matches(names.get(f.roomId()),q.room())).toList();
+            return Map.of("matches",list.size(),"results",list.stream().skip(offset).limit(10).toList());
+        }
+        if (q.query()==null || !Set.of("search","detail","expiring","stats").contains(q.query())
                 || "detail".equals(q.query()) && q.id()==null) throw new AssistantService.ProviderFailure();
-        var rows = items.items(owner,null,null).stream()
-            .filter(i -> (q.id()==null || i.id()==q.id()) && matches(i.name(),q.keyword())
-                    && matches(names.get(i.roomId()),q.room()) && matches(i.furnitureName(),q.furniture()))
-            .filter(i -> !"expiring".equals(q.query()) || i.getRemainingDays()!=null
-                    && i.getRemainingDays() <= Objects.requireNonNullElse(q.days(),7))
-            .map(i -> new Row(i.id(),i.name(),i.quantity(),i.roomId(),names.get(i.roomId()),
-                    i.furnitureId(),i.furnitureName(),i.expiresOn(),i.getRemainingDays())).toList();
+        LocalDate today=LocalDate.now(java.time.ZoneId.of("Asia/Shanghai"));
+        var from=new StringBuilder(" FROM items i LEFT JOIN room_items ri ON ri.item_id=i.id "+"""
+                 LEFT JOIN rooms r ON r.id=ri.room_id AND r.owner_id=i.owner_id
+                 LEFT JOIN furniture_items fi ON fi.item_id=i.id
+                 LEFT JOIN floor_plan_elements e ON e.id=fi.furniture_id
+                 WHERE i.owner_id=?
+                """);
+        if (q.id()!=null) {
+            from.append(" AND i.id=?");
+            args.add(q.id());
+        }
+        filter(from,args,"i.name",q.keyword());
+        filter(from,args,"r.name",q.room());
+        filter(from,args,"e.label",q.furniture());
+        if ("expiring".equals(q.query())) {
+            long days=Objects.requireNonNullElse(q.days(),7);
+            from.append(" AND i.expires_on<=?");
+            args.add(today.plusDays(Math.clamp(days,
+                    LocalDate.of(1000,1,1).toEpochDay()-today.toEpochDay(),
+                    LocalDate.of(9999,12,31).toEpochDay()-today.toEpochDay())));
+        }
         if ("stats".equals(q.query()))
-            return Map.of("records",rows.size(),"quantity",rows.stream().mapToLong(Row::quantity).sum());
-        rows.stream().skip(offset).limit(10).forEach(r -> seen.put(r.id(),r));
-        return page(rows,offset);
+            return db.queryForObject("SELECT COUNT(*),COALESCE(SUM(i.quantity),0)"+from,
+                    (rs,n)->Map.of("records",rs.getLong(1),"quantity",rs.getLong(2)),args.toArray());
+        return page("SELECT i.id,i.name,i.quantity,r.id,r.name,fi.furniture_id,e.label,i.expires_on",
+                from,args,offset,(rs,n)->{
+            LocalDate expiry=rs.getObject(8,LocalDate.class);
+            var row=new Row(rs.getLong(1),rs.getString(2),rs.getInt(3),rs.getObject(4,Long.class),
+                    rs.getString(5),rs.getObject(6,Long.class),rs.getString(7),expiry,
+                    expiry==null?null:expiry.toEpochDay()-today.toEpochDay());
+            seen.put(row.id(),row);
+            return row;
+        });
     }
 
     static class InvalidQuantity extends RuntimeException {

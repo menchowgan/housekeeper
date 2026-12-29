@@ -28,3 +28,7 @@ The frontend follows the [HTML prototype](../frontend/prototype.html) and uses V
 The Vue app requires the backend to be running. To preview static styling only, open frontend/prototype.html. Routing uses HTML5 History mode, so deployments must fall back frontend page paths to index.html and proxy /api separately.
 
 Pages are in src/views, routes in src/router, and shared components in src/components. src/api/client.ts handles same-origin requests, src/stores/house.ts manages inventory state, and src/composables/usePlanDrag.ts handles drawing coordinates, dragging, and collision detection. Run npm run format to unify formatting.
+
+## Performance
+
+See the [regression benchmark](performance.md), [session save protocol](api.md#saving-assistant-sessions) and [plugin delivery semantics](plugins.md).

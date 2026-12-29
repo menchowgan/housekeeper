@@ -14,6 +14,13 @@ public class PluginEvents {
     }
 
     public void emit(PluginEvent.Kind kind, int count) {
-        if (count > 0) publisher.publishEvent(new PluginEvent(account.id(), kind, count));
+        if (count <= 0) return;
+        try {
+            publisher.publishEvent(new PluginEvent(account.id(), kind, count));
+        } catch (org.springframework.dao.DataAccessException unavailable) {
+            // A completed chat has already been streamed and cannot be rolled back.
+            if (kind != PluginEvent.Kind.REPLY_COMPLETED) throw unavailable;
+            org.slf4j.LoggerFactory.getLogger(PluginEvents.class).warn("Could not enqueue completed reply");
+        }
     }
 }

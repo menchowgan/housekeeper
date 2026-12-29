@@ -546,6 +546,32 @@ class AssistantTest {
         call("GET",url,"",404);
     }
 
+    @Test void incrementalHistory() throws Exception {
+        call("POST","auth/register",first.replace("alice","incremental"),201);
+        String path="assistant/sessions";
+        String id=call("POST",path,"{\"provider\":\"custom\"}",201).get("id").asString();
+        String url=path+"/"+id;
+        db.update("UPDATE assistant_sessions SET title='original',turns=? WHERE id=?", """
+                [{"question":"original","answer":"legacy","inventory":false}]
+                """,id);
+        assertEquals("legacy",call("GET",url,"",200).at("/turns/0/answer").asString());
+        String append="""
+                {"revision":0,"from":1,"turns":[{"question":"next","answer":"ok","inventory":false}]}
+                """;
+        call("PUT",url,append.replace(":1,",":2,"),409);
+        call("PUT",url,append,204);
+        call("PUT",url,append,409);
+        assertEquals("[]",db.queryForObject("SELECT turns FROM assistant_sessions WHERE id=?",String.class,id));
+        call("PUT",url,append.replace(":0,",":1,").replace("ok","confirmed"),204);
+        var history=call("GET",url,"",200).path("turns");
+        assertEquals(2,history.size());
+        assertEquals("legacy",history.at("/0/answer").asString());
+        assertEquals("confirmed",history.at("/1/answer").asString());
+        assertEquals("original",call("GET",path+"?provider=custom","",200).at("/0/title").asString());
+        call("DELETE",url,"",204);
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM assistant_turns WHERE session_id=?",Integer.class,id));
+    }
+
     @Test void accountAndChat() throws Exception {
         call("GET","assistant/settings","",401);
         call("POST","assistant/chat",chat,401);

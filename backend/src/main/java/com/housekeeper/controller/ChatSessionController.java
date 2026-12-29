@@ -33,7 +33,7 @@ public class ChatSessionController {
     record Digest(@NotBlank @Size(max=1600) String text, @Positive int covered, boolean inventory, boolean partial) {}
     record Turn(@NotBlank @Size(max=16000) String question, @NotBlank String answer,
                 @NotNull Boolean inventory, AssistantService.Usage usage, @Valid Digest digest) {}
-    record Update(@PositiveOrZero long revision, @NotNull List<@NotNull @Valid Turn> turns, Boolean extract) {}
+    record Update(@PositiveOrZero long revision, @NotNull List<@NotNull @Valid Turn> turns, Boolean extract, @PositiveOrZero Integer from) {}
 
     @GetMapping
     List<Summary> list(@RequestParam String provider) {
@@ -58,29 +58,64 @@ public class ChatSessionController {
                 """,Integer.class,id,account.id());
     }
 
-    @GetMapping("/{id}")
-    History get(@PathVariable String id) {
-        return db.query("SELECT revision,turns FROM assistant_sessions WHERE id=? AND owner_id=?",
-                (rs, n) -> new History(rs.getLong(1), json.readTree(rs.getString(2))), id, account.id())
+    private History history(String id, boolean lock) {
+        return db.query("SELECT revision,turns FROM assistant_sessions WHERE id=? AND owner_id=?"
+                + (lock ? " FOR UPDATE" : ""),
+                (rs,n) -> new History(rs.getLong(1),json.readTree(rs.getString(2))), id,account.id())
                 .stream().findFirst().orElseThrow(ResourceNotFoundException::new);
+    }
+
+    private JsonNode tail(String id,int from) {
+        return json.valueToTree(db.query("""
+                SELECT body FROM assistant_turns WHERE session_id=? AND turn_no>=? ORDER BY turn_no
+                """,(rs,n)->json.readTree(rs.getString(1)),id,from));
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly=true)
+    @GetMapping("/{id}")
+    public History get(@PathVariable String id) {
+        var h=history(id,false);
+        return h.turns().isEmpty()?new History(h.revision(),tail(id,0)):h;
+    }
+
+    private void insert(String id,int start,JsonNode turns,int length) {
+        var batch=new ArrayList<Object[]>();
+        for(int i=0;i<length;i++) {
+            batch.add(new Object[]{id,start+i,json.writeValueAsString(turns.get(i))});
+            if(batch.size()==100 || i==length-1) {
+                db.batchUpdate("INSERT INTO assistant_turns(session_id,turn_no,body) VALUES(?,?,?)",batch);
+                batch.clear();
+            }
+        }
     }
 
     @org.springframework.transaction.annotation.Transactional
     @PutMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void save(@PathVariable String id, @Valid @RequestBody Update input) {
-        History previous;
-        try { previous = get(id); }
+        History h;
+        try { h=history(id,true); }
         catch (ResourceNotFoundException missing) { throw new ResponseStatusException(HttpStatus.CONFLICT); }
-        String question = input.turns().isEmpty() ? "" : input.turns().getFirst().question();
-        String title = question.substring(0, question.offsetByCodePoints(0, Math.min(60, question.codePointCount(0, question.length()))));
-        int count = db.update("""
-                UPDATE assistant_sessions SET title=?, turns=?, revision=revision+1, updated_at=CURRENT_TIMESTAMP(6)
-                WHERE id=? AND owner_id=? AND revision=?
-                """, title, json.writeValueAsString(input.turns()), id, account.id(), input.revision());
-        if (count == 0) throw new ResponseStatusException(HttpStatus.CONFLICT);
-        facts.sync(id,previous.turns(),json.valueToTree(input.turns()),Boolean.TRUE.equals(input.extract()));
-        if (input.turns().isEmpty()) vectors.remove(account.id(),id,0);
+        if(h.revision()!=input.revision()) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        int from=input.from()==null?0:input.from();
+        // Convert legacy history once, under the same row lock as revision checking.
+        if(!h.turns().isEmpty()) insert(id,0,h.turns(),h.turns().size());
+        if(from>0 && !Boolean.TRUE.equals(db.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM assistant_turns WHERE session_id=? AND turn_no=?)",
+                Boolean.class,id,from-1))) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        var before=tail(id,from);
+        JsonNode after=json.valueToTree(input.turns());
+        if(!before.isEmpty()) db.update("DELETE FROM assistant_turns WHERE session_id=? AND turn_no>=?",id,from);
+        insert(id,from,after,after.size());
+        String question=input.turns().isEmpty()?"":input.turns().getFirst().question();
+        String title=from==0?question.substring(0,question.offsetByCodePoints(0,
+                Math.min(60,question.codePointCount(0,question.length())))):null;
+        db.update("""
+                UPDATE assistant_sessions SET title=COALESCE(?,title), turns='[]', revision=revision+1,
+                updated_at=CURRENT_TIMESTAMP(6) WHERE id=? AND owner_id=?
+                """,title,id,account.id());
+        facts.sync(id,from,before,after,Boolean.TRUE.equals(input.extract()));
+        if(from==0 && after.isEmpty()) vectors.remove(account.id(),id,0);
     }
 
     @org.springframework.transaction.annotation.Transactional

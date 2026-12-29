@@ -49,16 +49,26 @@ public class ItemService {
     }
 
     public List<Item> createBatch(List<StockEntry> entries) {
-        var saved = new java.util.ArrayList<Item>();
-        for (var entry : entries) {
-            Item item = insert(entry.input());
-            // Furniture may have moved since the user reviewed the draft.
-            if (!entry.roomId().equals(item.roomId()))
-                throw new org.springframework.web.server.ResponseStatusException(
-                        org.springframework.http.HttpStatus.CONFLICT, "Furniture location changed");
-            saved.add(item);
+        var roomIds=new java.util.TreeSet<Long>();
+        var furnitureIds=new java.util.TreeSet<Long>();
+        for (var entry:entries) {
+            roomIds.add(entry.roomId());
+            if (entry.furnitureId()!=null) furnitureIds.add(entry.furnitureId());
         }
-        events.emit(ITEM_ADDED, saved.size());
+        var furniture=plans.lockFurniture(furnitureIds);
+        if (mapper.lockRooms(account.id(),roomIds).size()!=roomIds.size()) throw new ResourceNotFoundException();
+        var rows=new java.util.ArrayList<ItemMapper.BatchRow>();
+        for (var entry:entries) {
+            var place=furniture.get(entry.furnitureId());
+            if (place!=null && place.roomId()!=null && !entry.roomId().equals(place.roomId()))
+                throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.CONFLICT,"Furniture location changed");
+            rows.add(new ItemMapper.BatchRow(entry.input()));
+        }
+        mapper.insertLocated(account.id(),rows);
+        var saved=mapper.inserted(account.id(),rows);
+        if (saved.size()!=rows.size()) throw new IllegalStateException("Missing batch items");
+        events.emit(ITEM_ADDED,saved.size());
         return saved;
     }
 

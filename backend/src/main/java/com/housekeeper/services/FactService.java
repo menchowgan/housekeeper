@@ -68,14 +68,14 @@ public class FactService {
     }
 
     // Only append new turns. Re-saving an answer or confirming an inventory change is not a new memory.
-    public void sync(String session, JsonNode before, JsonNode after, boolean enabled) {
+    public void sync(String session, int offset, JsonNode before, JsonNode after, boolean enabled) {
         int first=0;
         while(first<before.size() && first<after.size()
                 && before.get(first).path("question").equals(after.get(first).path("question"))
                 && before.get(first).path("inventory").equals(after.get(first).path("inventory"))) first++;
-        if(first<before.size()) detach(session,first,false);
+        if(first<before.size()) detach(session,offset+first,false);
         for(int i=first;i<after.size();i++)
-            enqueue(session,i,after.get(i),enabled,false);
+            enqueue(session,offset+i,after.get(i),enabled,false);
     }
     private void enqueue(String session,int i,JsonNode turn,boolean enabled,boolean legacyImport) {
         db.update("""
@@ -96,12 +96,16 @@ public class FactService {
         return tx.execute(status->{
             int count=0;
             var sessions=db.queryForList("""
-                    SELECT id FROM assistant_sessions WHERE owner_id=? AND provider=? AND turns <> '[]'
+                    SELECT id FROM assistant_sessions WHERE owner_id=? AND provider=? AND (turns <> '[]'
+                    OR EXISTS (SELECT 1 FROM assistant_turns t WHERE t.session_id=assistant_sessions.id))
                     ORDER BY updated_at DESC LIMIT 60 FOR UPDATE
                     """,String.class,owner,provider);
             for(String id:sessions) {
                 var existing=new HashSet<>(db.queryForList("SELECT turn_no FROM assistant_facts WHERE session_id=?",Integer.class,id));
                 var turns=json.readTree(db.queryForObject("SELECT turns FROM assistant_sessions WHERE id=?",String.class,id));
+                if(turns.isEmpty()) turns=json.valueToTree(db.query(
+                        "SELECT body FROM assistant_turns WHERE session_id=? ORDER BY turn_no",
+                        (r,n)->json.readTree(r.getString(1)),id));
                 for(int i=turns.size()-1;i>=0;i--) if(!existing.contains(i)){
                     enqueue(id,i,turns.get(i),true,true);
                     if(++count==100) return count;
@@ -124,10 +128,11 @@ public class FactService {
     }
 
     boolean processNext() {
-        var jobs=db.query("SELECT f.id,s.owner_id,s.provider,s.id,f.turn_no,s.turns"+JOIN+
+        var jobs=db.query("SELECT f.id,s.owner_id,s.provider,s.id,f.turn_no,s.turns,t.body"+JOIN+
+                " LEFT JOIN assistant_turns t ON t.session_id=s.id AND t.turn_no=f.turn_no"+
                 " WHERE f.state='pending' ORDER BY f.id LIMIT 1",(r,n)->new Job(
                 r.getLong(1),r.getLong(2),r.getString(3),r.getString(4),r.getInt(5),
-                json.readTree(r.getString(6)).path(r.getInt(5)).path("question").asString("").strip()));
+                (r.getString(7)==null?json.readTree(r.getString(6)).path(r.getInt(5)):json.readTree(r.getString(7))).path("question").asString("").strip()));
         if(jobs.isEmpty()) return false;
         Job job=jobs.getFirst();
         try {

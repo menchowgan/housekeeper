@@ -277,3 +277,23 @@ CREATE TABLE IF NOT EXISTS plugin_activity (
     PRIMARY KEY (owner_id,topic),
     FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS assistant_turns (
+    session_id CHAR(36) NOT NULL,
+    turn_no INT NOT NULL,
+    body LONGTEXT NOT NULL,
+    PRIMARY KEY (session_id,turn_no),
+    FOREIGN KEY (session_id) REFERENCES assistant_sessions(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS plugin_jobs (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    owner_id BIGINT NOT NULL,
+    plugin_id VARCHAR(48) NOT NULL,
+    event_kind VARCHAR(64) NOT NULL,
+    affected INT NOT NULL,
+    attempts INT NOT NULL DEFAULT 0,
+    available_ms BIGINT NOT NULL,
+    INDEX idx_plugin_ready (available_ms,id),
+    FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+);

@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/reminders")
+@org.springframework.transaction.annotation.Transactional
 public class ReminderController {
     private final PluginEvents events;
     private final JdbcTemplate db;

@@ -16,13 +16,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class FloorPlanService {
+    private final org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate jdbc;
     private final CurrentAccount account;
     private final FloorPlanMapper plans;
     private final FloorPlanElementMapper elements;
     private final RoomMapper rooms;
     private final ItemMapper items;
 
-    public FloorPlanService(CurrentAccount account, FloorPlanMapper plans, FloorPlanElementMapper elements, RoomMapper rooms, ItemMapper items) {
+    public FloorPlanService(CurrentAccount account, FloorPlanMapper plans, FloorPlanElementMapper elements, RoomMapper rooms, ItemMapper items, org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate jdbc) {
+        this.jdbc=jdbc;
         this.account = account;
         this.plans = plans;
         this.elements = elements;
@@ -106,16 +108,54 @@ public class FloorPlanService {
         return null;
     }
 
-    public List<Furniture> furniture() {
-        List<Furniture> result = new ArrayList<>();
-        for (var plan : list()) {
-            var shapes = elements.list(plan.id);
-            var areas = roomAreas(shapes);
-            for (var e : shapes) {
-                if (named(e)) result.add(new Furniture(e.furnitureId(), e.label().strip(),
-                        plan.id, plan.name, containingRoom(e, areas)));
-            }
+    private record Part(long plan,String name,FloorPlanElement shape) {}
+
+    // Read all relevant room polygons and furniture together. Lock plans in a stable order
+    // for batches so a concurrent layout edit cannot move a requested cabinet mid-insert.
+    private List<Furniture> furniture(Set<Long> requested) {
+        var params=new HashMap<String,Object>();
+        params.put("owner",account.id());
+        String restrict="";
+        if (requested!=null) {
+            if (requested.isEmpty()) return List.of();
+            params.put("ids",requested);
+            var ids=jdbc.queryForList("""
+                SELECT p.id FROM floor_plans p
+                JOIN floor_plan_elements e ON e.floor_plan_id=p.id
+                WHERE p.owner_id=:owner AND e.id IN (:ids) AND e.element_type='FURNITURE'
+                ORDER BY p.id FOR UPDATE
+                """,params,Long.class);
+            if (ids.size()!=requested.size()) throw new ResourceNotFoundException();
+            params.put("plans",new LinkedHashSet<>(ids));
+            restrict=" AND p.id IN (:plans) AND (e.room_id IS NOT NULL OR e.id IN (:ids))";
         }
+        var rows=jdbc.query("""
+            SELECT p.id,p.name,e.room_id,e.element_type,e.x,e.y,e.width,e.height,e.label,e.points,e.id
+            FROM floor_plans p JOIN floor_plan_elements e ON e.floor_plan_id=p.id
+            WHERE p.owner_id=:owner AND (e.room_id IS NOT NULL OR e.element_type='FURNITURE')
+            """+restrict+" ORDER BY p.id,e.z_index"+(requested!=null?" FOR UPDATE":""),params,
+            (r,n)->new Part(r.getLong(1),r.getString(2),new FloorPlanElement(
+                    r.getObject(3,Long.class),r.getString(4),r.getInt(5),r.getInt(6),r.getInt(7),r.getInt(8),
+                    null,null,r.getString(9),r.getString(10),r.getLong(11),null,null)));
+        Map<Long,List<FloorPlanElement>> groups=new LinkedHashMap<>();
+        for (var row:rows) groups.computeIfAbsent(row.plan(),k->new ArrayList<>()).add(row.shape());
+        var areas=new HashMap<Long,Map<Long,Area>>();
+        groups.forEach((key,shapes)->areas.put(key,roomAreas(shapes)));
+        var result=new ArrayList<Furniture>();
+        for (var row:rows) {
+            var e=row.shape();
+            if (named(e)) result.add(new Furniture(e.furnitureId(),e.label().strip(),
+                    row.plan(),row.name(),containingRoom(e,areas.get(row.plan()))));
+        }
+        return result;
+    }
+
+    public List<Furniture> furniture() { return furniture(null); }
+
+    public Map<Long,Furniture> lockFurniture(Set<Long> ids) {
+        Map<Long,Furniture> result=new HashMap<>();
+        for (var f:furniture(ids)) result.put(f.id(),f);
+        if (!result.keySet().equals(ids)) throw new ResourceNotFoundException();
         return result;
     }
 

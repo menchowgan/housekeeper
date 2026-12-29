@@ -16,6 +16,65 @@ public interface ItemMapper {
         LEFT JOIN floor_plan_elements e ON e.id=f.furniture_id
         """;
 
+    final class BatchRow {
+        public Long id;
+        public final ItemInput item;
+        public BatchRow(ItemInput item) { this.item=item; }
+    }
+
+    @Select("""
+        <script>
+        SELECT id FROM rooms WHERE owner_id=#{owner} AND id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY id FOR UPDATE
+        </script>
+        """)
+    List<Long> lockRooms(@Param("owner") long owner,@Param("ids") java.util.Set<Long> ids);
+
+    @Insert("""
+        <script>
+        INSERT INTO items(owner_id,name,description,image_url,quantity,expires_on) VALUES
+        <foreach collection="rows" item="r" separator=",">
+        (#{owner},#{r.item.name},#{r.item.description},#{r.item.imageUrl},#{r.item.quantity},#{r.item.expiresOn})
+        </foreach>
+        </script>
+        """)
+    @Options(useGeneratedKeys=true,keyProperty="rows.id",keyColumn="id")
+    void insertBatch(@Param("owner") long owner,@Param("rows") List<BatchRow> rows);
+
+    @Insert("""
+        <script>
+        INSERT INTO room_items(item_id,room_id) VALUES
+        <foreach collection="rows" item="r" separator=",">(#{r.id},#{r.item.roomId})</foreach>
+        </script>
+        """)
+    void bindRooms(@Param("rows") List<BatchRow> rows);
+
+    @Insert("""
+        <script>
+        INSERT INTO furniture_items(item_id,furniture_id) VALUES
+        <foreach collection="rows" item="r" separator=",">(#{r.id},#{r.item.furnitureId})</foreach>
+        </script>
+        """)
+    void bindFurniture(@Param("rows") List<BatchRow> rows);
+
+    default void insertLocated(long owner,List<BatchRow> rows) {
+        insertBatch(owner,rows);
+        if(rows.stream().anyMatch(row->row.id==null)) throw new IllegalStateException("Missing item keys");
+        var located=rows.stream().filter(r->r.item.roomId()!=null).toList();
+        var stored=rows.stream().filter(r->r.item.furnitureId()!=null).toList();
+        if(!located.isEmpty()) bindRooms(located);
+        if(!stored.isEmpty()) bindFurniture(stored);
+    }
+
+    @Select("<script>"+ITEM+"""
+        WHERE i.owner_id=#{owner} AND i.id IN
+        <foreach collection="rows" item="r" open="(" separator="," close=")">#{r.id}</foreach>
+        ORDER BY i.id
+        </script>
+        """)
+    List<Item> inserted(@Param("owner") long owner,@Param("rows") List<BatchRow> rows);
+
     @Select(ITEM + " WHERE i.owner_id=#{owner} AND (#{roomId} IS NULL OR r.room_id=#{roomId}) "
             + "AND (#{furnitureId} IS NULL OR f.furniture_id=#{furnitureId}) ORDER BY i.id DESC")
     List<Item> items(@Param("owner") long owner, @Param("roomId") Long roomId,

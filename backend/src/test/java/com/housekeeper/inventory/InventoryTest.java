@@ -87,9 +87,24 @@ class InventoryTest {
         assertEquals(0,request("GET","reminders","",200).size());
     }
 
+    @org.springframework.beans.factory.annotation.Autowired org.springframework.transaction.PlatformTransactionManager manager;
+    @org.springframework.beans.factory.annotation.Autowired com.housekeeper.services.PluginRegistry registry;
+
+    private JsonNode awaitRuns(String path,int expected) throws Exception {
+        long deadline=System.nanoTime()+8_000_000_000L;
+        JsonNode result;
+        do {
+            result=request("GET",path,"",200);
+            if(result.size()>=expected) return result;
+            Thread.sleep(80);
+        } while(System.nanoTime()<deadline);
+        fail("Timed out waiting for plugin runs: "+result);
+        return result;
+    }
+
     @Test void pluginEvents() throws Exception {
         String login="{\"username\":\"plugin-test\",\"password\":\"test-pass\"}";
-        request("POST","auth/register",login,201);
+        long owner=request("POST","auth/register",login,201).path("id").asLong();
         String plugin="plugins/activity", logs=plugin+"/runs";
         String config="{\"enabled\":true,\"topics\":[\"STOCK\"]}";
         assertFalse(activity().path("enabled").asBoolean());
@@ -100,25 +115,31 @@ class InventoryTest {
         request("PUT","plugins/failing",config.replace("STOCK","ROOMS"),400);
         request("PUT","plugins/failing",config,204);
         request("PUT",plugin,config,204);
+        new org.springframework.transaction.support.TransactionTemplate(manager).executeWithoutResult(tx->{
+            registry.dispatch(new PluginEvent(owner,PluginEvent.Kind.ITEM_ADDED,42));
+            assertEquals(2,db.queryForObject("SELECT COUNT(*) FROM plugin_jobs WHERE owner_id=?",Integer.class,owner));
+            tx.setRollbackOnly();
+        });
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM plugin_jobs WHERE owner_id=?",Integer.class,owner));
         request("POST","rooms","{\"name\":\"Hall\"}",201);
         assertEquals(0,request("GET",logs,"",200).size());
         long b=request("POST","items",body,201).path("id").asLong();
         request("POST","items/batch-delete","{\"ids\":["+a+",999999]}",404);
-        assertEquals(1,request("GET",logs,"",200).size());
+        assertEquals(1,awaitRuns(logs,1).size());
         request("POST","items/batch-delete","{\"ids\":["+a+","+b+"]}",204);
-        var runs=request("GET",logs,"",200);
+        var runs=awaitRuns(logs,2);
         assertEquals(2,runs.size());
         assertEquals("ITEM_REMOVED",runs.get(0).path("kind").asString());
         assertEquals(2,runs.get(0).path("count").asInt());
         assertTrue(runs.get(0).path("succeeded").asBoolean());
-        var failures=request("GET","plugins/failing/runs","",200);
+        var failures=awaitRuns("plugins/failing/runs",2);
         assertEquals(2,failures.size());
         assertFalse(failures.get(0).path("succeeded").asBoolean());
         assertEquals(0,request("GET","items","",200).size());
         assertEquals(3,activity().at("/totals/STOCK").asInt());
         request("PUT",plugin,config.replace("STOCK","REMINDERS"),204);
         request("POST","reminders","{\"content\":\"Private reminder\"}",204);
-        var withReminder=request("GET",logs,"",200);
+        var withReminder=awaitRuns(logs,3);
         assertFalse(withReminder.toString().contains("Private reminder"));
         assertEquals("REMINDER_CREATED",withReminder.get(0).path("kind").asString());
         request("PUT",plugin,config.replace("true","false"),204);
@@ -324,6 +345,16 @@ class InventoryTest {
         assertEquals("CABINET",plan.get("elements").get(2).get("furnitureStyle").asString());
         long key = plan.get("elements").get(2).get("furnitureId").asLong();
         assertEquals(kitchen,request("GET","floor-plans/furniture","",200).get(0).get("roomId").asLong());
+        String batch="""
+            {"items":[{"name":"A","roomId":%d,"quantity":2,"furnitureId":%d},
+                      {"name":"B","roomId":%d,"quantity":3,"furnitureId":%d}]}
+            """;
+        request("POST","items/batch",batch.formatted(kitchen,key,pantry,key),409);
+        assertTrue(request("GET","items","",200).isEmpty());
+        var saved=request("POST","items/batch",batch.formatted(kitchen,key,kitchen,key),201);
+        assertEquals("A",saved.at("/0/name").asString());
+        assertEquals(key,saved.at("/1/furnitureId").asLong());
+        request("POST","items/batch-delete","{\"ids\":["+saved.at("/0/id")+","+saved.at("/1/id")+"]}",204);
         String body = "{\"name\":\"Tea\",\"furnitureId\":"+key+"}";
         var tea = request("POST","items",body,201);
         String item = "items/"+tea.get("id").asLong();
