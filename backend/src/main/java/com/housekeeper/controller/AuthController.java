@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@Access(Access.Level.BASIC)
 @RequestMapping("/api/auth")
 public class AuthController {
     private final UserService users;

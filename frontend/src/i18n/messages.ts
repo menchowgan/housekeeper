@@ -1,4 +1,16 @@
 export const messages = {
+  '家庭概览、物品与到期筛选、分区、平面图、导入导出': {
+    en: 'Overview, items and expiry filters, rooms, floor plans, imports and exports',
+    fr: 'Aperçu, objets et dates limites, pièces, plans, import et export',
+  },
+  '普通用户权限，加 AI 助手与设置、个人插件、自定义提醒': {
+    en: 'User access plus AI chat and settings, personal plugins and custom reminders',
+    fr: 'Droits utilisateur, assistant IA et réglages, extensions personnelles et rappels personnalisés',
+  },
+  '会员权限，加用户管理和系统监控': {
+    en: 'Member access plus user management and system monitoring',
+    fr: 'Droits membre, gestion des utilisateurs et suivi système',
+  },
   '系统监控': { en: 'System monitor', fr: 'Suivi système' },
   '当前后端实例 · 每 10 秒采样': { en: 'Current backend instance · Sampled every 10 seconds', fr: 'Instance actuelle · Mesure toutes les 10 secondes' },
   '进程 CPU': { en: 'Process CPU', fr: 'CPU du processus' },

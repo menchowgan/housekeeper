@@ -1,5 +1,5 @@
 import { ref, computed, watch } from 'vue'
-import { account } from './account'
+import { account, canUseAI } from './account'
 import { request } from '../api/client'
 import { notify } from '../composables/feedback'
 import { t } from '../i18n'
@@ -15,6 +15,7 @@ export const isDue = (r: Reminder) => !!r.remindAt && Date.parse(r.remindAt + '+
 export const hasReminders = computed(() => reminders.value.some((r) => !r.remindAt || isDue(r)))
 let revision = 0
 export async function refreshReminders() {
+  if (!canUseAI.value) return
   const seq = ++revision
   try {
     const rows = await request<Reminder[]>('/reminders')
@@ -32,7 +33,7 @@ export async function completeReminder(id: number) {
   reminders.value = reminders.value.filter((r) => r.id !== id)
 }
 watch(
-  () => account.value?.id,
+  () => canUseAI.value ? account.value?.id : undefined,
   (id, _, cleanup) => {
     revision++
     reminders.value = []

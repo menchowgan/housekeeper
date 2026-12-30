@@ -9,7 +9,8 @@ import AppSelect from './components/AppSelect.vue'
 import { t, locale, dark, type Message } from './i18n'
 
 import { useRouter, useRoute } from 'vue-router'
-import { pages } from './router'
+import { canUseAI } from './stores/account'
+import { pages, canVisit } from './router'
 import AppIcon from './components/AppIcon.vue'
 import { hasReminders } from './stores/reminders'
 import { load, due, rooms, items, furniture } from './stores/house'
@@ -65,7 +66,7 @@ watchEffect((cleanup) => {
   })
 })
 const visiblePages = computed(() =>
-  pages.filter((page) => !page.path.startsWith('/admin/') || account.value?.role === 'ADMIN'),
+  pages.filter((page) => canVisit(page.meta.access)),
 )
 watch(
   account,
@@ -84,7 +85,7 @@ const router = useRouter(),
 watch(
   () => account.value?.role,
   (role) => {
-    if (role && role !== 'ADMIN' && route.path.startsWith('/admin/')) router.replace('/')
+    if (role && route.meta.access && !canVisit(route.meta.access)) void router.replace('/')
   },
 )
 const config = useSubmit()
@@ -92,7 +93,7 @@ watch(
   () => route.name,
   (name) => {
     menuOpen.value = false
-    if ((name === 'assistant' || name === 'settings') && account.value && !settings.value)
+    if ((name === 'assistant' || name === 'settings') && canUseAI.value && !settings.value)
       config.run(() => configure())
   },
   { immediate: true },
@@ -246,7 +247,7 @@ watchEffect(() => {
       @changed="passwordChanged"
     />
     <main>
-      <div :class="{ wrap: route.name !== 'settings' }">
+      <div v-if="canVisit(route.meta.access)" :class="{ wrap: route.name !== 'settings' }">
         <RouterView v-if="route.path.startsWith('/admin/')" />
         <template v-else-if="route.name === 'assistant' || route.name === 'settings'">
           <RouterView v-if="settings" :key="account?.id" />

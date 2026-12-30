@@ -7,6 +7,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { items, rooms, due, days, total } from '../stores/house'
 import InventoryPage from '../components/InventoryPage.vue'
 import BatchDelete from '../components/BatchDelete.vue'
+import { canUseAI } from '../stores/account'
 import ReminderList from '../components/ReminderList.vue'
 import ItemList from '../components/ItemList.vue'
 const route = useRoute(),
@@ -43,7 +44,7 @@ const filtered = computed(() => {
   >
     <template #actions><BatchDelete kind="items" :rows="filtered" /></template>
     <template #default="{ edit }">
-      <ReminderList v-if="expiry" />
+      <ReminderList v-if="expiry && canUseAI" />
       <section class="card section">
         <div class="filters">
           <AppSelect

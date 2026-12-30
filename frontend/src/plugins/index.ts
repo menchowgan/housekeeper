@@ -1,5 +1,5 @@
 import { computed, watch, type Component } from 'vue'
-import { account } from '../stores/account'
+import { account, canUseAI } from '../stores/account'
 import { preference } from '../stores/assistantPreferences'
 import type { Message } from '../i18n'
 import { conversation } from './conversation'
@@ -28,7 +28,7 @@ function invoke(fn: () => void) {
 }
 export const plugins = catalog.map((plugin) => {
   const pref = preference(() => 'hk.plugin.' + plugin.id + '.' + account.value?.id, false)
-  const enabled = computed(() => plugin.available && !!account.value && pref.value.value)
+  const enabled = computed(() => plugin.available && canUseAI.value && pref.value.value)
   watch([enabled, () => account.value?.id], () => invoke(plugin.stop), { flush: 'sync' })
   return { ...plugin, enabled, setEnabled: pref.set }
 })

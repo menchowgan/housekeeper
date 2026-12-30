@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
+@Access(Access.Level.BASIC)
 @RequestMapping("/api")
 public class RoomController {
     private final RoomService service;

@@ -13,6 +13,7 @@ import tools.jackson.databind.ObjectMapper;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
+@Access(Access.Level.MEMBER)
 @RequestMapping("/api/assistant")
 public class AssistantController {
     private final PluginEvents events;

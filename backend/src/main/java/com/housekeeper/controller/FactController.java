@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
+@Access(Access.Level.MEMBER)
 @RequestMapping("/api/assistant/memories")
 public class FactController {
     private final CurrentAccount account;

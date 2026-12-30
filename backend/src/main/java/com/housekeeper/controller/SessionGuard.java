@@ -35,6 +35,12 @@ public class SessionGuard implements WebMvcConfigurer, HandlerInterceptor {
             response.setStatus(401);
             return false;
         }
+        response.setHeader("X-Account-Role",user.role());
+        if (!Access.Policy.permits(handler,user.role())) {
+            response.setHeader("X-Access-Denied","role");
+            response.setStatus(403);
+            return false;
+        }
         account.bind(user);
         return true;
     }

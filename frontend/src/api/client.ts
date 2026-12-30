@@ -12,6 +12,7 @@ export async function request<T = void>(
     failure?: (stage: string, ms: number, status?: number) => void
   },
 ): Promise<T> {
+  const initialRole = account.value?.role
   const headers = new Headers({ Accept: 'application/json' })
   if (stream) {
     headers.set('Accept', 'application/x-ndjson, application/json')
@@ -31,6 +32,14 @@ export async function request<T = void>(
   })
   if (!path.startsWith('/auth/') && accountId !== account.value?.id)
     throw new Error(t('会话已过期，请重新登录'))
+  const role = res.headers.get('X-Account-Role')
+  const current = account.value
+  if (
+    current && current.id === accountId && current.role === initialRole &&
+    (role === 'USER' || role === 'MEMBER' || role === 'ADMIN')
+  ) current.role = role
+  if (res.status === 403 && res.headers.get('X-Access-Denied') === 'role')
+    throw new Error(t('没有操作权限'))
   if (!res.ok) {
     if (stream && res.headers.has('X-Chat-Stage'))
       stream.failure?.(

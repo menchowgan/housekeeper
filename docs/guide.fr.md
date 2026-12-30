@@ -4,6 +4,10 @@
 
 Pour découvrir le site, suivez l’exemple des deux briques de lait. Si vous disposez déjà de fichiers exportés, consultez directement la section [Transférer vos données](#transférer-vos-données) avant de saisir des objets.
 
+## Rôles
+
+Les nouveaux utilisateurs disposent de la vue d’ensemble, des objets, du filtrage par date limite, des pièces, des plans et des transferts JSON. Les membres ont aussi accès à l’assistant IA, à ses réglages, aux rappels personnalisés et à toutes leurs extensions. Les administrateurs peuvent en plus gérer les utilisateurs et surveiller le système. Le changement de rôle prend effet à la requête suivante et conserve les données du compte.
+
 ## Premiers pas
 
 Ouvrez l’adresse fournie par votre administrateur. Connectez-vous ou choisissez **Inscription**. Chaque compte possède son propre inventaire, ses plans et ses réglages IA. La barre supérieure permet de changer de langue et de thème. La **Vue d’ensemble** présente le stock, les derniers ajouts et les échéances. Vous pouvez gérer votre inventaire sans configurer l’IA.

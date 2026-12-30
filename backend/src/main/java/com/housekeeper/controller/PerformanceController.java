@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@Access(Access.Level.ADMIN)
 public class PerformanceController {
     private final CurrentAccount account;
     private final PerformanceMonitor monitor;

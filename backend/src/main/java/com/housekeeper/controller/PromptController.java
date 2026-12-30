@@ -7,6 +7,7 @@ import java.util.Map;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
+@Access(Access.Level.MEMBER)
 @RequestMapping("/api/assistant/presets")
 public class PromptController {
     private final CurrentAccount account;

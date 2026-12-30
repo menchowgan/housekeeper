@@ -20,6 +20,7 @@ class PerformanceTest {
     @Value("${local.server.port}") int port;
     @Autowired InventoryTools tools;
     @Autowired PerformanceMonitor monitor;
+    @Autowired UserService users;
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper json;
     private final HttpClient client=HttpClient.newBuilder()
@@ -99,6 +100,7 @@ class PerformanceTest {
         assertEquals(30,send("items/batch",batch).size());
         long sql=statements()-before;
         assertEquals(configs,settingsQueries());
+        users.assignRole(0,owner,"MEMBER");
         String path="assistant/sessions/"+send("assistant/sessions",Map.of("provider","custom")).path("id").asString();
         var turn=Map.of("question","hello","answer","x".repeat(1024),"inventory",false);
         send(path,Map.of("revision",0,"turns",Collections.nCopies(100,turn)));

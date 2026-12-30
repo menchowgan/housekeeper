@@ -12,6 +12,7 @@ import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
+@Access(Access.Level.BASIC)
 @RequestMapping("/api/floor-plans")
 public class FloorPlanController {
     private final FloorPlanService service;

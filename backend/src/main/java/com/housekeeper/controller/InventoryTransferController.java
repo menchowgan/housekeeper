@@ -5,6 +5,7 @@ import org.springframework.web.bind.annotation.*;
 import tools.jackson.databind.JsonNode;
 
 @RestController
+@Access(Access.Level.BASIC)
 @RequestMapping("/api/inventory")
 public class InventoryTransferController {
     private final InventoryTransfer service;

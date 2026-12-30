@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
+@Access(Access.Level.MEMBER)
 @RequestMapping("/api/plugins")
 public class PluginController {
     public record Settings(@NotNull Boolean enabled,@NotEmpty Set<@NotNull Topic> topics) {}

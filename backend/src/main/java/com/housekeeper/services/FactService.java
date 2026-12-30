@@ -176,6 +176,7 @@ public class FactService {
     boolean processNext() {
         var jobs=db.query("SELECT f.id,s.owner_id,s.provider,s.id,f.turn_no,s.turns,t.body"+JOIN+
                 " LEFT JOIN assistant_turns t ON t.session_id=s.id AND t.turn_no=f.turn_no"+
+                " JOIN users u ON u.id=s.owner_id AND u.status='ACTIVE' AND u.role IN ('MEMBER','ADMIN')"+
                 " WHERE f.state='pending' ORDER BY f.id LIMIT 1",(r,n)->new Job(
                 r.getLong(1),r.getLong(2),r.getString(3),r.getString(4),r.getInt(5),
                 (r.getString(7)==null?json.readTree(r.getString(6)).path(r.getInt(5)):json.readTree(r.getString(7))).path("question").asString("").strip()));

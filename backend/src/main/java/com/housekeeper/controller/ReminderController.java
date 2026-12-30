@@ -13,6 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
+@Access(Access.Level.MEMBER)
 @RequestMapping("/api/reminders")
 @org.springframework.transaction.annotation.Transactional
 public class ReminderController {

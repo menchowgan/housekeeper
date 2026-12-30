@@ -1,8 +1,8 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { t } from '../i18n'
 import { request } from '../api/client'
 
-import { account, type Account } from './account'
+import { account, canUseAI, type Account } from './account'
 export { account }
 const changes =
   typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('housekeeper-session') : null
@@ -101,7 +101,12 @@ export async function authenticate(register: boolean, username: string, password
   changes?.postMessage('changed')
 }
 
+watch(canUseAI, (allowed) => {
+  if (!allowed) settings.value = undefined
+}, { flush: 'sync' })
+
 export async function configure(data?: object) {
+  if (!canUseAI.value) return
   const user = account.value
   const result = await request<Settings>(
     '/assistant/settings',
@@ -109,7 +114,7 @@ export async function configure(data?: object) {
     data,
     user?.id,
   )
-  if (user === account.value) settings.value = result
+  if (user === account.value && canUseAI.value) settings.value = result
 }
 
 export function resetSession(logout = false) {

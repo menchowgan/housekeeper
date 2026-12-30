@@ -11,6 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.*;
 
 @RestController
+@Access(Access.Level.MEMBER)
 @RequestMapping("/api/assistant/sessions")
 public class ChatSessionController {
     private final FactService facts;

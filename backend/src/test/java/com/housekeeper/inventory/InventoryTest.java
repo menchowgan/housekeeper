@@ -66,9 +66,47 @@ class InventoryTest {
             request("POST","auth/login",admin,200);
     }
 
+    @org.springframework.beans.factory.annotation.Autowired com.housekeeper.services.UserService users;
+
+    @Test void roleChangesApplyToLiveSession() throws Exception {
+        var user=request("POST","auth/register","""
+            {"username":"role-matrix","password":"test-pass","role":"ADMIN"}
+            """,201);
+        long id=user.path("id").asLong();
+        assertEquals("USER",user.path("role").asString());
+        for(String path:java.util.List.of("items","rooms","floor-plans","inventory/export","floor-plans/export"))
+            request("GET",path,"",200);
+        for(String path:java.util.List.of("assistant/settings","assistant/memories?provider=custom",
+                "assistant/sessions?provider=custom","assistant/presets?provider=custom","plugins","reminders",
+                "admin/users","admin/performance")) request("GET",path,"",403);
+        request("POST","assistant/chat","{}",403);
+        request("PUT","assistant/settings","{}",403);
+        request("POST","assistant/sessions","{}",403);
+        request("POST","reminders","{}",403);
+        request("PUT","plugins/activity","{}",403);
+        users.assignRole(0,id,"MEMBER");
+        request("GET","assistant/settings","",200);
+        var session=request("POST","assistant/sessions","{\"provider\":\"custom\"}",201);
+        String path="assistant/sessions/"+session.path("id").asString();
+        request("GET",path,"",200);
+        request("GET","reminders","",200);
+        request("GET","plugins","",200);
+        request("PUT","admin/users/"+id+"/role","{\"role\":\"ADMIN\"}",403);
+        request("GET","admin/performance","",403);
+        users.assignRole(0,id,"USER");
+        request("GET",path,"",403);
+        request("DELETE",path,"",403);
+        request("GET","items","",200);
+        users.assignRole(0,id,"ADMIN");
+        request("GET",path,"",200);
+        request("GET","plugins","",200);
+        request("GET","admin/users","",200);
+        request("GET","admin/performance","",200);
+    }
+
     @Test void adjustmentsAndReminders() throws Exception {
         String login="{\"username\":\"adjust-test\",\"password\":\"test-pass\"}";
-        request("POST","auth/register",login,201);
+        users.assignRole(0,request("POST","auth/register",login,201).path("id").asLong(),"MEMBER");
         long id=request("POST","items","{\"name\":\"草莓\",\"quantity\":8}",201).path("id").asLong();
         String body="{\"name\":\"草莓\",\"previousQuantity\":8,\"quantity\":5,\"expiresOn\":\"2030-01-10\"}";
         request("POST","items/"+id+"/adjust",body,204);
@@ -105,6 +143,7 @@ class InventoryTest {
     @Test void pluginEvents() throws Exception {
         String login="{\"username\":\"plugin-test\",\"password\":\"test-pass\"}";
         long owner=request("POST","auth/register",login,201).path("id").asLong();
+        users.assignRole(0,owner,"MEMBER");
         String plugin="plugins/activity", logs=plugin+"/runs";
         String config="{\"enabled\":true,\"topics\":[\"STOCK\"]}";
         assertFalse(activity().path("enabled").asBoolean());
@@ -145,7 +184,7 @@ class InventoryTest {
         request("PUT",plugin,config.replace("true","false"),204);
         request("POST","items",body,201);
         assertEquals(3,request("GET",logs,"",200).size());
-        request("POST","auth/register",login.replace("plugin-test","plugin-other"),201);
+        users.assignRole(0,request("POST","auth/register",login.replace("plugin-test","plugin-other"),201).path("id").asLong(),"MEMBER");
         assertEquals(0,request("GET",logs,"",200).size());
         request("DELETE",logs,"",204);
         request("POST","auth/login",login,200);

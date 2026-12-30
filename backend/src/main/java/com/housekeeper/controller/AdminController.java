@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@Access(Access.Level.ADMIN)
 @RequestMapping("/api/admin/users")
 public class AdminController {
     private final CurrentAccount account;

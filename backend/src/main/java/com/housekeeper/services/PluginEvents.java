@@ -14,7 +14,7 @@ public class PluginEvents {
     }
 
     public void emit(PluginEvent.Kind kind, int count) {
-        if (count <= 0) return;
+        if (count <= 0 || !account.memberOrAdmin()) return;
         try {
             publisher.publishEvent(new PluginEvent(account.id(), kind, count));
         } catch (org.springframework.dao.DataAccessException unavailable) {

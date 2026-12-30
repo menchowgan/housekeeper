@@ -2,6 +2,18 @@
 
 [Housekeeper](../README.md) · [User guide](guide.en.md)
 
+## Session permissions
+
+New accounts are always USER. SessionGuard reads the current role for each authenticated request. Missing authentication returns 401. A role denial returns 403 with `X-Access-Denied: role`. The response header `X-Account-Role` lets the client refresh navigation. Client-supplied roles are never trusted.
+
+| Minimum role | Session API |
+| --- | --- |
+| USER | Own account, items, rooms, floor plans, inventory import/export |
+| MEMBER | All of the above, plus `/api/assistant/**`, `/api/reminders/**`, `/api/plugins/**` for the current account |
+| ADMIN | All of the above, plus `/api/admin/users/**` and `/api/admin/performance` |
+
+Roles grant features. Household records and settings remain scoped to their owner. The separate provisioning API at `/api/users` still requires its configured administrator Bearer token. Keep it off the client. The built-in admin recovery rules remain unchanged.
+
 ## Inventory Backend
 
 Wait for MySQL to be ready before starting. Spring Boot runs [schema.sql](../backend/src/main/resources/schema.sql) by default, creating missing tables. On upgrade, the backend also adds ownership columns and account-specific indexes to legacy MySQL tables. Unassigned records stay hidden until ownership is explicitly set.

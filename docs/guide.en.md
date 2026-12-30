@@ -4,6 +4,10 @@
 
 New here? Follow the milk example below. If you already have a backup, skip to [Moving your data](#moving-your-data) before adding anything by hand.
 
+## Roles
+
+New users have access to the overview, items, expiry filters, rooms, floor plans and JSON transfers. Members can also use AI chat and settings, custom reminders and all personal plugins. Administrators can additionally manage users and monitor the system. Change roles in User management. Changes apply to subsequent requests and preserve account data.
+
 ## Getting started
 
 Open the address supplied by your administrator. Sign in or choose **Register**. Each account has its own inventory, floor plans and AI settings. Use the top bar to change the language or theme. **Overview** shows stock totals, recent additions and expiry alerts. You can manage inventory without configuring AI.

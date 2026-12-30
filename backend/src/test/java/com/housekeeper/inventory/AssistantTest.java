@@ -179,6 +179,15 @@ class AssistantTest {
 
     @AfterAll static void stop() { provider.stop(0); }
 
+    @Autowired com.housekeeper.services.UserService users;
+
+    private JsonNode registerMember(String credentials) throws Exception {
+        var registered=call("POST","auth/register",credentials,201);
+        assertEquals("USER",registered.path("role").asString());
+        users.assignRole(0,registered.path("id").asLong(),"MEMBER");
+        return registered;
+    }
+
     private JsonNode call(String method, String path, String data, int status) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/" + path))
                 .header("Content-Type","application/json")
@@ -237,7 +246,7 @@ class AssistantTest {
     }
 
     @Test void optInAndLegacyImport() throws Exception {
-        long owner=call("POST","auth/register",first.replace("alice","legacyowner"),201).get("id").asLong();
+        long owner=registerMember(first.replace("alice","legacyowner")).get("id").asLong();
         String path="assistant/sessions";
         String id=call("POST",path,"{\"provider\":\"custom\"}",201).get("id").asString();
         String turns="""
@@ -254,7 +263,7 @@ class AssistantTest {
     }
 
     @Test void managedMemory() throws Exception {
-        call("POST","auth/register",first.replace("alice","factowner"),201);
+        registerMember(first.replace("alice","factowner"));
         String path="assistant/sessions";
         String session=path+"/"+call("POST",path,"{\"provider\":\"custom\"}",201).get("id").asString();
         String update="""
@@ -275,7 +284,7 @@ class AssistantTest {
         call("PUT",endpoint,"{\"action\":\"pause\",\"version\":1}",204);
         assertEquals("paused",awaitFacts().at("/0/state").asString());
         assertTrue(call("GET","assistant/memories?provider=qwen","",200).isEmpty());
-        call("POST","auth/register",first.replace("alice","factguest"),201);
+        registerMember(first.replace("alice","factguest"));
         assertTrue(awaitFacts().isEmpty());
         call("PUT",endpoint,"{\"action\":\"forget\",\"version\":2}",404);
         call("POST","auth/login",first.replace("alice","factowner"),200);
@@ -305,7 +314,7 @@ class AssistantTest {
     @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named="test.localOllama",matches="true")
     @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="HK_TEST_VECTOR_URL",matches=".+")
     void localRecall() throws Exception {
-        call("POST","auth/register",first.replace("alice","realvector"),201);
+        registerMember(first.replace("alice","realvector"));
         call("PUT","assistant/settings",config,200);
         String path = "assistant/sessions";
         String id = call("POST",path,"{\"provider\":\"custom\"}",201).get("id").asString();
@@ -343,7 +352,7 @@ class AssistantTest {
     @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="HK_TEST_VECTOR_URL",matches=".+")
     @Test void vectorRecall() throws Exception {
         String path = "assistant/sessions";
-        call("POST","auth/register",first.replace("alice","memoryowner"),201);
+        registerMember(first.replace("alice","memoryowner"));
         call("PUT","assistant/settings",config,200);
         String id = call("POST",path,"{\"provider\":\"custom\"}",201).get("id").asString();
         String url = path + "/" + id;
@@ -407,7 +416,7 @@ class AssistantTest {
         call("PUT",save,policy,200);
 
         assertTrue(call("POST",api,query.replace("买什么牛奶","offline"),200).at("/recall/unavailable").asBoolean());
-        call("POST","auth/register",first.replace("alice","memoryother"),201);
+        registerMember(first.replace("alice","memoryother"));
         assertEquals(3,call("GET","assistant/settings","",200).at("/policy/topK").asInt());
         call("PUT","assistant/settings",config,200);
         assertTrue(call("POST",api,query,200).at("/recall/hits").isEmpty());
@@ -442,7 +451,7 @@ class AssistantTest {
     }
 
     @Test void presetLibrary() throws Exception {
-        call("POST","auth/register",first.replace("alice","presetowner"),201);
+        registerMember(first.replace("alice","presetowner"));
         call("PUT","assistant/settings",config,200);
         String root="assistant/presets",query="?provider=custom";
         call("PUT","assistant/prompts"+query,"""
@@ -482,7 +491,7 @@ class AssistantTest {
                 .replaceFirst("\\{","{\"inventory\":true,");
         assertTrue(call("POST",root+"/preview"+query,batch,200).at("/messages/0/content").asString().contains("检查数量"));
         assertFalse(call("POST",root+"/preview"+query,batch.replace("和鸡蛋",""),200).at("/messages/0/content").asString().contains("检查数量"));
-        call("POST","auth/register",first.replace("alice","presetguest"),201);
+        registerMember(first.replace("alice","presetguest"));
         call("PUT","assistant/settings",config,200);
         call("POST","assistant/chat",request,404);
         call("GET",root+"/binding"+query+"&session="+session,"",404);
@@ -494,7 +503,7 @@ class AssistantTest {
     }
 
     @Test void customPrompts() throws Exception {
-        call("POST","auth/register",first.replace("alice","promptowner"),201);
+        registerMember(first.replace("alice","promptowner"));
         call("PUT","assistant/settings",config,200);
         String url="assistant/prompts?provider=custom";
         var original=call("GET",url,"",200);
@@ -512,7 +521,7 @@ class AssistantTest {
         call("POST","assistant/chat",chat,200);
         prompt=sent.get().at("/messages/0/content").asString();
         assertTrue(prompt.contains("按分区展示") && prompt.contains("UI asks for confirmation"));
-        call("POST","auth/register",first.replace("alice","promptguest"),201);
+        registerMember(first.replace("alice","promptguest"));
         assertEquals(original,call("GET",url,"",200));
         call("POST","auth/login",first.replace("alice","promptowner"),200);
         var reset=call("PUT",url,json.writeValueAsString(java.util.Map.of("revision",1,"current",original.get("defaults"))),200);
@@ -523,7 +532,7 @@ class AssistantTest {
         String path = "assistant/sessions";
         String list = path + "?provider=openai";
         call("GET", list, "", 401);
-        call("POST","auth/register",first.replace("alice","chatowner"),201);
+        registerMember(first.replace("alice","chatowner"));
         String id = call("POST",path,"{\"provider\":\"openai\"}",201).get("id").asString();
         String url = path + "/" + id;
         String update = """
@@ -536,7 +545,7 @@ class AssistantTest {
         assertEquals("旧对话",call("GET",url,"",200).at("/turns/1/digest/text").asString());
         assertEquals("Hello", call("GET",url,"",200).at("/turns/0/answer").asString());
         assertTrue(call("GET",path+"?provider=qwen","",200).isEmpty());
-        call("POST","auth/register",first.replace("alice","chatother"),201);
+        registerMember(first.replace("alice","chatother"));
         assertTrue(call("GET",list,"",200).isEmpty());
         call("GET",url,"",404);
         call("DELETE",url,"",404);
@@ -547,7 +556,7 @@ class AssistantTest {
     }
 
     @Test void incrementalHistory() throws Exception {
-        call("POST","auth/register",first.replace("alice","incremental"),201);
+        registerMember(first.replace("alice","incremental"));
         String path="assistant/sessions";
         String id=call("POST",path,"{\"provider\":\"custom\"}",201).get("id").asString();
         String url=path+"/"+id;
@@ -575,7 +584,7 @@ class AssistantTest {
     @Test void accountAndChat() throws Exception {
         call("GET","assistant/settings","",401);
         call("POST","assistant/chat",chat,401);
-        var user = call("POST","auth/register",first,201);
+        var user = registerMember(first);
         assertEquals("USER", user.get("role").asString());
         call("POST","auth/register",first,409);
         call("POST","assistant/chat",chat,422);
@@ -589,7 +598,7 @@ class AssistantTest {
         call("POST","auth/logout","{}",204);
         call("GET","auth/me","",401);
         call("POST","auth/login",first.replace("test-pass","wrong-password"),401);
-        call("POST","auth/register",first.replace("alice","bob"),201);
+        registerMember(first.replace("alice","bob"));
         assertFalse(call("GET","assistant/settings","",200).get("hasKey").asBoolean());
         call("POST","auth/login",first,200);
         assertEquals(2048,call("GET","assistant/settings","",200).get("context").asInt());
@@ -681,7 +690,7 @@ class AssistantTest {
     }
 
     @Test void memoryServices() throws Exception {
-        call("POST","auth/register",first.replace("alice","memroutes"),201);
+        registerMember(first.replace("alice","memroutes"));
         String api="assistant/settings/memory/";
         String input="""
                 {"type":"ollama","url":"%s","model":"demo-model","key":"","clearKey":false}
@@ -709,12 +718,12 @@ class AssistantTest {
         assertTrue(keep.at("/providers/0/services/embed/hasKey").asBoolean());
         var change=call("PUT",settings,body.replace(secure,remote),200);
         assertFalse(change.at("/providers/0/services/embed/hasKey").asBoolean());
-        call("POST","auth/register",first.replace("alice","memother"),201);
+        registerMember(first.replace("alice","memother"));
         assertTrue(call("GET",settings,"",200).at("/providers/0/services").isEmpty());
     }
 
     @Test void taskRouting() throws Exception {
-        call("POST","auth/register",first.replace("alice","routing"),201);
+        registerMember(first.replace("alice","routing"));
         doAnswer(invocation -> {
             var real=(ModelCatalog.Provider)invocation.callRealMethod();
             return new ModelCatalog.Provider(real.id(), URI.create("http://127.0.0.1:"+
@@ -770,7 +779,7 @@ class AssistantTest {
     }
 
     @Test void providerSelection() throws Exception {
-        call("POST","auth/register",first.replace("alice","multi"),201);
+        registerMember(first.replace("alice","multi"));
         doAnswer(invocation -> {
             var real = (ModelCatalog.Provider)invocation.callRealMethod();
             var uri = URI.create("http://127.0.0.1:" + provider.getAddress().getPort() + "/chat/" + real.id());

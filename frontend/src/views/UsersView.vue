@@ -10,6 +10,11 @@ import { useSubmit } from '../composables/useSubmit'
 import { t, locale } from '../i18n'
 
 const names = { USER: '普通用户', MEMBER: '会员用户', ADMIN: '管理员' } as const
+const permissions = {
+  USER: '家庭概览、物品与到期筛选、分区、平面图、导入导出',
+  MEMBER: '普通用户权限，加 AI 助手与设置、个人插件、自定义提醒',
+  ADMIN: '会员权限，加用户管理和系统监控',
+} as const
 const roles = computed(() =>
   (Object.keys(names) as Role[]).map((value) => ({ value, label: t(names[value]) })),
 )
@@ -32,6 +37,12 @@ async function assign(user: Account, role: Role) {
 </script>
 <template>
   <PageHeader :subtitle="t('管理账号角色，家庭数据仅本人可见')" />
+  <dl class="permissions section">
+    <div v-for="role in roles" :key="role.value">
+      <dt>{{ role.label }}</dt>
+      <dd>{{ t(permissions[role.value]) }}</dd>
+    </div>
+  </dl>
   <p v-if="error" role="alert">
     {{ error }}
     <button @click="run(load)">{{ t('重试') }}</button>
@@ -70,6 +81,24 @@ async function assign(user: Account, role: Role) {
   </section>
 </template>
 <style scoped>
+.permissions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+  gap: 12px;
+}
+.permissions div {
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: var(--tint);
+}
+.permissions dt {
+  color: var(--blue);
+  font-weight: 600;
+}
+.permissions dd {
+  margin: 5px 0 0;
+  font-size: 13px;
+}
 .entry {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 1.3fr 0.7fr minmax(155px, 1fr);
