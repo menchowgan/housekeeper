@@ -6,6 +6,12 @@
 
 Keep a private backup of the matching `deploy/.<environment>.env` file and persistent volumes for each deployment. Preserve `HK_CONFIG_KEY` for saved settings. Never commit these files. Use consistent database backups or stop services before taking volume snapshots. Verify recovery in an isolated environment before replacing the original data.
 
+## Avatar files
+
+Back up MySQL and its matching uploads directory together. Pause writes for a consistent snapshot. Restore both before restarting the stack. Preserve the avatars subdirectory and its permissions. Inventory and floor plan exports exclude personal profiles.
+
+Before upgrading take a database backup. Startup converts old JPEG data URLs in transactions of up to 32 rows. Completed rows are skipped on restart. Fix invalid legacy records or directory permissions before retrying a failed migration. Older binaries require the pre-upgrade database backup. File deletion after commit is best effort. A crash or failed removal can leave an unreferenced file.
+
 ## Moving to a fresh account
 
 1. Use **Floor plan → Import / export** to export one or all plans. Import these first at the destination to establish rooms and furniture. Use individual plans if the combined file exceeds 5 MiB.

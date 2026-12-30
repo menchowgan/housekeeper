@@ -53,10 +53,41 @@ services:
       timeout: 3s
       retries: 10
 
+  uploads-init:
+    image: nginx:alpine
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        if [ ! -d /srv/uploads/avatars ]; then
+          mkdir /srv/uploads/avatars
+          chown 10001:10001 /srv/uploads/avatars
+          chmod 755 /srv/uploads/avatars
+        fi
+    volumes:
+      - ${HK_UPLOADS_PATH:-../data/${COMPOSE_PROJECT_NAME}/uploads}:/srv/uploads
+
+  files:
+    <<: *service
+    image: nginx:alpine
+    volumes:
+      - ${HK_UPLOADS_PATH:-../data/${COMPOSE_PROJECT_NAME}/uploads}:/srv/uploads:ro
+      - ./files.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/health >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   backend:
     <<: *service
     build: ../backend
+    volumes:
+      - ${HK_UPLOADS_PATH:-../data/${COMPOSE_PROJECT_NAME}/uploads}:/srv/uploads
     environment:
+      HK_UPLOAD_DIR: /srv/uploads
       SERVER_ADDRESS: 0.0.0.0
       HK_CONFIG_KEY: ${HK_CONFIG_KEY:?Use ./stack}
       AI_ENDPOINT: ${AI_ENDPOINT:-https://api.openai.com/v1/chat/completions}
@@ -78,6 +109,8 @@ services:
       REDIS_PORT: 6379
       TZ: Asia/Shanghai
     depends_on:
+      uploads-init:
+        condition: service_completed_successfully
       mysql:
         condition: service_healthy
       redis:
@@ -102,6 +135,8 @@ services:
       context: ../frontend
       target: web
     depends_on:
+      files:
+        condition: service_healthy
       backend:
         condition: service_healthy
     healthcheck:

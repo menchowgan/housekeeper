@@ -19,12 +19,12 @@ export async function request<T = void>(
     headers.set('X-Chat-Stream', 'true')
   }
   if (accountId != null) headers.set('X-Account-Id', String(accountId))
-  if (data) headers.set('Content-Type', 'application/json')
+  if (data && !(data instanceof FormData)) headers.set('Content-Type', 'application/json')
   const res = await fetch('/api' + path, {
     method,
     signal: stream?.signal,
     headers,
-    body: JSON.stringify(data),
+    body: data instanceof FormData ? data : JSON.stringify(data),
     credentials: 'same-origin',
     cache: 'no-store',
   }).catch(() => {
@@ -80,6 +80,7 @@ export async function request<T = void>(
     if (res.status === 409 && path.endsWith('/adjust')) throw new Error(t('库存已变化，请重新查询'))
     if (res.status === 409 && path === '/assistant/chat')
       throw new Error(t('模型选择已变化，请刷新后重试'))
+    if (res.status === 409 && path === '/profile') throw new Error(t('个人资料已在其他页面更新，请刷新后重试'))
     if (res.status === 409 && path === '/auth/register') throw new Error(t('用户名已被使用'))
     if (res.status === 422) throw new Error(t('请先在模型设置中填写 API Key'))
     if (path === '/floor-plans/import') {

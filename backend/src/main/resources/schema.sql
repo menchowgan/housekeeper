@@ -299,3 +299,12 @@ CREATE TABLE IF NOT EXISTS plugin_jobs (
     INDEX idx_plugin_ready (available_ms,id),
     FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS user_profiles (
+    user_id BIGINT PRIMARY KEY,
+    nickname VARCHAR(32) NOT NULL,
+    avatar VARCHAR(128),
+    interests TEXT NOT NULL,
+    version BIGINT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

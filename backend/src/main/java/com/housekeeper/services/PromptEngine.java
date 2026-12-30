@@ -60,7 +60,6 @@ public class PromptEngine {
             case "model" -> in.model();
             case "assistant.name" -> assistant;
             case "session.id" -> Objects.requireNonNullElse(in.session(),"");
-            case "user.name" -> db.queryForObject("SELECT username FROM users WHERE id=?",String.class,in.owner());
             case "memory.count" -> in.memory()?db.queryForObject("""
                     SELECT COUNT(*) FROM assistant_facts WHERE owner_id=? AND provider=? AND state='active'
                     AND (inventory=false OR ?=true)
@@ -78,6 +77,18 @@ public class PromptEngine {
                     "SELECT COUNT(*) FROM items WHERE owner_id=? AND expires_on<?",Long.class,in.owner(),today).toString():null;
             default -> null;
         };
+    }
+
+    private Map<String,String> names(long owner) {
+        return db.queryForObject("""
+                SELECT u.username,p.nickname FROM users u
+                LEFT JOIN user_profiles p ON p.user_id=u.id WHERE u.id=?
+                """,(rs,n)->{
+            String username=rs.getString(1);
+            String nickname=rs.getString(2);
+            return Map.of("user.name",username,"user.nickname",
+                    nickname==null || nickname.isBlank()?username:nickname.strip());
+        },owner);
     }
 
     // Expand a fixed allowlist once. Data values are never interpreted as further macros.
@@ -98,6 +109,8 @@ public class PromptEngine {
                 int last=0;
                 while(matcher.find()) {
                     String name=matcher.group(1);
+                    if((name.equals("user.name") || name.equals("user.nickname")) && !cache.containsKey(name))
+                        cache.putAll(names(in.owner()));
                     String value=cache.computeIfAbsent(name,k->variable(k,in,now,preset.name()));
                     if(value==null) {
                         missing.add(name);

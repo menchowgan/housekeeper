@@ -8,11 +8,27 @@ New accounts are always USER. SessionGuard reads the current role for each authe
 
 | Minimum role | Session API |
 | --- | --- |
-| USER | Own account, items, rooms, floor plans, inventory import/export |
+| USER | Own account and profile, items, rooms, floor plans, inventory import/export |
 | MEMBER | All of the above, plus `/api/assistant/**`, `/api/reminders/**`, `/api/plugins/**` for the current account |
 | ADMIN | All of the above, plus `/api/admin/users/**` and `/api/admin/performance` |
 
 Roles grant features. Household records and settings remain scoped to their owner. The separate provisioning API at `/api/users` still requires its configured administrator Bearer token. Keep it off the client. The built-in admin recovery rules remain unchanged.
+
+## Personal profile
+
+Every signed-in role can read and replace its own profile with `GET /api/profile` and `PUT /api/profile`. The authenticated session selects the owner. Login name and role are managed separately. Profile data is private. A prompt that explicitly includes `{{user.nickname}}` uses the nickname or falls back to the login username. Avatar and interests are excluded.
+
+```json
+{"nickname":"Alex","avatar":null,"interests":["Coffee","Hiking"],"version":0}
+```
+
+The initial GET returns an empty nickname, a null avatar, an empty array and version 0. PUT accepts a nickname of up to 32 characters and up to 12 nonblank interests of up to 24 characters each. An empty nickname falls back to the username. Tags are trimmed and deduplicated case-insensitively.
+
+- PUT multipart/form-data with a JSON part named `profile` and a binary `avatar` part containing a square JPEG up to 256 × 256 pixels and 135000 bytes. The editor converts JPG, PNG and WebP locally.
+- PUT JSON with the current avatar URL to retain it or null to remove it. Legacy JPEG data URLs are converted on write. MySQL stores only a relative key such as `avatars/<uuid>.jpg`.
+- GET `/api/files/avatars/{file}` requires the owning session. Guests receive 401. Another account or a missing file returns 404. The Nginx file service uses an internal redirect after authorization. Native development uses an authenticated file response.
+
+Supply the last version on every PUT. Success returns the normalized profile with its version incremented. Invalid data returns 400 and concurrent edits return 409. Reload the profile before reconciling a conflict. A profile is stored in `user_profiles` on first save and deleted with the account.
 
 ## Inventory Backend
 

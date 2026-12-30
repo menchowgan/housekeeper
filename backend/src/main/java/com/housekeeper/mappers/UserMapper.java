@@ -12,6 +12,12 @@ public interface UserMapper {
         FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
         """;
 
+    @Select("SELECT id FROM users WHERE id=#{id} FOR UPDATE")
+    Long lock(long id);
+
+    @Select("SELECT avatar FROM user_profiles WHERE user_id=#{id} FOR UPDATE")
+    String avatar(long id);
+
     @Select(SELECT + " ORDER BY u.id DESC")
     List<User> list();
 

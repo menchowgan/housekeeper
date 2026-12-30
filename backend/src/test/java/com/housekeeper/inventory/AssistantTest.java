@@ -462,7 +462,7 @@ class AssistantTest {
         assertEquals("沿用原文",base.at("/groups/0/entries/0/text").asString());
         String preset="""
                 {"id":"second","name":"小拾","groups":[{"name":"规则","enabled":true,"entries":[
-                  {"title":"角色","task":"chat","text":"我是{{assistant.name}}，用户{{user.name}}。","enabled":true,"trigger":"always","keywords":""},
+                  {"title":"角色","task":"chat","text":"我是{{assistant.name}}，用户{{user.name}}。称呼{{user.nickname}}。","enabled":true,"trigger":"always","keywords":""},
                   {"title":"数量","task":"stock","text":"库存={{inventory.count}}","enabled":true,"trigger":"always","keywords":""},
                   {"title":"位置","task":"chat","text":"区域={{room.count}}","enabled":true,"trigger":"always","keywords":""},
                   {"title":"提醒","task":"chat","text":"检查数量","enabled":true,"trigger":"keyword","keywords":"牛奶,咖啡"},
@@ -478,12 +478,24 @@ class AssistantTest {
         String request=chat.replace("true","false").replaceFirst("\\{","{\"sessionId\":\""+session+"\",");
         call("POST","assistant/chat",request,200);
         String system=sent.get().at("/messages/0/content").asString();
-        assertTrue(system.contains("我是小拾，用户presetowner。") && system.contains("检查数量"));
+        assertTrue(system.contains("我是小拾，用户presetowner。称呼presetowner。") && system.contains("检查数量"));
         assertFalse(system.contains("库存=") || system.contains("区域=") || system.contains("不会出现"));
         String trial="{\"question\":\"牛奶在哪\",\"preset\":"+preset+"}";
         var preview=call("POST",root+"/preview"+query,trial,200);
         assertEquals(system,preview.at("/messages/0/content").asString());
         assertTrue(preview.at("/tokens/system").asInt()>0);
+        String profile="""
+                {"version":0,"nickname":"小禾{{model}}","interests":["private-interest"],"avatar":null}
+                """;
+        call("PUT","profile",profile,200);
+        call("POST","assistant/chat",request,200);
+        system=sent.get().at("/messages/0/content").asString();
+        assertTrue(system.contains("用户presetowner。称呼小禾{{model}}。"));
+        assertFalse(system.contains("private-interest"));
+        assertEquals(system,call("POST",root+"/preview"+query,trial,200).at("/messages/0/content").asString());
+        call("PUT","profile",profile.replace(":0,",":1,").replace("小禾{{model}}",""),200);
+        assertTrue(call("POST",root+"/preview"+query,trial,200).at("/messages/0/content")
+                .asString().contains("称呼presetowner。"));
         preview=call("POST",root+"/preview"+query,trial.replace("牛奶在哪","你好").replaceFirst("\\{","{\"inventory\":true,"),200);
         system=preview.at("/messages/0/content").asString();
         assertTrue(system.contains("库存=0") && system.contains("区域=0") && !system.contains("检查数量"));
@@ -493,6 +505,8 @@ class AssistantTest {
         assertFalse(call("POST",root+"/preview"+query,batch.replace("和鸡蛋",""),200).at("/messages/0/content").asString().contains("检查数量"));
         registerMember(first.replace("alice","presetguest"));
         call("PUT","assistant/settings",config,200);
+        assertTrue(call("POST",root+"/preview"+query,trial,200).at("/messages/0/content")
+                .asString().contains("称呼presetguest。"));
         call("POST","assistant/chat",request,404);
         call("GET",root+"/binding"+query+"&session="+session,"",404);
         call("POST","auth/login",first.replace("alice","presetowner"),200);

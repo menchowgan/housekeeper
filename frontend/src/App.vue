@@ -10,6 +10,7 @@ import { t, locale, dark, type Message } from './i18n'
 
 import { useRouter, useRoute } from 'vue-router'
 import { canUseAI } from './stores/account'
+import { profile, displayName } from './stores/profile'
 import { pages, canVisit } from './router'
 import AppIcon from './components/AppIcon.vue'
 import { hasReminders } from './stores/reminders'
@@ -93,7 +94,7 @@ watch(
   () => route.name,
   (name) => {
     menuOpen.value = false
-    if ((name === 'assistant' || name === 'settings') && canUseAI.value && !settings.value)
+    if (name === 'assistant' && canUseAI.value && !settings.value)
       config.run(() => configure())
   },
   { immediate: true },
@@ -199,31 +200,46 @@ watchEffect(() => {
       >
         <AppIcon :name="dark ? 'sun' : 'moon'" />
       </button>
+      <button
+        class="desktop-reminder"
+        :class="{ bell: due.length || hasReminders }"
+        :aria-label="t('到期提醒')"
+        @click="router.push('/expiry')"
+      >
+        <AppIcon name="expiry" />
+      </button>
       <div ref="menuRoot" class="account-menu" @keydown.esc="menuOpen && closeMenu()">
         <button
           ref="menuButton"
           class="menu-toggle"
+          :title="displayName"
           :class="{ bell: due.length || hasReminders }"
           :aria-label="t('账户菜单')"
           aria-controls="account-actions"
           :aria-expanded="menuOpen"
           @click="menuOpen = !menuOpen"
         >
-          <AppIcon name="profile" />
+          <img v-if="profile?.avatar" class="portrait" :src="profile.avatar" alt="" />
+          <span v-else class="portrait">{{ Array.from(displayName)[0]?.toUpperCase() }}</span>
+          <span class="display-name">{{ displayName }}</span>
           <AppIcon name="down" :size="13" />
         </button>
-        <div id="account-actions" :class="{ open: menuOpen }" @click="menuOpen && closeMenu()">
+        <div id="account-actions" v-show="menuOpen" @click="closeMenu">
           <button
             :class="{ bell: due.length || hasReminders }"
-            :aria-label="t('到期提醒')"
+            class="mobile-only"
             @click="router.push('/expiry')"
           >
             <AppIcon name="expiry" />
-            <span class="mobile-only">{{ t('到期提醒') }}</span>
+            {{ t('到期提醒') }}
           </button>
           <button v-if="account.role === 'ADMIN'" class="mobile-only" @click="router.push('/admin/performance')">
             <AppIcon name="performance" :size="18" />
             {{ t('系统监控') }}
+          </button>
+          <button class="profile-shortcut" :title="displayName" :aria-label="t('个人资料')" @click="router.push('/settings')">
+            <AppIcon name="profile" :size="18" />
+            {{ t('个人资料') }}
           </button>
           <button
             class="change-password"
@@ -235,7 +251,7 @@ watchEffect(() => {
             <span>{{ t('修改密码') }}</span>
           </button>
           <button :title="account.username" @click="logout">
-            <AppIcon class="mobile-only" name="logout" :size="18" />
+            <AppIcon name="logout" :size="18" />
             {{ t('退出登录') }}
           </button>
         </div>
@@ -248,8 +264,8 @@ watchEffect(() => {
     />
     <main>
       <div v-if="canVisit(route.meta.access)" :class="{ wrap: route.name !== 'settings' }">
-        <RouterView v-if="route.path.startsWith('/admin/')" />
-        <template v-else-if="route.name === 'assistant' || route.name === 'settings'">
+        <RouterView v-if="route.name === 'settings' || route.path.startsWith('/admin/')" :key="account.id" />
+        <template v-else-if="route.name === 'assistant'">
           <RouterView v-if="settings" :key="account?.id" />
           <div v-else-if="config.error.value" role="alert">
             {{ config.error.value }}
@@ -272,63 +288,78 @@ watchEffect(() => {
 </template>
 
 <style scoped>
-.account-menu,
-#account-actions {
-  display: contents;
+.portrait {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--blue);
+  font-weight: 650;
 }
-.menu-toggle,
-.mobile-only {
-  display: none;
+.display-name {
+  max-width: 120px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.account-menu {
+  position: relative;
+  flex: none;
+}
+.menu-toggle {
+  display: inline-flex;
+  min-height: 44px;
+  gap: 8px;
+  padding: 6px 8px;
+}
+.menu-toggle[aria-expanded='true'] {
+  background: var(--tint);
+  color: var(--blue);
+}
+.menu-toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+#account-actions {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 50;
+  display: grid;
+  min-width: 190px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--outline);
+  border-radius: 14px;
+  box-shadow: 0 10px 30px #11234a24;
+}
+#account-actions button {
+  min-height: 44px;
+  justify-content: flex-start;
+  padding-right: 26px;
+  white-space: nowrap;
+}
+#account-actions .bell::after {
+  top: calc(50% - 5px);
+}
+#account-actions button:last-child {
+  color: #df4954;
+}
+@media (min-width: 821px) {
+  #account-actions .mobile-only,
+  .menu-toggle.bell::after {
+    display: none;
+  }
 }
 @media (max-width: 820px) {
-  .account-menu {
-    display: block;
-    position: relative;
+  .desktop-reminder,
+  .display-name {
+    display: none;
   }
   .menu-toggle {
-    display: inline-flex;
-    min-height: 44px;
     gap: 3px;
     padding: 6px;
-    color: var(--blue);
-  }
-  .menu-toggle[aria-expanded='true'] {
-    background: var(--tint);
-  }
-  .mobile-only {
-    display: block;
-  }
-  #account-actions {
-    display: none;
-    position: absolute;
-    top: calc(100% + 6px);
-    right: 0;
-    z-index: 50;
-    min-width: 180px;
-    padding: 6px;
-    background: var(--surface);
-    border: 1px solid var(--outline);
-    border-radius: 14px;
-    box-shadow: 0 10px 30px #11234a24;
-  }
-  #account-actions.open {
-    display: grid;
-  }
-  #account-actions button {
-    min-height: 44px;
-    justify-content: flex-start;
-    padding-right: 26px;
-  }
-  #account-actions .bell::after {
-    top: calc(50% - 5px);
-  }
-  #account-actions button:last-child {
-    color: #df4954;
-  }
-}
-@media (min-width: 821px) and (max-width: 1150px) {
-  .change-password span {
-    display: none;
   }
 }
 .guest {

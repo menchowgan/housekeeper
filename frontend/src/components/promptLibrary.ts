@@ -41,6 +41,7 @@ export const triggers = {
 } as const
 export const variables = {
   'user.name': '用户名',
+  'user.nickname': '用户昵称',
   'assistant.name': '预设名称',
   date: '日期',
   time: '时间',

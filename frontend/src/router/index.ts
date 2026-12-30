@@ -42,7 +42,7 @@ export const pages = [
   {
     path: '/settings',
     name: 'settings',
-    meta: { title: '设置', access: 'member' },
+    meta: { title: '设置', access: 'basic' },
     component: () => import('../views/SettingsView.vue'),
   },
   {

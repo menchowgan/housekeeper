@@ -77,3 +77,11 @@ The root compose.yaml is for local dependencies only. MySQL and Redis bind to lo
 ## Build and Stop
 
 Run npm run build in frontend and mvn package in backend. Press Ctrl+C to stop the frontend and backend; run docker compose down in the root directory to stop dependencies while keeping data volumes.
+
+## 头像文件服务
+
+通过 stack 启动时，独立 Nginx 服务 files 在 Docker 内网提供头像。开发、测试、生产的默认宿主机目录分别为仓库下的 `data/housekeeper-dev/uploads/avatars/`、`data/housekeeper-test/uploads/avatars/` 和 `data/housekeeper-prod/uploads/avatars/`。
+
+在对应的 deploy 环境文件设置 `HK_UPLOADS_PATH=/volume1/docker/housekeeper/uploads` 可改为 NAS 的实际目录。每个环境使用独立目录。迁移前停止写入，复制 uploads 的内容，保留 avatars 子目录。数据库相对路径无需修改。升级前备份数据库，升级后同步备份数据库与 uploads，见[恢复说明](backup.md#avatar-files)。
+
+首次启动 uploads-init 创建 avatars 后退出。已有目录须允许后端 UID 10001 写入和 Nginx 读取。后端挂载到 /srv/uploads，文件服务只读挂载。只对外提供前端入口，勿将头像目录公开。非 Docker 后端默认使用 ~/.housekeeper/uploads/avatars，可用 HK_UPLOAD_DIR 指定上传根目录。

@@ -15,8 +15,10 @@ public class UserService {
     private final Pbkdf2PasswordEncoder passwords = Pbkdf2PasswordEncoder.defaultsForSpringSecurity_v5_8();
 
     private final PgMemoryStore vectors;
+    private final AvatarStorage avatars;
 
-    public UserService(UserMapper users, PgMemoryStore vectors) {
+    public UserService(UserMapper users, PgMemoryStore vectors, AvatarStorage avatars) {
+        this.avatars=avatars;
         this.vectors = vectors;
         this.users = users;
     }
@@ -106,6 +108,8 @@ public class UserService {
 
     @Transactional
     public void delete(long id) {
+        if(users.lock(id)==null) throw new ResourceNotFoundException();
+        avatars.removeAfterCommit(users.avatar(id));
         if (users.delete(id) == 0) throw new ResourceNotFoundException();
         vectors.remove(id,null,0);
     }

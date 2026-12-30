@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import PromptSettings from './PromptSettings.vue'
-import { settings } from '../stores/session'
-import { ref, useId } from 'vue'
+import { settings, configure } from '../stores/session'
+import { computed, ref, useId, watch } from 'vue'
+import ProfileSettings from './ProfileSettings.vue'
+import { canUseAI } from '../stores/account'
+import { useSubmit } from '../composables/useSubmit'
 import AppIcon from './AppIcon.vue'
 import AppSelect from './AppSelect.vue'
 import ContextSettings from './ContextSettings.vue'
@@ -20,9 +23,15 @@ import {
 } from '../stores/assistantPreferences'
 import { t } from '../i18n'
 import PluginCenter from './PluginCenter.vue'
-const tabs = ['model', 'tasks', 'assistant', 'context', 'prompts', 'plugins'] as const
-export type SettingsTab = (typeof tabs)[number]
+const aiTabs = ['model', 'tasks', 'assistant', 'context', 'prompts', 'plugins'] as const
+export type SettingsTab = 'profile' | (typeof aiTabs)[number]
+const props = defineProps<{ withProfile?: boolean }>()
+const tabs = computed<SettingsTab[]>(() => [
+  ...(props.withProfile ? ['profile' as const] : []),
+  ...(canUseAI.value ? aiTabs : []),
+])
 const labels = {
+  profile: '个人资料',
   model: '模型设置',
   tasks: 'AI 模型任务分工',
   assistant: 'AI 助手设置',
@@ -35,6 +44,7 @@ defineEmits<{ saved: [] }>()
 const id = useId()
 const collapsed = ref(false)
 const icons = {
+  profile: 'profile',
   model: 'settings',
   tasks: 'overview',
   assistant: 'assistant',
@@ -43,17 +53,24 @@ const icons = {
   plugins: 'inventory',
 } as const
 
+const { error, run } = useSubmit()
+function loadSettings() {
+  if (canUseAI.value && tab.value !== 'profile' && !settings.value) void run(() => configure())
+}
+watch([tab, canUseAI], loadSettings, { immediate: true })
+
 function navigate(event: KeyboardEvent) {
   if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
   event.preventDefault()
-  const index = tabs.indexOf(tab.value)
+  const options = tabs.value
+  const index = options.indexOf(tab.value)
   const step = event.key === 'ArrowDown' ? 1 : -1
   const next =
     event.key === 'Home'
-      ? tabs[0]
+      ? options[0]
       : event.key === 'End'
-        ? tabs[tabs.length - 1]
-        : tabs[(index + step + tabs.length) % tabs.length]
+        ? options[options.length - 1]
+        : options[(index + step + options.length) % options.length]
   tab.value = next
   document.getElementById(id + '-' + next)?.focus()
 }
@@ -107,110 +124,128 @@ function navigate(event: KeyboardEvent) {
     </div>
     <div class="settings-content">
       <div
-        v-show="tab === 'model'"
+        v-if="withProfile"
+        v-show="tab === 'profile'"
         role="tabpanel"
-        :id="id + '-panel-model'"
-        :aria-labelledby="id + '-model'"
+        :id="id + '-panel-profile'"
+        :aria-labelledby="id + '-profile'"
       >
-        <ModelSettingsForm @saved="$emit('saved')" />
+        <ProfileSettings />
       </div>
-      <div
-        v-show="tab === 'tasks'"
-        role="tabpanel"
-        :id="id + '-panel-tasks'"
-        :aria-labelledby="id + '-tasks'"
-      >
-        <TaskModelSettings @saved="$emit('saved')" />
-      </div>
-      <div
-        v-show="tab === 'assistant'"
-        role="tabpanel"
-        :id="id + '-panel-assistant'"
-        :aria-labelledby="id + '-assistant'"
-      >
-        <div class="assistant-preference">
-          <AppSwitch
-            :model-value="memory"
-            :label="t('记忆召回')"
-            aria-describedby="memory-help"
-            @update:model-value="setMemory"
-          />
-          <p id="memory-help" class="muted">
-            {{ t('按模型分工提取长期偏好和规则，相关记忆会发送给聊天模型。') }}
-          </p>
+      <template v-if="canUseAI && settings">
+        <div
+          v-show="tab === 'model'"
+          role="tabpanel"
+          :id="id + '-panel-model'"
+          :aria-labelledby="id + '-model'"
+        >
+          <ModelSettingsForm @saved="$emit('saved')" />
         </div>
-        <div class="assistant-preference">
-          <AppSwitch
-            :model-value="inventory"
-            :label="t('允许 AI 访问库存')"
-            aria-describedby="inventory-help"
-            @update:model-value="setInventory"
-          />
-          <p id="inventory-help" class="muted">
-            {{ t('按需发送物品、位置及到期信息，变更需确认。发送新消息会取消待确认操作。') }}
-          </p>
+        <div
+          v-show="tab === 'tasks'"
+          role="tabpanel"
+          :id="id + '-panel-tasks'"
+          :aria-labelledby="id + '-tasks'"
+        >
+          <TaskModelSettings @saved="$emit('saved')" />
         </div>
-        <div class="assistant-preference">
-          <AppSwitch
-            :model-value="summarize"
-            :label="t('上下文总结')"
-            aria-describedby="summary-help"
-            @update:model-value="setSummarize"
-          />
-          <p id="summary-help" class="muted">
-            {{
-              t(
-                '超过对话压缩轮数或上下文预算时，调用指定模型总结较早的消息。摘要随会话保存，会额外消耗 Token。',
-              )
-            }}
-          </p>
+        <div
+          v-show="tab === 'assistant'"
+          role="tabpanel"
+          :id="id + '-panel-assistant'"
+          :aria-labelledby="id + '-assistant'"
+        >
+          <div class="assistant-preference">
+            <AppSwitch
+              :model-value="memory"
+              :label="t('记忆召回')"
+              aria-describedby="memory-help"
+              @update:model-value="setMemory"
+            />
+            <p id="memory-help" class="muted">
+              {{ t('按模型分工提取长期偏好和规则，相关记忆会发送给聊天模型。') }}
+            </p>
+          </div>
+          <div class="assistant-preference">
+            <AppSwitch
+              :model-value="inventory"
+              :label="t('允许 AI 访问库存')"
+              aria-describedby="inventory-help"
+              @update:model-value="setInventory"
+            />
+            <p id="inventory-help" class="muted">
+              {{ t('按需发送物品、位置及到期信息，变更需确认。发送新消息会取消待确认操作。') }}
+            </p>
+          </div>
+          <div class="assistant-preference">
+            <AppSwitch
+              :model-value="summarize"
+              :label="t('上下文总结')"
+              aria-describedby="summary-help"
+              @update:model-value="setSummarize"
+            />
+            <p id="summary-help" class="muted">
+              {{
+                t(
+                  '超过对话压缩轮数或上下文预算时，调用指定模型总结较早的消息。摘要随会话保存，会额外消耗 Token。',
+                )
+              }}
+            </p>
+          </div>
+          <div class="assistant-preference">
+            <AppSwitch
+              :model-value="debug"
+              :label="t('AI 调试面板')"
+              aria-describedby="debug-help"
+              @update:model-value="setDebug"
+            />
+            <p id="debug-help" class="muted">
+              {{
+                t(
+                  '新回复可查看提示词、记忆和工具数据。仅在当前页面保留最近 20 轮，关闭或换会话即清除。',
+                )
+              }}
+            </p>
+          </div>
         </div>
-        <div class="assistant-preference">
-          <AppSwitch
-            :model-value="debug"
-            :label="t('AI 调试面板')"
-            aria-describedby="debug-help"
-            @update:model-value="setDebug"
-          />
-          <p id="debug-help" class="muted">
-            {{
-              t(
-                '新回复可查看提示词、记忆和工具数据。仅在当前页面保留最近 20 轮，关闭或换会话即清除。',
-              )
-            }}
-          </p>
+        <div
+          v-show="tab === 'context'"
+          role="tabpanel"
+          :id="id + '-panel-context'"
+          :aria-labelledby="id + '-context'"
+        >
+          <ContextSettings v-if="tab === 'context'" />
         </div>
-      </div>
-      <div
-        v-show="tab === 'context'"
-        role="tabpanel"
-        :id="id + '-panel-context'"
-        :aria-labelledby="id + '-context'"
-      >
-        <ContextSettings v-if="tab === 'context'" />
-      </div>
-      <div
-        v-show="tab === 'prompts'"
-        role="tabpanel"
-        :id="id + '-panel-prompts'"
-        :aria-labelledby="id + '-prompts'"
-      >
-        <KeepAlive :max="1">
-          <PromptSettings
-            v-if="tab === 'prompts' && settings"
-            :key="settings.provider"
-            :provider="settings.provider"
-          />
-        </KeepAlive>
-      </div>
-      <div
-        v-if="tab === 'plugins'"
-        role="tabpanel"
-        :id="id + '-panel-plugins'"
-        :aria-labelledby="id + '-plugins'"
-      >
-        <PluginCenter />
-      </div>
+        <div
+          v-show="tab === 'prompts'"
+          role="tabpanel"
+          :id="id + '-panel-prompts'"
+          :aria-labelledby="id + '-prompts'"
+        >
+          <KeepAlive :max="1">
+            <PromptSettings
+              v-if="tab === 'prompts' && settings"
+              :key="settings.provider"
+              :provider="settings.provider"
+            />
+          </KeepAlive>
+        </div>
+        <div
+          v-if="tab === 'plugins'"
+          role="tabpanel"
+          :id="id + '-panel-plugins'"
+          :aria-labelledby="id + '-plugins'"
+        >
+          <PluginCenter />
+        </div>
+      </template>
+      <template v-else-if="canUseAI && tab !== 'profile'">
+        <p v-if="error" role="alert">
+          {{ error }}
+          <button @click="loadSettings">{{ t('重试') }}</button>
+        </p>
+        <p v-else>{{ t('加载中') }}</p>
+      </template>
     </div>
   </div>
 </template>

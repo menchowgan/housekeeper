@@ -25,6 +25,13 @@ import tools.jackson.databind.ObjectMapper;
 })
 @Import(InventoryTest.PluginFixtures.class)
 class InventoryTest {
+    @org.junit.jupiter.api.io.TempDir static java.nio.file.Path uploads;
+    @org.springframework.test.context.DynamicPropertySource
+    static void storage(org.springframework.test.context.DynamicPropertyRegistry config) {
+        config.add("HK_UPLOAD_DIR",()->uploads.toString());
+    }
+    @org.springframework.beans.factory.annotation.Autowired com.housekeeper.services.AvatarMigration migration;
+
     @TestConfiguration
     static class PluginFixtures {
         @Bean
@@ -67,6 +74,76 @@ class InventoryTest {
     }
 
     @org.springframework.beans.factory.annotation.Autowired com.housekeeper.services.UserService users;
+
+    @Test void personalProfile() throws Exception {
+        String login="{\"username\":\"profile-owner\",\"password\":\"test-pass\"}";
+        long owner=request("POST","auth/register",login,201).path("id").asLong();
+        var initial=request("GET","profile","",200);
+        assertEquals(0,initial.path("version").asLong());
+        var bytes=new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(8,8,1),"jpeg",bytes);
+        String avatar="data:image/jpeg;base64,"+java.util.Base64.getEncoder().encodeToString(bytes.toByteArray());
+        String body="""
+                {"nickname":"  小陈  ","avatar":"%s","interests":[" 咖啡 ","Java","java"],"version":0,"role":"ADMIN"}
+                """.formatted(avatar);
+        request("PUT","profile",body.replace(avatar,"https://example.com/a.png"),400);
+        request("PUT","profile",body.replace(avatar,"data:image/jpeg;base64,YWJj"),400);
+        request("PUT","profile",body.replace("小陈","x".repeat(33)),400);
+        request("PUT","profile",body.replace("Java"," "),400);
+        var saved=request("PUT","profile",body,200);
+        assertEquals("小陈",saved.path("nickname").asString());
+        assertEquals(2,saved.path("interests").size());
+        String url=saved.path("avatar").asString();
+        assertTrue(url.matches("/api/files/avatars/[a-f0-9-]{36}[.]jpg"));
+        var key=db.queryForObject("SELECT avatar FROM user_profiles WHERE user_id=?",String.class,owner);
+        assertEquals("/api/files/"+key,url);
+        var image=HttpRequest.newBuilder(URI.create("http://localhost:"+port+url)).GET().build();
+        assertArrayEquals(bytes.toByteArray(),client.send(image,HttpResponse.BodyHandlers.ofByteArray()).body());
+        assertEquals(401,HttpClient.newHttpClient().send(image,HttpResponse.BodyHandlers.discarding()).statusCode());
+        var forwarded=HttpRequest.newBuilder(image.uri()).header("X-HK-File-Proxy","nginx").GET().build();
+        assertEquals("/_private/"+key,client.send(forwarded,HttpResponse.BodyHandlers.discarding())
+                .headers().firstValue("X-Accel-Redirect").orElseThrow());
+        request("PUT","profile",body,409);
+        assertEquals("USER",request("GET","auth/me","",200).path("role").asString());
+        request("POST","auth/login",admin,200);
+        assertEquals(initial,request("GET","profile","",200));
+        assertEquals(404,client.send(image,HttpResponse.BodyHandlers.discarding()).statusCode());
+        request("PUT","profile",body.replace(avatar,url),400);
+        users.assignRole(0,owner,"MEMBER");
+        request("POST","auth/login",login,200);
+        assertEquals(saved,request("GET","profile","",200));
+        String clear="{\"nickname\":\"\",\"avatar\":null,\"interests\":[],\"version\":1}";
+        request("PUT","profile",clear,200);
+        request("PUT","profile",clear,409);
+        assertTrue(request("GET","profile","",200).path("avatar").isNull());
+        assertFalse(java.nio.file.Files.exists(uploads.resolve(key)));
+        assertEquals(404,client.send(image,HttpResponse.BodyHandlers.discarding()).statusCode());
+    }
+
+    @Test void migrateAvatarAndCleanup() throws Exception {
+        // Simulate the previous schema in the isolated test database.
+        db.execute("ALTER TABLE user_profiles MODIFY COLUMN avatar MEDIUMTEXT");
+        long owner=request("POST","auth/register","""
+                {"username":"legacy-avatar","password":"test-pass"}
+                """,201).path("id").asLong();
+        var bytes=new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(16,16,1),"jpeg",bytes);
+        String legacy="data:image/jpeg;base64,"+java.util.Base64.getEncoder().encodeToString(bytes.toByteArray());
+        db.update("INSERT INTO user_profiles(user_id,nickname,avatar,interests,version) VALUES(?,?,?,'[]',4)",
+                owner,"Example",legacy);
+        migration.run(null);
+        var profile=request("GET","profile","",200);
+        assertEquals(5,profile.path("version").asLong());
+        String key=db.queryForObject("SELECT avatar FROM user_profiles WHERE user_id=?",String.class,owner);
+        assertTrue(key.startsWith("avatars/"));
+        assertArrayEquals(bytes.toByteArray(),java.nio.file.Files.readAllBytes(uploads.resolve(key)));
+        migration.run(null);
+        assertEquals(profile,request("GET","profile","",200));
+        var next=request("PUT","profile",profile.toString().replace("Example","Changed"),200);
+        assertEquals(profile.path("avatar"),next.path("avatar"));
+        users.delete(owner);
+        assertFalse(java.nio.file.Files.exists(uploads.resolve(key)));
+    }
 
     @Test void roleChangesApplyToLiveSession() throws Exception {
         var user=request("POST","auth/register","""
@@ -246,7 +323,7 @@ class InventoryTest {
     }
 
     @Test void isolation() throws Exception {
-        for (String path : new String[]{"rooms","items","floor-plans","admin/users","admin/performance"})
+        for (String path : new String[]{"rooms","items","floor-plans","admin/users","admin/performance","profile"})
             request("GET",path,"",401);
         String login = "{\"username\":\"private-user\",\"password\":\"test-pass\"}";
         long uid = request("POST","auth/register",login,201).get("id").asLong();
