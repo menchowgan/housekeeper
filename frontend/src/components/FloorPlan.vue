@@ -20,6 +20,35 @@ const props = defineProps<
 >()
 const emit = defineEmits<{ select: [index: number]; place: [index: number, s: Shape] }>()
 const grid = useId()
+// Fit only the viewing window. Editing and saved geometry stay in canvas coordinates.
+const viewBox = computed(() => {
+  const { canvasWidth, canvasHeight, elements } = props.plan
+  const canvas = `0 0 ${canvasWidth} ${canvasHeight}`
+  if (props.tool || !elements.length) return canvas
+
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
+  for (const s of elements) {
+    // Perimeter walls use a 14-unit stroke with mitered corners.
+    const edge = s.elementType === 'WALL' && s.points ? 10 : 3
+    left = Math.min(left, s.x - edge)
+    top = Math.min(top, s.y - edge)
+    right = Math.max(right, s.x + s.width + edge)
+    bottom = Math.max(bottom, s.y + s.height + edge)
+  }
+  for (const i of props.markers ?? []) {
+    const s = elements[i]
+    if (!s) continue
+    const x = s.x + s.width / 2, y = s.y + s.height / 2
+    left = Math.min(left, x - 19)
+    top = Math.min(top, y - 19)
+    right = Math.max(right, x + 19)
+    bottom = Math.max(bottom, y + 19)
+  }
+  const width = right - left, height = bottom - top
+  if (!(width > 0 && height > 0)) return canvas
+  const pad = Math.min(width, height) * 0.02
+  return [left - pad, top - pad, width + 2 * pad, height + 2 * pad].join(' ')
+})
 const { drag, error, start, move, point, cancel } = usePlanDrag(props)
 const active = ref<Shape>()
 const location = computed(() => {
@@ -198,7 +227,8 @@ function inspect(s: Shape) {
   <div class="plan" :class="{ edit: tool }">
     <svg
       :id="preview ? grid + '-map' : 'map'"
-      :viewBox="`0 0 ${plan.canvasWidth} ${plan.canvasHeight}`"
+      :viewBox="viewBox"
+      preserveAspectRatio="xMidYMid meet"
       @pointerdown="down"
       :class="{ tracing }"
       :tabindex="tracing ? -1 : undefined"
@@ -214,12 +244,12 @@ function inspect(s: Shape) {
           <circle cx="1" cy="1" r="1.4" fill="#8093b6" opacity=".45" />
         </pattern>
       </defs>
-      <rect width="100%" height="100%" :fill="canvasFill(plan.backgroundColor)" />
+      <rect :width="plan.canvasWidth" :height="plan.canvasHeight" :fill="canvasFill(plan.backgroundColor)" />
       <image
         v-if="plan.backgroundImage"
         :href="plan.backgroundImage"
-        width="100%"
-        height="100%"
+        :width="plan.canvasWidth"
+        :height="plan.canvasHeight"
         opacity=".65"
       />
       <rect v-if="tool && snap" width="100%" height="100%" :fill="`url(#${grid})`" />
