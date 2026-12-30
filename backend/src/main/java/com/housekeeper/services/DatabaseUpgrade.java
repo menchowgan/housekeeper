@@ -24,6 +24,8 @@ public class DatabaseUpgrade {
     @PostConstruct
     void upgrade() {
         upgradeFacts();
+        ensureFactIndex("idx_fact_recent","owner_id,provider,state,source_time,id");
+        ensureFactIndex("idx_fact_subject","owner_id,provider,category,subject,source_time,turn_no,id");
         // Each MySQL ALTER is atomic. Old rows remain unassigned until explicitly claimed.
         upgradeTable("rooms", "DROP INDEX uq_rooms_name, ADD UNIQUE uq_rooms_name(owner_id,name)");
         upgradeTable("items", "DROP INDEX idx_items_expiry, ADD INDEX idx_items_expiry(owner_id,expires_on)");
@@ -66,6 +68,19 @@ public class DatabaseUpgrade {
                 ADD FOREIGN KEY(owner_id) REFERENCES users(id) ON DELETE CASCADE,
                 ADD FOREIGN KEY(session_id) REFERENCES assistant_sessions(id) ON DELETE SET NULL
                 """);
+    }
+
+    // Both identifiers and column lists come exclusively from the fixed definitions above.
+    private void ensureFactIndex(String name,String columns) {
+        boolean exists=db.execute((org.springframework.jdbc.core.ConnectionCallback<Boolean>) connection->{
+            var metadata=connection.getMetaData();
+            String table=metadata.storesUpperCaseIdentifiers()?"ASSISTANT_FACTS":"assistant_facts";
+            try(var indexes=metadata.getIndexInfo(connection.getCatalog(),null,table,false,true)) {
+                while(indexes.next()) if(name.equalsIgnoreCase(indexes.getString("INDEX_NAME"))) return true;
+            }
+            return false;
+        });
+        if(!exists) db.execute("CREATE INDEX "+name+" ON assistant_facts("+columns+")");
     }
 
     private void upgradeTable(String table, String indexes) {

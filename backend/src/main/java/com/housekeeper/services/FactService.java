@@ -41,20 +41,24 @@ public class FactService {
         return db.query("SELECT f.* FROM assistant_facts f "+"""
                 WHERE f.owner_id=? AND f.provider=? AND f.state IN ('active','paused','pending','failed','replaced')
                 ORDER BY f.source_time DESC,f.id DESC
-                """, (r,n)->new Fact(r.getLong("id"),r.getString("session_id"),r.getBoolean("is_manual"),r.getInt("turn_no"),
+                """, this::mapFact,owner,provider);
+    }
+
+    private Fact mapFact(java.sql.ResultSet r,int n) throws java.sql.SQLException {
+        return new Fact(r.getLong("id"),r.getString("session_id"),r.getBoolean("is_manual"),r.getInt("turn_no"),
                 r.getString("state"),r.getString("category"),r.getString("subject"),r.getString("fact"),
-                r.getBoolean("inventory"),r.getTimestamp("source_time").getTime(),r.getInt("version")),owner,provider);
+                r.getBoolean("inventory"),r.getTimestamp("source_time").getTime(),r.getInt("version"));
     }
 
     // Caller holds the session row lock. Incomplete extraction jobs cannot survive their source.
-    public void detach(String session,int first,boolean forget) {
+    public void detach(long owner,String session,int first,boolean forget) {
         if (!forget) db.update("""
                 UPDATE assistant_facts SET session_id=NULL
                 WHERE session_id=? AND turn_no>=? AND state IN ('active','paused','replaced')
                 """,session,first);
         var ids=db.queryForList("SELECT id FROM assistant_facts WHERE session_id=? AND turn_no>=?",Long.class,session,first);
         db.update("DELETE FROM assistant_facts WHERE session_id=? AND turn_no>=?",session,first);
-        if (!ids.isEmpty()) vectors.evictFacts(ids);
+        if (!ids.isEmpty()) vectors.evictFacts(owner,ids);
     }
 
     @org.springframework.transaction.annotation.Transactional
@@ -68,50 +72,92 @@ public class FactService {
     }
 
     // Only append new turns. Re-saving an answer or confirming an inventory change is not a new memory.
-    public void sync(String session, int offset, JsonNode before, JsonNode after, boolean enabled) {
+    public void sync(long owner,String session, int offset, JsonNode before, JsonNode after, boolean enabled) {
         int first=0;
         while(first<before.size() && first<after.size()
                 && before.get(first).path("question").equals(after.get(first).path("question"))
                 && before.get(first).path("inventory").equals(after.get(first).path("inventory"))) first++;
-        if(first<before.size()) detach(session,offset+first,false);
+        if(first<before.size()) detach(owner,session,offset+first,false);
+        if(first==after.size()) return;
+        var source=db.queryForObject("SELECT owner_id,provider,id,updated_at FROM assistant_sessions WHERE id=?",
+                (r,n)->new Source(r.getLong(1),r.getString(2),r.getString(3),r.getTimestamp(4)),session);
+        var rows=new ArrayList<Pending>();
         for(int i=first;i<after.size();i++)
-            enqueue(session,offset+i,after.get(i),enabled,false);
-    }
-    private void enqueue(String session,int i,JsonNode turn,boolean enabled,boolean legacyImport) {
-        db.update("""
-                INSERT INTO assistant_facts(owner_id,provider,session_id,turn_no,inventory,state,source_time)
-                SELECT owner_id,provider,id,?,?,?,updated_at FROM assistant_sessions WHERE id=?
-                """,i,turn.path("inventory").asBoolean(true),enabled?"pending":"skip",session);
-        // Pin explicit opt-in at enqueue time. Existing local jobs never become remote.
-        if(enabled && !legacyImport) db.update("""
+            rows.add(new Pending(source,offset+i,after.get(i).path("inventory").asBoolean(true)));
+        enqueue(rows,enabled);
+        // Pin the route only for newly appended turns, never historical imports.
+        if(enabled) db.update("""
                 INSERT INTO assistant_fact_routes(fact_id,model)
                 SELECT f.id,COALESCE(m.route_id,t.fact_model) FROM assistant_facts f JOIN assistant_sessions s ON s.id=f.session_id
                 LEFT JOIN assistant_task_models t ON t.user_id=s.owner_id AND t.provider=s.provider
                 LEFT JOIN assistant_memory_services m ON m.user_id=s.owner_id AND m.provider=s.provider AND m.task_kind='fact'
-                WHERE f.session_id=? AND f.turn_no=? AND (m.route_id IS NOT NULL OR t.fact_model<>'')
-                """,session,i);
+                WHERE f.session_id=? AND f.turn_no>=? AND (m.route_id IS NOT NULL OR t.fact_model<>'')
+                """,session,offset+first);
+    }
+
+    private record Source(long owner,String provider,String id,java.sql.Timestamp updated) {}
+    private record Pending(Source source,int turn,boolean inventory) {}
+
+    private void enqueue(List<Pending> rows,boolean enabled) {
+        for(int start=0;start<rows.size();start+=100) {
+            var part=rows.subList(start,Math.min(start+100,rows.size()));
+            var args=new ArrayList<Object>();
+            for(var row:part) {
+                var s=row.source();
+                Collections.addAll(args,s.owner(),s.provider(),s.id(),row.turn(),row.inventory(),
+                        enabled?"pending":"skip",s.updated());
+            }
+            db.update("""
+                    INSERT INTO assistant_facts(owner_id,provider,session_id,turn_no,inventory,state,source_time) VALUES
+                    """+String.join(",",Collections.nCopies(part.size(),"(?,?,?,?,?,?,?)")),args.toArray());
+        }
     }
 
     public int importHistory(long owner,String provider) {
         return tx.execute(status->{
-            int count=0;
-            var sessions=db.queryForList("""
-                    SELECT id FROM assistant_sessions WHERE owner_id=? AND provider=? AND (turns <> '[]'
-                    OR EXISTS (SELECT 1 FROM assistant_turns t WHERE t.session_id=assistant_sessions.id))
-                    ORDER BY updated_at DESC LIMIT 60 FOR UPDATE
-                    """,String.class,owner,provider);
-            for(String id:sessions) {
-                var existing=new HashSet<>(db.queryForList("SELECT turn_no FROM assistant_facts WHERE session_id=?",Integer.class,id));
-                var turns=json.readTree(db.queryForObject("SELECT turns FROM assistant_sessions WHERE id=?",String.class,id));
-                if(turns.isEmpty()) turns=json.valueToTree(db.query(
-                        "SELECT body FROM assistant_turns WHERE session_id=? ORDER BY turn_no",
-                        (r,n)->json.readTree(r.getString(1)),id));
-                for(int i=turns.size()-1;i>=0;i--) if(!existing.contains(i)){
-                    enqueue(id,i,turns.get(i),true,true);
-                    if(++count==100) return count;
-                }
+            record History(Source source,String legacy) {}
+            var sessions=db.query("""
+                    SELECT id,updated_at,turns FROM assistant_sessions WHERE owner_id=? AND provider=?
+                    AND (turns <> '[]' OR EXISTS (SELECT 1 FROM assistant_turns t WHERE t.session_id=assistant_sessions.id))
+                    ORDER BY updated_at DESC,id LIMIT 60 FOR UPDATE
+                    """,(r,n)->new History(new Source(owner,provider,r.getString(1),r.getTimestamp(2)),r.getString(3)),
+                    owner,provider);
+            if(sessions.isEmpty()) return 0;
+            var ids=sessions.stream().map(h->h.source().id()).toList();
+            var placeholders=String.join(",",Collections.nCopies(ids.size(),"?"));
+            var missing=new HashMap<String,List<Pending>>();
+            var sources=new HashMap<String,Source>();
+            sessions.forEach(h->sources.put(h.source().id(),h.source()));
+            db.query("""
+                    SELECT t.session_id,t.turn_no,t.body FROM assistant_turns t
+                    JOIN assistant_sessions s ON s.id=t.session_id
+                    LEFT JOIN assistant_facts f ON f.session_id=t.session_id AND f.turn_no=t.turn_no
+                    WHERE f.id IS NULL AND t.session_id IN (
+                    """+placeholders+") ORDER BY s.updated_at DESC,s.id,t.turn_no DESC LIMIT 100",
+                    (org.springframework.jdbc.core.RowCallbackHandler) r->{
+                        String id=r.getString(1);
+                        missing.computeIfAbsent(id,k->new ArrayList<>()).add(new Pending(sources.get(id),
+                                r.getInt(2),json.readTree(r.getString(3)).path("inventory").asBoolean(true)));
+                    },ids.toArray());
+            var legacy=sessions.stream().filter(h->!"[]".equals(h.legacy())).map(h->h.source().id()).toList();
+            var known=new HashMap<String,Set<Integer>>();
+            if(!legacy.isEmpty()) db.query("SELECT session_id,turn_no FROM assistant_facts WHERE session_id IN ("+
+                    String.join(",",Collections.nCopies(legacy.size(),"?"))+")",
+                    (org.springframework.jdbc.core.RowCallbackHandler) r->{
+                        known.computeIfAbsent(r.getString(1),k->new HashSet<>()).add(r.getInt(2));
+                    },legacy.toArray());
+            var rows=new ArrayList<Pending>();
+            for(var h:sessions) {
+                String id=h.source().id();
+                for(var row:missing.getOrDefault(id,List.of())) if(rows.size()<100) rows.add(row);
+                if(rows.size()==100) break;
+                var turns=json.readTree(h.legacy());
+                var existing=known.getOrDefault(id,Set.of());
+                for(int i=turns.size()-1;i>=0 && rows.size()<100;i--) if(!existing.contains(i))
+                    rows.add(new Pending(h.source(),i,turns.get(i).path("inventory").asBoolean(true)));
             }
-            return count;
+            enqueue(rows,true);
+            return rows.size();
         });
     }
 
@@ -191,14 +237,19 @@ public class FactService {
         var ids=db.queryForList("SELECT f.id FROM assistant_facts f "+"""
                 WHERE f.owner_id=? AND f.provider=? AND f.category=? AND f.subject=?
                 AND f.state IN ('active','paused','forgotten','replaced')
-                ORDER BY f.source_time DESC, f.turn_no DESC, f.id DESC FOR UPDATE
+                ORDER BY f.source_time DESC, f.turn_no DESC, f.id DESC LIMIT 1 FOR UPDATE
                 """,Long.class,owner,provider,category,subject);
-        for(long id:ids.stream().skip(1).toList())
-            db.update("UPDATE assistant_facts SET state='replaced',version=version+1 WHERE id=? AND state IN ('active','paused')",id);
+        if(!ids.isEmpty()) db.update("""
+                UPDATE assistant_facts SET state='replaced',version=version+1
+                WHERE owner_id=? AND provider=? AND category=? AND subject=? AND id<>? AND state IN ('active','paused')
+                """,owner,provider,category,subject,ids.getFirst());
     }
 
     public void change(long owner,String provider,long id,int version,String action,String content) {
-        var fact=list(owner,provider).stream().filter(f->f.id()==id).findFirst().orElseThrow(ResourceNotFoundException::new);
+        var fact=db.query("""
+                SELECT * FROM assistant_facts WHERE owner_id=? AND provider=? AND id=?
+                AND state IN ('active','paused','pending','failed','replaced')
+                """,this::mapFact,owner,provider,id).stream().findFirst().orElseThrow(ResourceNotFoundException::new);
         String state=switch(action){
             case "pause" -> fact.state().equals("active")?"paused":null;
             case "resume" -> fact.state().equals("paused")?"active":null;
@@ -212,7 +263,7 @@ public class FactService {
         if(db.update("UPDATE assistant_facts SET state=?,fact=?,subject=CASE WHEN ? THEN '' ELSE subject END,version=version+1 WHERE id=? AND version=? AND state=?",
                 state,text,action.equals("forget"),id,version,fact.state())==0)
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT);
-        vectors.evictFacts(List.of(id));
+        vectors.evictFacts(owner,List.of(id));
         if (fact.sessionId()!=null) vectors.evict(owner,fact.sessionId(),fact.turnNo());
     }
 }

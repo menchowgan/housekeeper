@@ -14,6 +14,16 @@ public interface FloorPlanMapper {
     @Select("SELECT " + FIELDS + " FROM floor_plans WHERE owner_id=#{owner} ORDER BY id")
     List<FloorPlan> list(@Param("owner") long owner);
 
+    @Select("<script>SELECT "+FIELDS+"""
+        ,background_image FROM floor_plans WHERE owner_id=#{owner}
+        <if test="names != null"> AND name IN
+          <foreach collection="names" item="name" open="(" separator="," close=")">#{name}</foreach>
+        </if>
+        ORDER BY id
+        </script>
+        """)
+    List<FloorPlan> layouts(@Param("owner") long owner,@Param("names") java.util.Set<String> names);
+
     @Select("SELECT " + FIELDS + ", background_image FROM floor_plans WHERE owner_id=#{owner} AND id=#{id}")
     FloorPlan get(@Param("owner") long owner, @Param("id") long id);
 

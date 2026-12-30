@@ -168,6 +168,8 @@ CREATE TABLE IF NOT EXISTS assistant_facts (
     UNIQUE (session_id,turn_no),
     INDEX idx_fact_work (state,id),
     INDEX idx_fact_owner (owner_id,provider,state),
+    INDEX idx_fact_recent (owner_id,provider,state,source_time,id),
+    INDEX idx_fact_subject (owner_id,provider,category,subject,source_time,turn_no,id),
     FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (session_id) REFERENCES assistant_sessions(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

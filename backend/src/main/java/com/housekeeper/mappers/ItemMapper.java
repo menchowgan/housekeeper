@@ -86,14 +86,25 @@ public interface ItemMapper {
     @Delete("DELETE FROM furniture_items WHERE item_id=#{id}")
     void releaseItem(long id);
 
-    @Delete("DELETE FROM furniture_items WHERE furniture_id=#{id}")
-    void emptyFurniture(long id);
+    String FURNITURE_IDS = "<foreach collection='ids' item='key' open='(' separator=',' close=')'>#{key}</foreach>";
 
-    @Delete("DELETE FROM room_items WHERE item_id IN (SELECT item_id FROM furniture_items WHERE furniture_id=#{id})")
-    void clearFurnitureRoom(long id);
+    @Delete("<script>DELETE FROM furniture_items WHERE furniture_id IN "+FURNITURE_IDS+"</script>")
+    void emptyFurniture(@Param("ids") java.util.Set<Long> ids);
 
-    @Insert("INSERT INTO room_items(item_id,room_id) SELECT item_id,#{room} FROM furniture_items WHERE furniture_id=#{id}")
-    void setFurnitureRoom(@Param("id") long id,@Param("room") long room);
+    @Delete("<script>DELETE FROM room_items WHERE item_id IN (SELECT item_id FROM furniture_items WHERE furniture_id IN "
+            +FURNITURE_IDS+")</script>")
+    void clearFurnitureRoom(@Param("ids") java.util.Set<Long> ids);
+
+    @Insert("""
+        <script>
+        INSERT INTO room_items(item_id,room_id)
+        SELECT item_id,CASE furniture_id
+        <foreach collection="rooms" index="key" item="room">WHEN #{key} THEN #{room}</foreach>
+        END FROM furniture_items WHERE furniture_id IN
+        <foreach collection="rooms" index="key" item="room" open="(" separator="," close=")">#{key}</foreach>
+        </script>
+        """)
+    void setFurnitureRoom(@Param("rooms") java.util.Map<Long,Long> rooms);
 
     @Select(ITEM + " WHERE i.owner_id=#{owner} AND i.id=#{id}")
     Item item(@Param("owner") long owner, @Param("id") long id);

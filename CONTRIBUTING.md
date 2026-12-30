@@ -12,6 +12,8 @@ Start an isolated development stack with `./stack dev`. Visit http://127.0.0.1:1
 
 ## Check a change
 
+For backend changes, follow the [backend development standards and review checklist (中文)](docs/backend-development.md).
+
 Run the checks that cover your edits from the repository root. For native builds use Node.js 24, npm, JDK 21 and Maven 3.9 or later.
 
 ```sh

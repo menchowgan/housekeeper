@@ -34,6 +34,30 @@ public class FloorPlanService {
 
     public List<FloorPlan> list() { return plans.list(account.id()); }
 
+    // Fetch backgrounds once per plan, separately from the many element rows.
+    List<FloorPlan> layouts(Set<String> names) {
+        if(names!=null && names.isEmpty()) return List.of();
+        var result=plans.layouts(account.id(),names);
+        if(result.isEmpty()) return result;
+        var byId=new HashMap<Long,FloorPlan>();
+        for(var plan:result) {
+            plan.elements=new ArrayList<>();
+            byId.put(plan.id,plan);
+        }
+        jdbc.query("""
+                SELECT e.floor_plan_id,e.room_id,e.element_type,e.x,e.y,e.width,e.height,e.fill_color,
+                       e.border_color,e.label,e.points,CASE WHEN e.element_type='FURNITURE' THEN e.id END,
+                       e.furniture_style,e.quarter_turns
+                FROM floor_plan_elements e JOIN floor_plans p ON p.id=e.floor_plan_id
+                WHERE p.owner_id=:owner AND p.id IN (:ids) ORDER BY e.floor_plan_id,e.z_index
+                """,Map.of("owner",account.id(),"ids",byId.keySet()),r->{
+            byId.get(r.getLong(1)).elements.add(new FloorPlanElement(r.getObject(2,Long.class),r.getString(3),
+                    r.getInt(4),r.getInt(5),r.getInt(6),r.getInt(7),r.getString(8),r.getString(9),
+                    r.getString(10),r.getString(11),r.getObject(12,Long.class),r.getString(13),r.getObject(14,Integer.class)));
+        });
+        return result;
+    }
+
     public FloorPlan get(long id) {
         FloorPlan plan = required(plans.get(account.id(), id));
         plan.elements = elements.list(id);
@@ -174,6 +198,10 @@ public class FloorPlanService {
         for (var e : previous) if (e.furnitureId()!=null) existing.put(e.furnitureId(), e);
         Set<Long> retained = new HashSet<>();
         List<FloorPlanElementMapper.Placement> added = new ArrayList<>();
+        var changed=new ArrayList<FloorPlanElementMapper.Placement>();
+        var emptied=new HashSet<Long>();
+        var moved=new HashSet<Long>();
+        var destinations=new HashMap<Long,Long>();
         var before = roomAreas(previous);
         var after = roomAreas(shapes);
         for (int i=0; i<shapes.size(); i++) {
@@ -185,17 +213,22 @@ public class FloorPlanService {
             }
             if (!"FURNITURE".equals(e.elementType()) || !existing.containsKey(key) || !retained.add(key))
                 throw new InvalidLayout();
-            elements.updateFurniture(id, e, i);
+            if(i>=previous.size() || !e.equals(previous.get(i)))
+                changed.add(new FloorPlanElementMapper.Placement(e,i));
             if (!named(e)) {
-                items.emptyFurniture(key);
+                emptied.add(key);
                 continue;
             }
             var room = containingRoom(e, after);
             if (!Objects.equals(room, containingRoom(existing.get(key), before))) {
-                items.clearFurnitureRoom(key);
-                if (room != null) items.setFurnitureRoom(key, room);
+                moved.add(key);
+                if (room != null) destinations.put(key,room);
             }
         }
+        if(!changed.isEmpty()) elements.updateFurniture(id,changed);
+        if(!emptied.isEmpty()) items.emptyFurniture(emptied);
+        if(!moved.isEmpty()) items.clearFurnitureRoom(moved);
+        if(!destinations.isEmpty()) items.setFurnitureRoom(destinations);
         elements.clearExcept(id, retained);
         if (!added.isEmpty()) elements.insert(id, added);
     }

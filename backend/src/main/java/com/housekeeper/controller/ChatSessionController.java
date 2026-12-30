@@ -114,7 +114,7 @@ public class ChatSessionController {
                 UPDATE assistant_sessions SET title=COALESCE(?,title), turns='[]', revision=revision+1,
                 updated_at=CURRENT_TIMESTAMP(6) WHERE id=? AND owner_id=?
                 """,title,id,account.id());
-        facts.sync(id,from,before,after,Boolean.TRUE.equals(input.extract()));
+        facts.sync(account.id(),id,from,before,after,Boolean.TRUE.equals(input.extract()));
         if(from==0 && after.isEmpty()) vectors.remove(account.id(),id,0);
     }
 
@@ -125,7 +125,7 @@ public class ChatSessionController {
         var owned=db.queryForList("SELECT id FROM assistant_sessions WHERE id=? AND owner_id=? FOR UPDATE",
                 String.class,id,account.id());
         if (owned.isEmpty()) throw new ResourceNotFoundException();
-        facts.detach(id,0,forgetMemories);
+        facts.detach(account.id(),id,0,forgetMemories);
         if (db.update("DELETE FROM assistant_sessions WHERE id=? AND owner_id=?", id, account.id()) == 0)
             throw new ResourceNotFoundException();
         vectors.remove(account.id(),id,0);

@@ -83,6 +83,7 @@ flowchart LR
 - [部署与 NAS](docs/deployment.md)
 - [备份与迁移](docs/backup.md)
 - [系统架构](docs/architecture.md)
+- [后端开发规范与合并检查清单](docs/backend-development.md)
 - [接口说明](docs/api.md)
 - [AI 与提示词](docs/ai-configuration.md)
 - [记忆与检索](docs/ai-memory.md)

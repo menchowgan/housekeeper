@@ -16,3 +16,4 @@ done
 docker exec "$container" psql -U postgres -d housekeeper_vectors -c "SELECT extversion FROM pg_extension WHERE extname='vector'"
 cd backend
 mvn -B -ntp -Dtest=AssistantTest "$@" test
+HK_ISOLATED_VECTOR_TEST=true mvn -B -ntp "$@" -Dtest=VectorBatchTest test

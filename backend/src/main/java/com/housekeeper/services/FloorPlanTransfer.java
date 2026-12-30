@@ -68,7 +68,7 @@ public class FloorPlanTransfer {
     @Transactional(readOnly=true)
     public Document exportPlans(Long id) {
         var locations=locations();
-        var layouts=id==null ? plans.list().stream().map(p -> snapshot(plans.get(p.id),locations)).toList()
+        var layouts=id==null ? plans.layouts(null).stream().map(p -> snapshot(p,locations)).toList()
                              : List.of(snapshot(plans.get(id),locations));
         Set<String> used=new HashSet<>();
         for (var p:layouts) for (var piece:p.elements()) used.add(piece.room());
@@ -93,27 +93,31 @@ public class FloorPlanTransfer {
     @Transactional
     public Result restore(Document input) {
         db.queryForObject("SELECT id FROM users WHERE id=? FOR UPDATE",Long.class,account.id());
-        db.queryForList("SELECT id FROM floor_plans WHERE owner_id=? ORDER BY id FOR UPDATE",Long.class,account.id());
+        var locked=db.queryForList("SELECT id FROM floor_plans WHERE owner_id=? ORDER BY id FOR UPDATE",Long.class,account.id());
         var locations=locations();
         Map<String,Long> existing=new HashMap<>(), ids=new HashMap<>();
         locations.forEach((id,r) -> existing.put(r.name(),id));
-        int created=0;
-        for (var room:input.rooms()) {
-            if (ids.containsKey(room.name())) throw new FloorPlanService.InvalidLayout();
-            Long id=existing.get(room.name());
-            if (id==null) {
-                id=rooms.createRoom(room).id();
-                created++;
-            }
-            ids.put(room.name(),id);
+        var missing=new ArrayList<RoomInput>();
+        var declared=new HashSet<String>();
+        for(var room:input.rooms()) {
+            if(!declared.add(room.name())) throw new FloorPlanService.InvalidLayout();
+            if(!existing.containsKey(room.name())) missing.add(room);
         }
-        var previous=plans.list();
-        // Match each saved plan at most once, even when a backup contains identical copies.
-        Map<Layout,Deque<Long>> matches=new HashMap<>();
+        int created=missing.size();
+        if(created>0) {
+            rooms.createRooms(missing);
+            locations=locations();
+            locations.forEach((id,r)->existing.put(r.name(),id));
+        }
+        for(var name:declared) ids.put(name,existing.get(name));
         Set<String> names=new HashSet<>();
         input.plans().forEach(p -> names.add(p.name()));
+        var previous=plans.layouts(names);
+        var byId=new HashMap<Long,FloorPlan>();
+        Map<Layout,Deque<Long>> matches=new HashMap<>();
         for (var p:previous) if (names.contains(p.name)) {
-            var key=snapshot(plans.get(p.id),locations).withoutDefault();
+            byId.put(p.id,p);
+            var key=snapshot(p,locations).withoutDefault();
             matches.computeIfAbsent(key,k -> new ArrayDeque<>()).add(p.id);
         }
         Map<String,Integer> incomingCounts=new HashMap<>(), savedCounts=new HashMap<>();
@@ -132,13 +136,13 @@ public class FloorPlanTransfer {
             if (incomingCounts.get(p.name())==1 && savedCounts.getOrDefault(p.name(),0)==1) {
                 for (var entry:matches.entrySet()) {
                     if (entry.getKey().name().equals(p.name()) && canRepair(entry.getKey(),p)) {
-                        target=plans.get(entry.getValue().remove());
+                        target=byId.get(entry.getValue().remove());
                         break;
                     }
                 }
             }
             if (target==null) {
-                target=plans.create(new FloorPlanInput(p.name(),p.description(),previous.isEmpty() && p.primary(),null));
+                target=plans.create(new FloorPlanInput(p.name(),p.description(),locked.isEmpty() && p.primary(),null));
                 added++;
             } else {
                 repaired++;

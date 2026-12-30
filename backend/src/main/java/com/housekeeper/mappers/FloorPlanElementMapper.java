@@ -31,12 +31,23 @@ public interface FloorPlanElementMapper {
     void clearExcept(@Param("id") long id, @Param("retained") java.util.Set<Long> retained);
 
     @Update("""
-        UPDATE floor_plan_elements SET x=#{e.x}, y=#{e.y}, width=#{e.width}, height=#{e.height},
-          fill_color=#{e.fillColor}, border_color=#{e.borderColor}, label=#{e.label}, z_index=#{z},
-          furniture_style=#{e.furnitureStyle}, quarter_turns=#{e.quarterTurns}
-        WHERE id=#{e.furnitureId} AND floor_plan_id=#{id} AND element_type='FURNITURE'
+        <script>
+        UPDATE floor_plan_elements SET
+        x=CASE id <foreach collection="rows" item="r">WHEN #{r.shape.furnitureId} THEN #{r.shape.x}</foreach> END,
+        y=CASE id <foreach collection="rows" item="r">WHEN #{r.shape.furnitureId} THEN #{r.shape.y}</foreach> END,
+        width=CASE id <foreach collection="rows" item="r">WHEN #{r.shape.furnitureId} THEN #{r.shape.width}</foreach> END,
+        height=CASE id <foreach collection="rows" item="r">WHEN #{r.shape.furnitureId} THEN #{r.shape.height}</foreach> END,
+        fill_color=CASE id <foreach collection="rows" item="r">WHEN #{r.shape.furnitureId} THEN #{r.shape.fillColor}</foreach> END,
+        border_color=CASE id <foreach collection="rows" item="r">WHEN #{r.shape.furnitureId} THEN #{r.shape.borderColor}</foreach> END,
+        label=CASE id <foreach collection="rows" item="r">WHEN #{r.shape.furnitureId} THEN #{r.shape.label}</foreach> END,
+        z_index=CASE id <foreach collection="rows" item="r">WHEN #{r.shape.furnitureId} THEN #{r.z}</foreach> END,
+        furniture_style=CASE id <foreach collection="rows" item="r">WHEN #{r.shape.furnitureId} THEN #{r.shape.furnitureStyle}</foreach> END,
+        quarter_turns=CASE id <foreach collection="rows" item="r">WHEN #{r.shape.furnitureId} THEN #{r.shape.quarterTurns}</foreach> END
+        WHERE floor_plan_id=#{id} AND element_type='FURNITURE' AND id IN
+        <foreach collection="rows" item="r" open="(" separator="," close=")">#{r.shape.furnitureId}</foreach>
+        </script>
         """)
-    void updateFurniture(@Param("id") long id, @Param("e") FloorPlanElement element, @Param("z") int z);
+    void updateFurniture(@Param("id") long id, @Param("rows") List<Placement> rows);
 
     record Placement(FloorPlanElement shape, int z) {}
 

@@ -78,22 +78,35 @@ public class ChatMemory {
                 audit.put("embedded",batch.size());
             }
             stage="vector";
+            var writes=new ArrayList<PgMemoryStore.VectorRow>();
             for (int i=0; i<batch.size(); i++) {
                 var s = batch.get(i);
-                store.put(owner,provider,PgMemoryStore.factKey(s.factId()),s.version(),s.digest(),vectors.get(i+1));
+                writes.add(new PgMemoryStore.VectorRow(s.factId(),s.version(),s.digest(),vectors.get(i+1)));
             }
+            store.putAll(owner,provider,writes);
             var byKey = new HashMap<String,Source>();
             sources.forEach(s -> byKey.put(s.key(),s));
             var valid = new ArrayList<Hit>();
             long searchStart=System.nanoTime();
             var matches=store.nearest(owner,provider,keys,vectors.getFirst(),audit==null?policy.topK():Math.max(8,policy.topK()+3));
             if(audit!=null) audit.put("searchMs",ChatAudit.ms(searchStart));
+            // Recheck after model I/O. A paused, edited or deleted fact cannot be returned.
+            var current=new HashMap<Long,Integer>();
+            if(!matches.isEmpty()) {
+                var params=new ArrayList<Object>(List.of(owner,provider,Boolean.TRUE.equals(input.inventory())));
+                matches.forEach(m->params.add(byKey.get(m.key()).factId()));
+                db.query("""
+                        SELECT id,version FROM assistant_facts WHERE owner_id=? AND provider=? AND state='active'
+                        AND (inventory=false OR ?=true) AND id IN (
+                        """+String.join(",",Collections.nCopies(matches.size(),"?"))+")",
+                        (org.springframework.jdbc.core.RowCallbackHandler) r->{current.put(r.getLong(1),r.getInt(2));},
+                        params.toArray());
+            }
             int rank=0;
             for (var match : matches) {
                 var s = byKey.get(match.key());
                 rank++;
-                if (db.queryForObject("SELECT COUNT(*) FROM assistant_facts WHERE owner_id=? AND id=? AND version=? AND state='active'",
-                        Integer.class,owner,s.factId(),s.version())!=1) {
+                if (!Objects.equals(current.get(s.factId()),s.version())) {
                     if(audit!=null) audit.candidate(s.session(),s.ordinal(),match.score(),"changed");
                     continue;
                 }

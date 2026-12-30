@@ -14,7 +14,7 @@ import tools.jackson.databind.*;
 
 @EnabledIfSystemProperty(named="housekeeper.benchmark",matches="true")
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={
-        "HK_VECTOR_URL=","spring.datasource.url=jdbc:h2:mem:perf;MODE=MySQL;DB_CLOSE_DELAY=-1;QUERY_STATISTICS=TRUE",
+        "HK_VECTOR_URL=","spring.datasource.url=jdbc:h2:mem:perf;MODE=MySQL;DB_CLOSE_DELAY=-1;QUERY_STATISTICS=TRUE;QUERY_STATISTICS_MAX_ENTRIES=4096",
         "spring.sql.init.mode=always"})
 class PerformanceTest {
     @Value("${local.server.port}") int port;
@@ -51,6 +51,27 @@ class PerformanceTest {
             """,Long.class);
     }
 
+    private long planReads() {
+        return db.queryForObject("""
+            SELECT COALESCE(SUM(EXECUTION_COUNT),0) FROM INFORMATION_SCHEMA.QUERY_STATISTICS
+            WHERE LOWER(SQL_STATEMENT) NOT LIKE '%query_statistics%' AND
+              (LOWER(SQL_STATEMENT) LIKE '%from floor_plans%' OR LOWER(SQL_STATEMENT) LIKE '%from floor_plan_elements%')
+            """,Long.class);
+    }
+
+    @Test void exportUsesTwoPlanQueries() throws Exception {
+        long owner=send("auth/register",Map.of("username","planperf","password","example-test")).path("id").asLong();
+        db.update("INSERT INTO floor_plans(owner_id,name) SELECT ?,CONCAT('Plan ',X) FROM SYSTEM_RANGE(1,20)",owner);
+        var get=HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/floor-plans/export")).GET().build();
+        assertEquals(200,client.send(get,HttpResponse.BodyHandlers.ofString()).statusCode());
+        long before=planReads();
+        var response=client.send(get,HttpResponse.BodyHandlers.ofString());
+        assertEquals(20,json.readTree(response.body()).path("plans").size());
+        long queries=planReads()-before;
+        assertEquals(2,queries);
+        System.out.println("BENCH exportPlans=20 planSQL="+queries);
+    }
+
     @Test void measure() throws Exception {
         long owner=send("auth/register",Map.of("username","perf","password","example-test")).path("id").asLong();
         long room=send("rooms",Map.of("name","Kitchen")).path("id").asLong();
@@ -85,7 +106,7 @@ class PerformanceTest {
         assertTrue(json.writeValueAsString(body).length()<1500);
         var stats=json.valueToTree(tools.read(owner,new InventoryTools.Query("stats","Egg","kitchen",null,null,null,null),seen));
         assertEquals(180,stats.path("quantity").asInt());
-        assertTrue(sql > 0 && sql <= 4);
+        assertTrue(sql > 0 && sql <= 4,"Inventory SQL count: "+sql);
         assertEquals(101,db.queryForObject("SELECT COUNT(*) FROM assistant_turns",Integer.class));
         Arrays.sort(samples);
         System.out.printf(Locale.ROOT,"BENCH searchMedianMs=%.3f searchP95Ms=%.3f batchSQL=%d appendBytes=%d%n",
