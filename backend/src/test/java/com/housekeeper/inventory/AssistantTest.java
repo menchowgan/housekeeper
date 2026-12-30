@@ -599,9 +599,14 @@ class AssistantTest {
     @Test void spacePlugin() throws Exception {
         long owner=registerMember(first.replace("alice","spatial")).path("id").asLong();
         call("PUT","assistant/settings",config,200);
-        String on="{\"enabled\":true,\"topics\":[]}";
+        String on="{\"enabled\":true,\"topics\":[],\"grants\":[\"INVENTORY_READ\",\"PLAN_READ\"]}";
         call("PUT","plugins/activity",on,400);
+        call("PUT","plugins/space","{\"enabled\":true,\"topics\":[]}",400);
+        call("PUT","plugins/space",on.replace("PLAN_READ","EVENT_COUNTS"),400);
+        call("PUT","plugins/space",on.replaceFirst("\\{","{\"options\":{\"mapResults\":11},"),400);
+        call("PUT","plugins/space",on.replaceFirst("\\{","{\"options\":{\"other\":1},"),400);
         call("PUT","plugins/space",on,204);
+        call("PUT","plugins/space",on.replaceFirst("\\{","{\"revision\":0,"),409);
         long room=call("POST","rooms","{\"name\":\"Kitchen\"}",201).path("id").asLong();
         long item=call("POST","items","{\"name\":\"milk\"}",201).path("id").asLong();
         db.update("INSERT INTO room_items(item_id,room_id) VALUES(?,?)",item,room);

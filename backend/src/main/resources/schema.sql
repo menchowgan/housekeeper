@@ -260,6 +260,16 @@ CREATE TABLE IF NOT EXISTS plugin_settings (
     FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS plugin_preferences (
+    owner_id BIGINT NOT NULL,
+    plugin_id VARCHAR(48) NOT NULL,
+    permissions VARCHAR(512) NOT NULL,
+    options_json TEXT NOT NULL,
+    revision BIGINT NOT NULL,
+    PRIMARY KEY (owner_id,plugin_id),
+    FOREIGN KEY (owner_id,plugin_id) REFERENCES plugin_settings(owner_id,plugin_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS plugin_runs (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
     owner_id BIGINT NOT NULL,

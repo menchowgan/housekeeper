@@ -8,6 +8,7 @@ import { playing, speech, stop as stopSpeech } from './speech'
 const active = ref(false)
 export const conversation: AssistantPlugin = {
   id: 'conversation',
+  permissions: ['使用麦克风与语音识别', '朗读回复内容'],
   name: '连续语音对话',
   description: '在聊天框点击开始对话，说完自动发送，播报后继续听。浏览器可能联网处理语音和回复。',
   available: window.isSecureContext && !!recognitionEngine && speech.available,

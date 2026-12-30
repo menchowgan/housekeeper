@@ -122,12 +122,20 @@ A successful save returns HTTP 204 and advances the revision by one. A stale rev
 - Requests, 5xx errors and average response time are cumulative for this backend instance. The eight slowest HTTP route templates are ranked by mean duration, including streaming time. Health probes, monitor polling and unmatched paths are excluded. HTTP 200 streams with an application-level error do not count as HTTP 5xx.
 - Restarting the backend clears history. No raw query strings, request bodies, account details or SQL are collected by the dashboard.
 
+## 服务端插件配置与授权
+
+会员和管理员可通过 `GET /api/plugins` 读取本人插件。每个插件的 `permissions` 是所需权限，`grants` 是已授权集合，`fields` 是数值配置定义，`options` 是当前值，`revision` 是当前版本。浏览器插件的权限提示和开关仅在本机生效，麦克风仍需浏览器许可。
+
+向 `PUT /api/plugins/{id}` 发送当前 `revision`、`enabled`、`topics` 以及用户同意的 `grants` 和可选 `options`。成功返回 204，再读取最新版本。旧客户端省略 grants 或 options 保留原值，省略 revision 不检查版本。首次启用须明确提交全部所需权限。只关闭开关保留授权，撤销须同时提交 enabled=false 和 grants=[]。撤销不清除已经保存的业务数据和统计，已执行或已发出的外部请求无法追回。重复提交相同有效状态不会再次触发回调。版本过旧返回 409，需刷新后重新决定，禁止静默重试覆盖。
+
+权限不齐时启用、越权授权、未知选项、非整数和超范围值返回 400。单次读取或工具授权复核使用一条账号限定的集合查询，配置写入在同一事务锁定账号并更新两张表。服务端使用现有用户角色、库存访问开关、插件授权及当前请求工具列表共同限制工具调用。仅内置受信插件可用，不执行上传代码。
+
 ## 空间工具集
 
-- 会员和管理员通过 `PUT /api/plugins/space` 设置 `{"enabled":true,"topics":[]}`。默认关闭。工具按请求执行，不订阅事件。事件插件仍须至少一个主题。
-- `POST /api/assistant/chat` 只有在当前账号开启插件且请求允许 inventory 时发布只读函数 `space`。query 可用 locate、contents、layout、expiring、distribution。keyword、room、furniture 使用字面子串。contents 的 id 在提供 furniture 时限定家具，否则限定分区。expiring 默认 7 天，含已过期。库存按 ID 降序，图纸按图和元素 ID 升序，汇总按数量降序、分区和家具 ID 升序。offset 从 0 开始，每页 10 条，hasMore 表示有下一页。每次查询一条 SQL。
+- 会员和管理员通过 `PUT /api/plugins/space` 设置 `{"enabled":true,"topics":[],"grants":["INVENTORY_READ","PLAN_READ"]}`。默认关闭。工具按请求执行，不订阅事件。事件插件仍须至少一个主题。
+- `POST /api/assistant/chat` 只有在当前账号开启插件且请求允许 inventory 时发布只读函数 `space`。query 可用 locate、contents、layout、expiring、distribution。keyword、room、furniture 使用字面子串。contents 的 id 在提供 furniture 时限定家具，否则限定分区。expiring 未指定 days 时使用 expiryDays，初始 7 天，含已过期。库存按 ID 降序，图纸按图和元素 ID 升序，汇总按数量降序、分区和家具 ID 升序。offset 从 0 开始，每页 10 条，hasMore 表示有下一页。每次空间业务查询一条 SQL，另有一次插件权限复核。
 - 普通响应或流末尾的 done 增加 locations 数组，最多 30 条去重查询结果。未关联图纸时 planId 为空。分区映射多图时优先默认图，其次最小图纸 ID。结果只用于当前对话页面展示，历史会话不存储定位快照。预览按需读取现有图纸接口，不向模型发送背景图。可重复查询，不执行写入。
 
 ### 从平面图发起聊天
 
-聊天请求可选 `scope` 参数，例如 `{"kind":"furniture","id":41}` 或 `{"kind":"room","id":9}`。仅限会员和管理员开启空间工具集并允许访问库存时使用。每一轮单独校验归属和插件状态，增加一次绑定参数的查询。位置无效、无权访问、插件或库存访问关闭均返回 412，不自动改成全屋查询。清除范围后不传 scope。已发送的提问在会话历史中带位置名称，不保存可执行的范围参数。重新打开历史会话时不自动恢复范围。范围约束库存和空间工具读取，不限制已有对话、记忆和用户自定义提示词。库存变更仍需确认。
+聊天请求可选 `scope` 参数，例如 `{"kind":"furniture","id":41}` 或 `{"kind":"room","id":9}`。仅限会员和管理员开启空间工具集并允许访问库存时使用。每一轮单独校验归属和插件状态，解析范围时复核一次授权，增加一次绑定参数的查询。位置无效、无权访问、插件或库存访问关闭均返回 412，不自动改成全屋查询。清除范围后不传 scope。已发送的提问在会话历史中带位置名称，不保存可执行的范围参数。重新打开历史会话时不自动恢复范围。范围约束库存和空间工具读取，不限制已有对话、记忆和用户自定义提示词。库存变更仍需确认。

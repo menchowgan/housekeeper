@@ -108,6 +108,7 @@ export function speak(text: string, index: number, onFailure?: () => void) {
 }
 export const speech: AssistantPlugin = {
   id: 'speech',
+  permissions: ['朗读回复内容'],
   name: '语音播报',
   description:
     '回复完成后自动朗读，跳过代码块和网址。使用浏览器语音，部分系统声音可能联网处理正文。',

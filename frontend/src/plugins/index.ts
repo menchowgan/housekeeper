@@ -9,6 +9,7 @@ export interface AssistantPlugin {
   id: string
   name: Message
   description: Message
+  permissions: Message[]
   available: boolean
   settings?: Component
   onReply?: (text: string, index: number) => void

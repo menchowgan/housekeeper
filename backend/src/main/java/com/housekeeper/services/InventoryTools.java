@@ -38,12 +38,11 @@ public class InventoryTools {
                 "parameters",Map.of("type","object","properties",properties,"required",List.of(key))));
     }
 
-    static final List<Object> TOOLS = List.of(
-        tool("inventory","Read matching stock only. Use exact item id for detail. Expiring includes overdue, default 7 days. Offset pages of 10.",
-             "query","search detail expiring rooms furniture stats","keyword room furniture id:i days:i offset:i"),
-        tool("propose","Only on explicit request. For multiple additions use one action=add with items array only. For add look up room first; for stock changes search first. update: delta is signed relative change, quantity is absolute; expiresOn YYYY-MM-DD. remind: name is reminder text; optional remindAt YYYY-MM-DDTHH:mm (Shanghai). Omit unchanged fields.",
-             "action","add update move delete remind","id:i name quantity:i expiresOn roomId:i furnitureId:i delta:i remindAt")
-    );
+    static final Object SEARCH = tool("inventory","Read matching stock only. Use exact item id for detail. Expiring includes overdue, default 7 days. Offset pages of 10.",
+             "query","search detail expiring rooms furniture stats","keyword room furniture id:i days:i offset:i");
+    static final Object PROPOSE = tool("propose","Only on explicit request. For multiple additions use one action=add with items array only. For add look up room first; for stock changes search first. update: delta is signed relative change, quantity is absolute; expiresOn YYYY-MM-DD. remind: name is reminder text; optional remindAt YYYY-MM-DDTHH:mm (Shanghai). Omit unchanged fields.",
+             "action","add update move delete remind","id:i name quantity:i expiresOn roomId:i furnitureId:i delta:i remindAt");
+    static final List<Object> TOOLS=List.of(SEARCH,PROPOSE);
 
     record Query(String query, String keyword, String room, String furniture, Long id, Integer days, Integer offset) {}
     record Change(String action, Long id, String name, Integer quantity, LocalDate expiresOn, Long roomId, Long furnitureId, List<StockEntry> items, Integer delta, LocalDateTime remindAt) {}

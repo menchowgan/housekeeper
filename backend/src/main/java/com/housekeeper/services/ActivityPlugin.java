@@ -12,8 +12,13 @@ public class ActivityPlugin implements ServerPlugin {
     public String id() { return "activity"; }
     public String name() { return "Household activity"; }
     public String description() { return "Count changes to records in selected categories."; }
-    public String version() { return "1.0.0"; }
+    public String version() { return "2.2.0"; }
     public Set<PluginEvent.Topic> topics() { return EnumSet.allOf(PluginEvent.Topic.class); }
+
+    public Map<String,Option> options() { return Map.of("minAffected",new Option(1,100,1)); }
+    public boolean accepts(PluginEvent event,State state) {
+        return event.count()>=state.options().get("minAffected");
+    }
 
     public void handle(PluginEvent event) {
         db.update("""

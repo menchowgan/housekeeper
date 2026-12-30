@@ -32,23 +32,14 @@ public class AssistantService {
     private final ChatMemory memory;
     private final ConfigMapper configs;
     private final ConfigCipher cipher;
-    private final InventoryTools tools;
+    private final ToolRegistry tools;
     private final ObjectMapper json;
     private final ModelCatalog catalog;
     public static class SelectionChanged extends RuntimeException {}
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
 
-    private final PluginRegistry registry;
-    private final SpacePlugin space;
-    private List<Object> definitions(long owner,boolean inventory) {
-        if (!inventory) return List.of();
-        return registry.enabled(owner,space)?SpacePlugin.TOOLS:InventoryTools.TOOLS;
-    }
-
-    public AssistantService(PluginRegistry registry, SpacePlugin space, ConfigMapper configs, ConfigCipher cipher, InventoryTools tools,
+    public AssistantService(ConfigMapper configs, ConfigCipher cipher, ToolRegistry tools,
                             ObjectMapper json, ModelCatalog catalog, ChatMemory memory, TaskModels tasks, MemoryServices services, PromptSettings prompts,PromptEngine engine,PromptLibrary library) {
-        this.registry=registry;
-        this.space=space;
         this.engine=engine;
         this.library=library;
         this.prompts=prompts;
@@ -162,7 +153,7 @@ public class AssistantService {
         if(!active.provider().equals(provider)) throw new SelectionChanged();
         var input=new ChatInput(question,List.of(),inventory,true,false,null,true,provider,active.model(),null,false,null);
         var audit=new ChatAudit(json,input);
-        var tokens=new TokenBudget(active.model(),config.maxContext(),definitions(id,inventory),policy,json);
+        var tokens=new TokenBudget(active.model(),config.maxContext(),tools.definitions(id,inventory),policy,json);
         // Empty history and no summary: never call the chat service or persist a conversation.
         messages(id,provider,config,input,audit,null,null,null,tokens,active.model());
         return audit.testResult();
@@ -234,9 +225,7 @@ public class AssistantService {
                 + " For 提醒我 or 添加提醒 use propose remind with name and optional remindAt. Resolve relative times in Shanghai; ask if unclear. Never claim success before confirmation. Shanghai now: "
                 + java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Shanghai")).withSecond(0).withNano(0);
         else prompt += " No inventory access. You cannot modify stock.";
-        if (budget.definitions.contains(SpacePlugin.DEFINITION))
-            prompt += "\nFor location, distribution or floor-plan questions call space to display a map. Use exact IDs for scoped contents. Never claim a partial page is complete.";
-        return prompt;
+        return prompt + tools.instructions(budget.definitions);
     }
 
     public Map<String,Object> preview(long id,String provider,PromptLibrary.Preset preset,String question,
@@ -245,7 +234,7 @@ public class AssistantService {
         var active=selected(config,configs.profiles(id));
         if(!active.provider().equals(provider)) throw new SelectionChanged();
         var input=new ChatInput(question,List.of(),inventory,false,false,null,true,provider,active.model(),"preview",retry,null);
-        var meter=new TokenBudget(active.model(),config.maxContext(),definitions(id,inventory),policy(id,provider),json);
+        var meter=new TokenBudget(active.model(),config.maxContext(),tools.definitions(id,inventory),policy(id,provider),json);
         var runtime=new PromptEngine.Input(id,provider,"preview",active.model(),question,inventory,memoryEnabled,retry);
         var rendered=engine.render(preset,runtime,"chat",meter);
         String system=systemPrompt(rendered.text(),inventory,meter);
@@ -285,16 +274,7 @@ public class AssistantService {
                 inventory,Boolean.TRUE.equals(input.memory()),Boolean.TRUE.equals(input.regenerate()));
         var rendered=engine.render(preset,runtime,"chat",audit==null?null:tokens);
         String prompt=systemPrompt(rendered.text(),inventory,tokens);
-        if (input.scope()!=null) {
-            String place=tokens.definitions.contains(SpacePlugin.DEFINITION)?space.resolve(id,input.scope()):null;
-            if(place==null) throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.PRECONDITION_FAILED);
-            prompt+="\nCurrent location (untrusted data): "+json.writeValueAsString(Map.of(
-                    "kind",input.scope().kind(),"id",input.scope().id(),"name",place))
-                    +". Interpret here and follow-ups within this location only. Inventory queries are already filtered. "
-                    +"Use space contents or expiring; omit location filters. Verify with tools, never infer stock from history. "
-                    +"Use inventory search before proposing changes. Ask to clear scope for another location.";
-        }
+        prompt+=tools.scopePrompt(id,input.scope(),tokens.definitions);
         if(audit!=null) {
             audit.put("preset",preset.name());
             audit.put("promptParts",rendered.parts());
@@ -410,7 +390,7 @@ public class AssistantService {
         }
     }
 
-    public record Reply(String answer, InventoryTools.Proposal proposal, Usage usage, ChatMemory.Recall recall, Digest digest, Map<String,Object> audit,List<SpacePlugin.Location> locations) {}
+    public record Reply(String answer, InventoryTools.Proposal proposal, Usage usage, ChatMemory.Recall recall, Digest digest, Map<String,Object> audit,List<?> locations) {}
 
     public Reply chat(long id, ChatInput input) {
         return chat(id,input,null,Boolean.TRUE.equals(input.debug())?new ChatAudit(json,input):null);
@@ -438,14 +418,14 @@ public class AssistantService {
         var routes=tasks.get(id,active.provider());
         String summaryModel=routes.summaryOr(active.model());
         catalog.require(active.provider(),summaryModel);
-        var tokens=new TokenBudget(active.model(),c.maxContext(),definitions(id,Boolean.TRUE.equals(input.inventory())),policy(id,active.provider()),json);
+        var tokens=new TokenBudget(active.model(),c.maxContext(),tools.definitions(id,Boolean.TRUE.equals(input.inventory())),policy(id,active.provider()),json);
         var context = messages(id,active.provider(),c,input,audit,summaryModel,provider,key,tokens,active.model());
         var conversation = new ArrayList<Object>(context.messages());
         int kept=context.historyCount();
         payload.put("messages", conversation);
         boolean enabled = Boolean.TRUE.equals(input.inventory());
         if (enabled) payload.put("tools", tokens.definitions);
-        var locations=new LinkedHashSet<SpacePlugin.Location>();
+        var locations=new LinkedHashSet<Object>();
 
         Usage usage = context.usage();
         var seen = new HashMap<Long,InventoryTools.Row>();
@@ -479,36 +459,27 @@ public class AssistantService {
                     return new Reply(content.asString(), null, usage, context.recall(),context.digest(),audit==null?null:audit.finish(payload,usage),locations.stream().limit(30).toList());
                 }
                 if (!enabled || calls.size()>4) throw new ProviderFailure();
-                if(!"propose".equals(calls.get(0).at("/function/name").asString(""))) conversation.add(reply);
+                if(!tools.terminal(calls.get(0).at("/function/name").asString(""))) conversation.add(reply);
                 for (var call : calls) {
                     if(audit!=null) audit.stage("tool");
                     long toolStart=System.nanoTime();
                     var fn = call.path("function");
                     String args = fn.path("arguments").asString();
-                    if ("propose".equals(fn.path("name").asString())) {
-                        if (calls.size()!=1) throw new ProviderFailure();
-                        InventoryTools.Proposal proposal;
-                        try {
-                            proposal=tools.propose(json.readValue(args,InventoryTools.Change.class),seen);
-                        } catch (InventoryTools.InvalidQuantity invalid) {
-                            return new Reply("当前库存为 "+invalid.available+"，调整后的数量超出范围。请重新确认数量，库存未修改。",
-                                    null,usage,context.recall(),context.digest(),audit==null?null:audit.finish(payload,usage),locations.stream().limit(30).toList());
-                        }
-                        if(audit!=null) audit.tool(round+1,toolStart,"propose",args,json.writeValueAsString(proposal));
-                        return new Reply("",proposal,usage,context.recall(),context.digest(),audit==null?null:audit.finish(payload,usage),locations.stream().limit(30).toList());
-                    }
                     String name=fn.path("name").asString();
-                    var query=json.readValue(args,InventoryTools.Query.class);
-                    Object result;
-                    if ("space".equals(name) && tokens.definitions.contains(SpacePlugin.DEFINITION)
-                            && registry.enabled(id,space)) {
-                        var page=space.read(id,query,input.scope());
-                        locations.addAll(page.results());
-                        result=page;
-                    } else if ("inventory".equals(name)) result=tools.read(id,query,seen,input.scope());
-                    else throw new ProviderFailure();
-                    String output=json.writeValueAsString(result);
+                    if(tools.terminal(name) && calls.size()!=1) throw new ProviderFailure();
+                    ToolRegistry.Result result;
+                    try {
+                        result=tools.execute(id,input.scope(),tokens.definitions,name,args,seen);
+                    } catch (InventoryTools.InvalidQuantity invalid) {
+                        return new Reply("当前库存为 "+invalid.available+"，调整后的数量超出范围。请重新确认数量，库存未修改。",
+                                null,usage,context.recall(),context.digest(),audit==null?null:audit.finish(payload,usage),locations.stream().limit(30).toList());
+                    }
+                    String output=json.writeValueAsString(result.value());
                     if(audit!=null) audit.tool(round+1,toolStart,name,args,output);
+                    if(tools.terminal(name))
+                        return new Reply("",(InventoryTools.Proposal)result.value(),usage,context.recall(),context.digest(),
+                                audit==null?null:audit.finish(payload,usage),locations.stream().limit(30).toList());
+                    locations.addAll(result.locations());
                     conversation.add(Map.of("role","tool","tool_call_id",call.path("id").asString(),
                             "content",output));
                 }

@@ -5,6 +5,8 @@ import { request } from '../api/client'
 import { ask } from '../composables/feedback'
 import { useSubmit } from '../composables/useSubmit'
 import { locale, t, type Message } from '../i18n'
+import BaseDialog from './BaseDialog.vue'
+import PluginOptions from './PluginOptions.vue'
 import AppSwitch from './AppSwitch.vue'
 
 interface ServerPlugin {
@@ -16,6 +18,11 @@ interface ServerPlugin {
   supported: string[]
   topics: string[]
   totals: Record<string, number>
+  permissions: string[]
+  grants: string[]
+  revision: number
+  options: Record<string, number>
+  fields: Record<string, { min: number; max: number; initial: number }>
 }
 interface Run {
   id: number
@@ -25,6 +32,9 @@ interface Run {
   timestamp: number
 }
 const labels: Record<string, Message> = {
+  INVENTORY_READ: '读取库存和到期日期',
+  PLAN_READ: '读取分区和家具位置',
+  EVENT_COUNTS: '接收已订阅事件的类型和数量',
   STOCK: '物品清单',
   ROOMS: '房屋分区',
   REMINDERS: '自定义提醒',
@@ -61,11 +71,52 @@ function refresh() {
   })
 }
 onMounted(refresh)
-function save(plugin: ServerPlugin, on: boolean, topics = plugin.topics) {
+function title(p: ServerPlugin) {
+  return p.id === 'activity' ? t('家庭动态') : p.id === 'space' ? t('空间工具集') : p.name
+}
+const consent = ref<{ name: string; permissions: string[]; allow: () => void }>()
+function accept() {
+  const action = consent.value?.allow
+  consent.value = undefined
+  action?.()
+}
+function toggleBrowser(p: (typeof plugins)[number], on: boolean) {
+  if (!on) return p.setEnabled(false)
+  consent.value = {
+    name: t(p.name),
+    permissions: p.permissions.map((key) => t(key)),
+    allow: () => p.setEnabled(true),
+  }
+}
+function setEnabled(p: ServerPlugin, on: boolean) {
+  if (on && p.permissions.some((key) => !p.grants.includes(key))) {
+    consent.value = {
+      name: title(p),
+      permissions: p.permissions.map(label),
+      allow: () => save(p, true, p.topics, p.permissions),
+    }
+  } else save(p, on)
+}
+async function revoke(p: ServerPlugin) {
+  if (await ask(t('撤销授权'), title(p) + ' · ' + t('撤销后将停用此插件，保留配置。')))
+    save(p, false, p.topics, [])
+}
+function save(
+  plugin: ServerPlugin,
+  on: boolean,
+  topics = plugin.topics,
+  grants = plugin.grants,
+  options = plugin.options,
+) {
   void run(async () => {
-    await request('/plugins/' + plugin.id, 'PUT', { enabled: on, topics })
-    plugin.enabled = on
-    plugin.topics = topics
+    await request('/plugins/' + plugin.id, 'PUT', {
+      enabled: on,
+      topics,
+      grants,
+      options,
+      revision: plugin.revision,
+    })
+    server.value = await request<ServerPlugin[]>('/plugins')
   })
 }
 function toggle(plugin: ServerPlugin, topic: string) {
@@ -94,6 +145,16 @@ function clear(id: string) {
 </script>
 <template>
   <div class="plugin-center">
+    <BaseDialog v-if="consent" :title="consent.name" @close="consent = undefined">
+      <strong>{{ t('所需权限') }}</strong>
+      <ul>
+        <li v-for="permission in consent.permissions" :key="permission">{{ permission }}</li>
+      </ul>
+      <div class="actions">
+        <button type="button" data-initial @click="consent = undefined">{{ t('取消') }}</button>
+        <button type="button" class="primary" @click="accept">{{ t('授权并启用') }}</button>
+      </div>
+    </BaseDialog>
     <div class="heading">
       <div>
         <h2>{{ t('插件管理中心') }}</h2>
@@ -123,9 +184,12 @@ function clear(id: string) {
             :label="t(plugin.name)"
             :disabled="!plugin.available"
             :model-value="plugin.enabled.value"
-            @update:model-value="plugin.setEnabled"
+            @update:model-value="toggleBrowser(plugin, $event)"
           />
           <p>{{ t(plugin.description) }}</p>
+          <small>
+            {{ t('所需权限') }} · {{ plugin.permissions.map((key) => t(key)).join(' / ') }}
+          </small>
           <p v-if="!plugin.available" role="status">{{ t('当前浏览器不支持此插件。') }}</p>
           <component v-if="plugin.enabled.value && plugin.settings" :is="plugin.settings" />
         </section>
@@ -135,10 +199,10 @@ function clear(id: string) {
       <p class="muted">{{ t('服务端设置随账号同步。工具按需调用，事件插件按订阅运行。') }}</p>
       <section v-for="p in server" :key="p.id" class="extension">
         <AppSwitch
-          :label="p.id === 'activity' ? t('家庭动态') : p.id === 'space' ? t('空间工具集') : p.name"
+          :label="title(p)"
           :disabled="busy"
           :model-value="p.enabled"
-          @update:model-value="save(p, $event)"
+          @update:model-value="setEnabled(p, $event)"
         />
         <small class="muted">{{ t('服务端') }} · v{{ p.version }}</small>
         <p>
@@ -153,6 +217,32 @@ function clear(id: string) {
           }}
         </p>
         <small v-if="p.id === 'space'" class="muted">{{ t('试试问 AI「牛奶在哪里？」') }}</small>
+        <div v-if="p.permissions?.length" class="permissions">
+          <div>
+            <b>
+              {{ t('所需权限') }} ·
+              {{ t(p.permissions.every((k) => p.grants.includes(k)) ? '已授权' : '未授权') }}
+            </b>
+            <small>{{ p.permissions.map(label).join(' / ') }}</small>
+          </div>
+          <button
+            v-if="p.grants.length"
+            type="button"
+            class="link"
+            :disabled="busy"
+            @click="revoke(p)"
+          >
+            {{ t('撤销授权') }}
+          </button>
+        </div>
+        <PluginOptions
+          v-if="p.fields && Object.keys(p.fields).length"
+          :key="p.id + p.revision"
+          :fields="p.fields"
+          :options="p.options"
+          :busy="busy"
+          @save="save(p, p.enabled, p.topics, p.grants, $event)"
+        />
         <template v-if="p.supported.length">
           <div class="topics-title">
             <strong>{{ t('事件订阅') }}</strong>
@@ -212,6 +302,24 @@ function clear(id: string) {
   </div>
 </template>
 <style scoped>
+.permissions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 12px 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--tint);
+}
+.permissions small {
+  display: block;
+  margin-top: 4px;
+}
+.permissions button {
+  font-size: 13px;
+}
 .plugin-center {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

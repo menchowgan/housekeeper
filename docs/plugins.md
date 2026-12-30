@@ -34,13 +34,13 @@ The plugin center is available from **Settings → Plugins** and from the assist
 
 ### Register a handler
 
-Implement [ServerPlugin](../backend/src/main/java/com/housekeeper/services/ServerPlugin.java) in the Spring component scan path and annotate the implementation with `@Component`. See [ActivityPlugin](../backend/src/main/java/com/housekeeper/services/ActivityPlugin.java) for a working example. Rebuild the backend. The [registry](../backend/src/main/java/com/housekeeper/services/PluginRegistry.java) discovers beans at startup and rejects duplicate IDs and empty topic sets.
+Implement [ServerPlugin](../backend/src/main/java/com/housekeeper/services/ServerPlugin.java) in the Spring component scan path and annotate the implementation with `@Component`. See [ActivityPlugin](../backend/src/main/java/com/housekeeper/services/ActivityPlugin.java) for a working example. Rebuild the backend. The [registry](../backend/src/main/java/com/housekeeper/services/PluginRegistry.java) discovers beans at startup and rejects duplicate IDs and requires topics for event handlers. Tool plugins take requests without subscribing to events.
 
 - Choose a stable ID matching `[a-z][a-z0-9-]{0,47}`. Supply the version, display name, description, supported topics and a handler. The UI can display new server metadata without a new browser plugin. Add translations in [PluginCenter.vue](../frontend/src/components/PluginCenter.vue) and the message catalog for localized names.
 - Subscribe only to relevant [event kinds](../backend/src/main/java/com/housekeeper/services/PluginEvent.java). Publishers call `PluginEvents.emit(kind, count)` with the number of affected records. The request account provides ownership. Zero counts are ignored. A batch produces a single event per affected kind. A chat proposal counts as an AI reply. Its inventory or reminder write is counted separately on confirmation.
 - Handlers receive only an owner ID, event kind and count. Scope every query to that owner. This is a trusted code interface with no sandbox. Do not expose uploaded executable plugins.
 - Inventory and reminder writes enqueue subscribed jobs in the business transaction. A rollback removes those jobs too. Completed chats enqueue independently. A database error at that point is logged and the reply remains available.
-- Subscriptions apply when an event is published. Turning off a plugin stops new jobs and lets queued ones finish. Each instance caches up to 1,024 accounts for 10 seconds and invalidates local entries on configuration changes.
+- Subscriptions apply when an event is published. Disabling or revoking a plugin removes queued jobs. Before delivery, the worker checks current grants, topics, role and event filters. Already running handlers can finish. Each instance caches up to 1,024 accounts for 10 seconds and invalidates local entries on configuration changes.
 - A worker polls every 500 ms and processes at most 32 jobs per pass. Each conditional claim, handler database change and success record shares a transaction with a five-second transaction timeout. Failures retry after 0.5 and 1 second. A third failure creates a failed run. Totals and run history can lag behind writes.
 - Keep handlers short. A transaction timeout does not interrupt arbitrary Java code. Set explicit network deadlines and use idempotency keys for external effects. Avoid recursive publication. Reminder events cover creation and completion only.
 
@@ -51,8 +51,20 @@ All routes use the signed-in account. Clients cannot submit synthetic events or 
 | Method | Endpoint | Behavior |
 | --- | --- | --- |
 | GET | `/api/plugins` | Discover server plugins, supported topics, selected topics, status and totals |
-| PUT | `/api/plugins/activity` | Replace settings, for example `{"enabled":true,"topics":["STOCK","ROOMS"]}`. At least one supported topic is required |
+| PUT | `/api/plugins/activity` | Replace settings, for example `{"enabled":true,"topics":["STOCK","ROOMS"],"grants":["EVENT_COUNTS"],"revision":0}`. At least one supported topic is required |
 | GET | `/api/plugins/activity/runs` | Up to 100 recent executions in reverse order, with epoch milliseconds, event kind, affected record count and outcome |
 | DELETE | `/api/plugins/activity/runs` | Clear only this account’s history for the plugin |
 
 Replace `activity` with the registered ID. Supported categories are `STOCK`, `ROOMS`, `REMINDERS` and `ASSISTANT`.
+
+## ToolRegistry and plugin lifecycle (2.2)
+
+Implement `ServerPlugin.Tool` as a trusted Spring component. See [SpacePlugin](../backend/src/main/java/com/housekeeper/services/SpacePlugin.java) and [registry tests](../backend/src/test/java/com/housekeeper/services/PluginRegistryTest.java).
+
+1. Declare a stable ID, version and permissions. For a tool, expose immutable OpenAI-compatible function schemas through `definitions()`. Names must be unique across all providers, including the built-in inventory and proposal handlers.
+2. Implement `execute(name, arguments, context)`. Validate all model arguments and use the owner and scope from context. Expose read-only data. Writes require the existing proposal and explicit confirmation flow. A single provider may implement the optional location scope hook.
+3. Declare bounded integer settings with `options()`. Keys use up to 48 ASCII letters or digits, starting with a letter. The settings center renders the returned ranges. Add localized labels for new option and permission keys. Space defaults to 7 expiry days and up to 10 displayed map rows per call. Household activity defaults to a minimum of one affected record per event.
+4. A configuration transaction saves options and permissions, invokes `onConfigure` for changed values, grants or topics, then `onEnable` or `onDisable` for a state transition. Callbacks run per account, not per server restart. Keep effects transactional. A thrown exception rolls back database changes but cannot undo external effects. The event cache is invalidated after commit. Tool discovery and execution read the current database state independently.
+5. An enabled installation predating grants retains only its original capabilities for activity and space. Newly required permissions need user approval. Settings and grants live in `plugin_preferences`, keyed by account and plugin. Apply schema.sql before startup if automatic initialization is disabled. Reapplying the schema is safe. For a rollback, disable plugins before switching binaries and preserve the preferences table. Older binaries do not enforce new permissions.
+
+These extensions share the backend JVM. Permission declarations govern dispatch and do not sandbox trusted Java code. Browser plugin activation requires confirmation in this browser. Turning off a browser plugin stops its activity but does not reset operating system or browser site permissions.

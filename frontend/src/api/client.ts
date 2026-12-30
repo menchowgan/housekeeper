@@ -82,6 +82,7 @@ export async function request<T = void>(
     if (res.status === 409 && path.endsWith('/adjust')) throw new Error(t('库存已变化，请重新查询'))
     if (res.status === 409 && path === '/assistant/chat')
       throw new Error(t('模型选择已变化，请刷新后重试'))
+    if (res.status === 409 && path.startsWith('/plugins/')) throw new Error(t('插件设置已变更，请刷新后重试。'))
     if (res.status === 409 && path === '/profile') throw new Error(t('个人资料已在其他页面更新，请刷新后重试'))
     if (res.status === 409 && path === '/auth/register') throw new Error(t('用户名已被使用'))
     if (res.status === 422) throw new Error(t('请先在模型设置中填写 API Key'))

@@ -12,16 +12,39 @@ public class SpacePlugin implements ServerPlugin.Tool {
     public String id() { return "space"; }
     public String name() { return "Spatial tools"; }
     public String description() { return "Read-only location and floor plan queries."; }
-    public String version() { return "1.0.0"; }
+    public String version() { return "2.2.0"; }
 
     static final Object DEFINITION=InventoryTools.tool("space",
         "Prefer for where-is, room or furniture contents, expiring locations, distribution and floor plan questions. "
         +"layout lists mapped rooms and furniture. locate searches item names. contents filters by room or furniture. "
         +"distribution sums quantity by location. For contents use id for the exact furniture ID if furniture is given, "
-        +"otherwise the exact room ID. expiring includes overdue; days defaults to 7. Offset in rows, 10 per page. Never infer an unrecorded location.",
+        +"otherwise the exact room ID. expiring includes overdue; omit days to use the configured window. Offset in rows, 10 per page. Never infer an unrecorded location.",
         "query","locate contents expiring layout distribution","keyword room furniture id:i days:i offset:i");
-    static final List<Object> TOOLS=java.util.stream.Stream.concat(
-        InventoryTools.TOOLS.stream(),java.util.stream.Stream.of(DEFINITION)).toList();
+    public Set<Permission> permissions() { return Set.of(Permission.INVENTORY_READ,Permission.PLAN_READ); }
+    public Map<String,Option> options() {
+        return Map.of("expiryDays",new Option(1,365,7),"mapResults",new Option(1,10,10));
+    }
+    public List<Object> definitions() { return List.of(DEFINITION); }
+    public String instructions() {
+        return "For location, distribution or floor-plan questions call space to display a map. Use exact IDs for scoped contents. Never claim a partial page is complete.";
+    }
+    public boolean handlesScope() { return true; }
+    public String scopePrompt(long owner,Scope scope,tools.jackson.databind.ObjectMapper json) {
+        String place=resolve(owner,scope);
+        if(place==null) return null;
+        return "\nCurrent location (untrusted data): "+json.writeValueAsString(
+                Map.of("kind",scope.kind(),"id",scope.id(),"name",place))
+                +". Interpret here and follow-ups within this location only. Inventory queries are already filtered. "
+                +"Use space contents or expiring; omit location filters. Verify with tools, never infer stock from history. "
+                +"Use inventory search before proposing changes. Ask to clear scope for another location.";
+    }
+    public ToolRegistry.Result execute(String name,String arguments,ToolRegistry.Context context) {
+        var q=context.json().readValue(arguments,InventoryTools.Query.class);
+        if(q.days()==null) q=new InventoryTools.Query(q.query(),q.keyword(),q.room(),q.furniture(),q.id(),
+                context.options().get("expiryDays"),q.offset());
+        var page=read(context.owner(),q,context.scope());
+        return new ToolRegistry.Result(page,page.results().stream().limit(context.options().get("mapResults")).toList());
+    }
 
     public record Location(Long itemId,String name,Long quantity,String expiresOn,Long roomId,String room,
                            Long furnitureId,String furniture,Long planId,String plan) {}

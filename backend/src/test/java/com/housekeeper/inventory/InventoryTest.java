@@ -222,7 +222,7 @@ class InventoryTest {
         long owner=request("POST","auth/register",login,201).path("id").asLong();
         users.assignRole(0,owner,"MEMBER");
         String plugin="plugins/activity", logs=plugin+"/runs";
-        String config="{\"enabled\":true,\"topics\":[\"STOCK\"]}";
+        String config="{\"enabled\":true,\"topics\":[\"STOCK\"],\"grants\":[\"EVENT_COUNTS\"]}";
         assertFalse(activity().path("enabled").asBoolean());
         String body="{\"name\":\"Tea\"}";
         long a=request("POST","items",body,201).path("id").asLong();
