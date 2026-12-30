@@ -4,36 +4,17 @@ import { useRoute, useRouter } from 'vue-router'
 import SettingsTabs, { type SettingsTab } from '../components/SettingsTabs.vue'
 import PageHeader from '../components/PageHeader.vue'
 import { canUseAI } from '../stores/account'
+import { currentTab, settingsPath } from '../router/settings'
 import { t } from '../i18n'
 const route = useRoute()
 const router = useRouter()
 const tab = computed<SettingsTab>({
-  get: () => {
-    const value = route.query.tab
-    if (!canUseAI.value) return 'profile'
-    switch (value) {
-      case 'model':
-      case 'assistant':
-      case 'tasks':
-      case 'context':
-      case 'plugins':
-      case 'prompts':
-        return value
-      default:
-        return 'profile'
-    }
-  },
-  set: (value) => {
-    void router.replace({ query: { ...route.query, tab: value === 'profile' ? undefined : value } })
-  },
+  get: () => canUseAI.value ? currentTab(route.path) : 'profile',
+  set: value => { void router.push({ path: settingsPath(value), query: route.query }) },
 })
-watch(
-  [canUseAI, () => route.query.tab],
-  ([allowed, value]) => {
-    if (!allowed && value && value !== 'profile') void router.replace('/settings')
-  },
-  { immediate: true },
-)
+watch(canUseAI, allowed => {
+  if (!allowed && route.name === 'settings') void router.replace(settingsPath('profile'))
+})
 </script>
 <template>
   <PageHeader :subtitle="t('仅当前账号可用')" />

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const paths = {
+  more: 'M5 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2M12 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2M19 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2',
   profile: 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2Z',
   logout: 'M10 4H4v16h6M9 12h12m-5-5 5 5-5 5',
   download: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',

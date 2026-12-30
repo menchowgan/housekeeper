@@ -2,6 +2,8 @@
 import { account, resetSession, configure, settings } from './stores/session'
 import { request } from './api/client'
 import { notify } from './composables/feedback'
+import MobileBottomNav from './components/MobileBottomNav.vue'
+import AppBreadcrumb from './components/AppBreadcrumb.vue'
 import PasswordDialog from './components/PasswordDialog.vue'
 import { computed, ref, watch, watchEffect } from 'vue'
 import AppFeedback from './components/AppFeedback.vue'
@@ -42,6 +44,7 @@ function toggleNavigation() {
   } catch { /* The toggle still works without storage. */ }
 }
 
+const sessionTitle = ref('')
 const changingPassword = ref(false)
 const menuOpen = ref(false)
 const menuRoot = ref<HTMLElement>()
@@ -72,6 +75,7 @@ const visiblePages = computed(() =>
 watch(
   account,
   (user) => {
+    sessionTitle.value = ''
     menuOpen.value = false
     if (!user) changingPassword.value = false
     furniture.value = []
@@ -158,7 +162,8 @@ watchEffect(() => {
           <p v-if="page.name === 'plan'" class="tools-heading">{{ t('工具与设置') }}</p>
           <RouterLink
             :to="page.path"
-            exact-active-class="active"
+            :class="{ active: route.name === page.name }"
+            :aria-current="route.name === page.name ? 'page' : undefined"
             :aria-label="t(page.meta.title)"
             :title="navCollapsed ? t(page.meta.title) : undefined"
           >
@@ -167,13 +172,15 @@ watchEffect(() => {
           </RouterLink>
         </template>
       </nav>
+      <MobileBottomNav :pages="visiblePages" />
     </aside>
     <header>
-      <button @click="router.push('/rooms')">
+      <button class="home-link" :aria-label="t('我的家')" :title="t('我的家')" @click="router.push('/rooms')">
         <AppIcon name="rooms" />
-        {{ t('我的家') }}
+        <span>{{ t('我的家') }}</span>
         <AppIcon name="down" :size="15" />
       </button>
+      <AppBreadcrumb :session-title="sessionTitle" />
       <div class="push search">
         <AppIcon name="search" :size="17" />
         <input
@@ -266,7 +273,7 @@ watchEffect(() => {
       <div v-if="canVisit(route.meta.access)" :class="{ wrap: route.name !== 'settings' }">
         <RouterView v-if="route.name === 'settings' || route.path.startsWith('/admin/')" :key="account.id" />
         <template v-else-if="route.name === 'assistant'">
-          <RouterView v-if="settings" :key="account?.id" />
+          <RouterView v-if="settings" :key="account?.id" @session-title="sessionTitle = $event" />
           <div v-else-if="config.error.value" role="alert">
             {{ config.error.value }}
             <button @click="config.run(() => configure())">
@@ -288,6 +295,27 @@ watchEffect(() => {
 </template>
 
 <style scoped>
+@media (max-width: 1120px) {
+  header :deep(.crumbs > :nth-last-child(n+4)) { display: none; }
+}
+@media (max-width: 820px) {
+  #primary-nav { display: none; }
+  aside { padding: 0 0 env(safe-area-inset-bottom); z-index: 20; }
+  header {
+    height: 94px;
+    flex-wrap: wrap;
+    align-content: center;
+  }
+}
+@media (min-width: 821px) and (max-width: 1580px) {
+  header { gap: 6px; padding-inline: 12px; }
+  header .search input { width: 96px; }
+  .home-link span, .home-link svg:last-child { display: none; }
+  .home-link { padding-inline: 6px; }
+}
+@media (min-width: 821px) and (max-width: 1250px) {
+  header .display-name { display: none; }
+}
 .portrait {
   display: grid;
   place-items: center;

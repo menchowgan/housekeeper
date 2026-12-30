@@ -221,6 +221,7 @@ watch(
   { flush: 'post' },
 )
 
+const toolsOpen = ref(false)
 const editor = ref<HTMLTextAreaElement>()
 const history = ref<HTMLElement>()
 
@@ -266,6 +267,12 @@ onMounted(() => narrow.addEventListener('change', layoutChanged))
 onBeforeUnmount(() => narrow.removeEventListener('change', layoutChanged))
 const sessions = ref<Session[]>([])
 const current = ref('')
+const emit = defineEmits<{ sessionTitle: [title: string] }>()
+watch(
+  () => sessions.value.find(s => s.id === current.value)?.title || t('新建会话'),
+  title => emit('sessionTitle', title),
+  { immediate: true },
+)
 const deleting = ref<Session>()
 const forgetMemories = ref(false)
 const memoryCount = ref<number>()
@@ -979,11 +986,23 @@ async function send(replace = false) {
             </button>
             <button type="button" class="hangup" @click="endCall">{{ t('结束对话') }}</button>
           </div>
+          <button
+            v-show="!inCall"
+            class="tools-toggle"
+            type="button"
+            :aria-label="t('输入工具')"
+            :aria-expanded="toolsOpen"
+            aria-controls="composer-tools"
+            @click="toolsOpen = !toolsOpen"
+          >
+            <AppIcon :name="toolsOpen ? 'close' : 'plus'" :size="21" />
+          </button>
           <textarea
             v-show="!inCall"
+            @focus="toolsOpen = false"
             ref="editor"
             v-model="draft"
-            rows="2"
+            rows="1"
             maxlength="16000"
             :readonly="busy || dictating"
             :placeholder="t('问问家里的物品…')"
@@ -1012,41 +1031,43 @@ async function send(replace = false) {
             {{ voiceNotice || t('正在完成识别…') }}
           </small>
           <div v-show="!inCall" class="toolbar">
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              :disabled="busy"
-              @click="openSettings('assistant')"
-            >
-              <AppIcon name="settings" :size="18" />
-              {{ t('设置') }}
-            </button>
-            <PromptBinding
-              v-if="settings"
-              :provider="settings.provider"
-              :session="current"
-              :ensure="ensurePromptSession"
-              :run="run"
-              :locked="busy || !!unsaved"
-            />
-            <span class="muted">
-              {{ t('上下文上限') }} {{ settings?.context }} tokens
-              <template
-                v-if="settings && !activeProvider?.fixedTemperature.includes(settings.model)"
+            <div id="composer-tools" :class="{ expanded: toolsOpen }" @keydown.esc="toolsOpen = false">
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                :disabled="busy"
+                @click="openSettings('assistant')"
               >
-                · T {{ settings.temperature }}
-              </template>
-            </span>
-            <button
-              type="button"
-              v-if="conversationEnabled"
-              class="call-start"
-              :disabled="busy || dictating || !!draft.trim() || !!unsaved"
-              @click="beginConversation"
-            >
-              <AppIcon name="microphone" :size="17" />
-              {{ t('开始对话') }}
-            </button>
+                <AppIcon name="settings" :size="18" />
+                {{ t('设置') }}
+              </button>
+              <PromptBinding
+                v-if="settings"
+                :provider="settings.provider"
+                :session="current"
+                :ensure="ensurePromptSession"
+                :run="run"
+                :locked="busy || !!unsaved"
+              />
+              <span class="muted">
+                {{ t('上下文上限') }} {{ settings?.context }} tokens
+                <template
+                  v-if="settings && !activeProvider?.fixedTemperature.includes(settings.model)"
+                >
+                  · T {{ settings.temperature }}
+                </template>
+              </span>
+              <button
+                type="button"
+                v-if="conversationEnabled"
+                class="call-start"
+                :disabled="busy || dictating || !!draft.trim() || !!unsaved"
+                @click="toolsOpen = false; beginConversation()"
+              >
+                <AppIcon name="microphone" :size="17" />
+                {{ t('开始对话') }}
+              </button>
+            </div>
             <button
               type="button"
               class="voice"
@@ -1277,7 +1298,7 @@ async function send(replace = false) {
 }
 @media (max-width: 820px) {
   .assistant-page {
-    height: calc(100dvh - 180px);
+    height: calc(100dvh - 214px);
     gap: 10px;
   }
 }
@@ -1368,7 +1389,7 @@ async function send(replace = false) {
   border-radius: 20px;
   margin-left: auto;
 }
-.toolbar .call-start + .voice {
+.toolbar:has(.call-start) .voice {
   margin-left: 0;
 }
 .composer:focus-within {
@@ -1481,6 +1502,56 @@ textarea::placeholder {
   .toolbar > .muted {
     display: none;
   }
+}
+.tools-toggle { display: none; }
+#composer-tools { display: contents; }
+@media (max-width: 820px) {
+  .composer {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) 40px 40px;
+    gap: 0 4px;
+    align-items: end;
+    padding: 6px;
+    border-radius: 24px;
+  }
+  .composer .toolbar { display: contents; }
+  .composer textarea {
+    min-width: 0;
+    min-height: 40px;
+    max-height: min(112px, 24dvh);
+    padding: 8px 2px;
+    grid-area: 1 / 2;
+    overflow-y: auto;
+  }
+  .composer .tools-toggle, .toolbar .voice {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: 50%;
+  }
+  .tools-toggle {
+    grid-area: 1 / 1;
+    color: var(--blue);
+    background: var(--tint);
+  }
+  .toolbar .voice { grid-area: 1 / 3; }
+  .toolbar .primary { grid-area: 1 / 4; margin: 0; }
+  .toolbar .voice span, #composer-tools, #composer-tools .muted { display: none; }
+  #composer-tools.expanded {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    gap: 6px;
+    padding: 8px 4px 4px;
+  }
+  #composer-tools .binding { flex: 1; width: auto; }
+  #composer-tools button { font-size: 13px; padding: 8px; gap: 4px; }
+  .call-strip, .voice-status { grid-column: 1 / -1; }
+  .voice-status { grid-row: 2; }
 }
 .chat {
   overflow: auto;

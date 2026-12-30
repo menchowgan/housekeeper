@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import PasswordDialog from '../components/PasswordDialog.vue'
 import { pages } from '../router'
+import { settingsPath, settingsTabs } from '../router/settings'
 import { useRouter, useRoute } from 'vue-router'
 import { authenticate } from '../stores/session'
 import { useSubmit } from '../composables/useSubmit'
@@ -26,7 +27,8 @@ async function submit() {
   await authenticate(registering.value, username.value.trim(), password.value)
   password.value = ''
   const next = route.query.next
-  const safe = typeof next === 'string' && pages.some((page) => page.path === next.split(/[?#]/)[0])
+  const path = typeof next === 'string' ? next.split(/[?#]/)[0] : ''
+  const safe = typeof next === 'string' && (pages.some(page => page.path === path) || settingsTabs.some(tab => settingsPath(tab) === path))
   await router.replace(safe ? next : '/')
 }
 </script>

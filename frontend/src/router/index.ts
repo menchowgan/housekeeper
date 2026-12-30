@@ -1,6 +1,7 @@
 import { canUseAI, isAdmin } from '../stores/account'
 import { account, restored, resetSession } from '../stores/session'
 import { createRouter, createWebHistory } from 'vue-router'
+import { currentTab, settingsPath } from './settings'
 const inventory = () => import('../views/InventoryView.vue')
 export const pages = [
   {
@@ -65,7 +66,9 @@ export function canVisit(access: unknown) {
 export const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
-    ...pages,
+    ...pages.map(page => page.name === 'settings'
+      ? { ...page, path: '/settings/:section?' }
+      : page),
     {
       path: '/login',
       name: 'login',
@@ -90,6 +93,11 @@ router.beforeEach(async (to) => {
   if (to.name === 'login' || to.name === 'register') return account.value ? '/' : true
   if (!account.value) return { path: '/login', query: { next: to.fullPath } }
   if (!canVisit(to.meta.access)) return '/'
+  if (to.name === 'settings') {
+    const { tab, ...query } = to.query
+    const path = settingsPath(canUseAI.value ? currentTab(to.path, tab) : 'profile')
+    if (to.path !== path || tab !== undefined) return { path, query, hash: to.hash }
+  }
 })
 window.addEventListener('session-expired', () => {
   resetSession()
