@@ -61,6 +61,8 @@ export async function request<T = void>(
       throw new Error(t('用户名或找回码有误，或找回码已失效'))
     if (res.status === 400 && path === '/auth/password')
       throw new Error(t('请检查当前密码和新密码'))
+    if (path === '/assistant/chat' && res.status === 412)
+      throw new Error(t('当前范围已失效，请解除范围或重新从平面图选择。'))
     if (path === '/assistant/chat') {
       if (res.status === 403) throw new Error(t('请核对服务商、密钥和模型权限'))
       if (res.status === 429) throw new Error(t('请检查服务商额度或稍后重试'))

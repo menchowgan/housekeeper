@@ -95,7 +95,8 @@ class AssistantTest {
                     assertFalse(messages.toString().contains("milk"));
                     response = json.writeValueAsBytes(java.util.Map.of("usage",java.util.Map.of("prompt_tokens",50,"completion_tokens",8),"choices",java.util.List.of(java.util.Map.of(
                         "message",java.util.Map.of("role","assistant","tool_calls",java.util.List.of(java.util.Map.of(
-                            "id","a","type","function","function",java.util.Map.of("name","inventory","arguments",
+                            "id","a","type","function","function",java.util.Map.of("name",messages.get(3).path("content").asString().equals("locate")?"space":"inventory","arguments",
+                            messages.get(3).path("content").asString().equals("locate") ? "{\"query\":\"locate\",\"keyword\":\"milk\"}" :
                             messages.get(3).path("content").asString().startsWith("stock") ? "{\"query\":\"rooms\",\"keyword\":\"厨房\"}" :
                             "{\"query\":\"search\",\"keyword\":\"milk\"}"))))))));
                 }
@@ -593,6 +594,41 @@ class AssistantTest {
         assertEquals("original",call("GET",path+"?provider=custom","",200).at("/0/title").asString());
         call("DELETE",url,"",204);
         assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM assistant_turns WHERE session_id=?",Integer.class,id));
+    }
+
+    @Test void spacePlugin() throws Exception {
+        long owner=registerMember(first.replace("alice","spatial")).path("id").asLong();
+        call("PUT","assistant/settings",config,200);
+        String on="{\"enabled\":true,\"topics\":[]}";
+        call("PUT","plugins/activity",on,400);
+        call("PUT","plugins/space",on,204);
+        long room=call("POST","rooms","{\"name\":\"Kitchen\"}",201).path("id").asLong();
+        long item=call("POST","items","{\"name\":\"milk\"}",201).path("id").asLong();
+        db.update("INSERT INTO room_items(item_id,room_id) VALUES(?,?)",item,room);
+        db.update("INSERT INTO floor_plans(owner_id,name) VALUES(?,'Home')",owner);
+        long plan=db.queryForObject("SELECT id FROM floor_plans WHERE owner_id=? AND name='Home'",Long.class,owner);
+        db.update("""
+            INSERT INTO floor_plan_elements(floor_plan_id,room_id,element_type,x,y,width,height,fill_color,border_color,z_index)
+            VALUES(?,?,'ROOM',0,0,120,90,'#ffffff','#eeeeee',1)
+            """,plan,room);
+        var reply=call("POST","assistant/chat",chat.replace("牛奶在哪","locate"),200);
+        assertEquals(1,reply.path("locations").size());
+        assertEquals(plan,reply.at("/locations/0/planId").asLong());
+        assertEquals("Kitchen",reply.at("/locations/0/room").asString());
+        assertEquals("space",sent.get().at("/tools/2/function/name").asString());
+        call("POST","items","{\"name\":\"milk elsewhere\"}",201);
+        String scoped=chat.replaceFirst("\\{","{\"scope\":{\"kind\":\"room\",\"id\":"+room+"},");
+        assertEquals(1,call("POST","assistant/chat",scoped.replace("牛奶在哪","locate"),200).path("locations").size());
+        call("POST","assistant/chat",scoped,200);
+        assertFalse(sent.get().at("/messages/5/content").asString().contains("elsewhere"));
+        call("POST","assistant/chat",scoped.replace("\"inventory\":true","\"inventory\":false"),412);
+        call("POST","assistant/chat",scoped.replace("\"id\":"+room,"\"id\":99999999"),412);
+        call("POST","assistant/chat",chat.replace("\"inventory\":true","\"inventory\":false"),200);
+        assertFalse(sent.get().has("tools"));
+        call("PUT","plugins/space",on.replace("true","false"),204);
+        call("POST","assistant/chat",scoped,412);
+        call("POST","assistant/chat",chat,200);
+        assertEquals(2,sent.get().path("tools").size());
     }
 
     @Test void accountAndChat() throws Exception {

@@ -132,10 +132,10 @@ function clear(id: string) {
       </div>
     </template>
     <template v-if="filter !== '浏览器'">
-      <p class="muted">{{ t('服务端设置随账号同步。仅处理开启后订阅的事件。') }}</p>
+      <p class="muted">{{ t('服务端设置随账号同步。工具按需调用，事件插件按订阅运行。') }}</p>
       <section v-for="p in server" :key="p.id" class="extension">
         <AppSwitch
-          :label="p.id === 'activity' ? t('家庭动态') : p.name"
+          :label="p.id === 'activity' ? t('家庭动态') : p.id === 'space' ? t('空间工具集') : p.name"
           :disabled="busy"
           :model-value="p.enabled"
           @update:model-value="save(p, $event)"
@@ -145,59 +145,68 @@ function clear(id: string) {
           {{
             p.id === 'activity'
               ? t('按分类累计变动记录数和 AI 回复次数，不保存物品名称、提醒内容或对话正文。')
-              : p.description
+              : p.id === 'space'
+                ? t(
+                    '允许访问库存时，AI 可查询物品位置、分区、家具和临期分布，并在平面图上定位。只读，不修改布局。',
+                  )
+                : p.description
           }}
         </p>
-        <div class="topics-title">
-          <strong>{{ t('事件订阅') }}</strong>
-          <small>{{ t('至少选择一类，修改后自动保存') }}</small>
-        </div>
-        <div class="topics">
-          <button
-            type="button"
-            v-for="topic in p.supported"
-            :key="topic"
-            :disabled="busy || (p.topics.length === 1 && p.topics.includes(topic))"
-            :aria-pressed="p.topics.includes(topic)"
-            @click="toggle(p, topic)"
-          >
-            <span>{{ p.topics.includes(topic) ? '✓' : '+' }} {{ label(topic) }}</span>
-            <b v-if="p.id === 'activity'">{{ p.totals[topic] ?? 0 }}</b>
-          </button>
-        </div>
-        <div class="log-actions">
-          <button
-            class="link"
-            type="button"
-            :disabled="busy"
-            :aria-expanded="expanded === p.id"
-            @click="history(p.id)"
-          >
-            {{ t('运行记录') }} {{ expanded === p.id ? '▴' : '▾' }}
-          </button>
-          <button
-            class="danger"
-            v-if="expanded === p.id && runs.length"
-            type="button"
-            :disabled="busy"
-            @click="clear(p.id)"
-          >
-            {{ t('清空运行记录') }}
-          </button>
-        </div>
-        <div v-if="expanded === p.id" class="log">
-          <p v-if="!runs.length">{{ t('暂无运行记录。开启插件后，完成一次订阅的操作并刷新。') }}</p>
-          <template v-else>
-            <small>{{ t('仅保留最近 100 次运行') }}</small>
-            <div class="run" v-for="r in runs" :key="r.id">
-              <span :class="r.succeeded ? 'ok' : 'danger'">
-                {{ t(r.succeeded ? '成功' : '失败') }}
-              </span>
-              <span>{{ label(r.kind) }} × {{ r.count }}</span>
-              <time>{{ new Date(r.timestamp).toLocaleString(locale) }}</time>
-            </div>
-          </template>
-        </div>
+        <small v-if="p.id === 'space'" class="muted">{{ t('试试问 AI「牛奶在哪里？」') }}</small>
+        <template v-if="p.supported.length">
+          <div class="topics-title">
+            <strong>{{ t('事件订阅') }}</strong>
+            <small>{{ t('至少选择一类，修改后自动保存') }}</small>
+          </div>
+          <div class="topics">
+            <button
+              type="button"
+              v-for="topic in p.supported"
+              :key="topic"
+              :disabled="busy || (p.topics.length === 1 && p.topics.includes(topic))"
+              :aria-pressed="p.topics.includes(topic)"
+              @click="toggle(p, topic)"
+            >
+              <span>{{ p.topics.includes(topic) ? '✓' : '+' }} {{ label(topic) }}</span>
+              <b v-if="p.id === 'activity'">{{ p.totals[topic] ?? 0 }}</b>
+            </button>
+          </div>
+          <div class="log-actions">
+            <button
+              class="link"
+              type="button"
+              :disabled="busy"
+              :aria-expanded="expanded === p.id"
+              @click="history(p.id)"
+            >
+              {{ t('运行记录') }} {{ expanded === p.id ? '▴' : '▾' }}
+            </button>
+            <button
+              class="danger"
+              v-if="expanded === p.id && runs.length"
+              type="button"
+              :disabled="busy"
+              @click="clear(p.id)"
+            >
+              {{ t('清空运行记录') }}
+            </button>
+          </div>
+          <div v-if="expanded === p.id" class="log">
+            <p v-if="!runs.length">
+              {{ t('暂无运行记录。开启插件后，完成一次订阅的操作并刷新。') }}
+            </p>
+            <template v-else>
+              <small>{{ t('仅保留最近 100 次运行') }}</small>
+              <div class="run" v-for="r in runs" :key="r.id">
+                <span :class="r.succeeded ? 'ok' : 'danger'">
+                  {{ t(r.succeeded ? '成功' : '失败') }}
+                </span>
+                <span>{{ label(r.kind) }} × {{ r.count }}</span>
+                <time>{{ new Date(r.timestamp).toLocaleString(locale) }}</time>
+              </div>
+            </template>
+          </div>
+        </template>
       </section>
     </template>
   </div>

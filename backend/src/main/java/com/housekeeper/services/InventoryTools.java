@@ -20,7 +20,7 @@ public class InventoryTools {
         this.plans = plans;
     }
 
-    private static Object tool(String name, String description, String key, String actions, String fields) {
+    static Object tool(String name, String description, String key, String actions, String fields) {
         Map<String,Object> properties = new LinkedHashMap<>();
         properties.put(key, Map.of("type","string","enum",actions.split(" ")));
         for (String field : fields.split(" ")) {
@@ -74,11 +74,20 @@ public class InventoryTools {
     }
 
     Object read(long owner, Query q, Map<Long,Row> seen) {
+        return read(owner,q,seen,null);
+    }
+
+    Object read(long owner, Query q, Map<Long,Row> seen, com.housekeeper.dto.ChatInput.Scope scope) {
         int offset=Math.max(0,Objects.requireNonNullElse(q.offset(),0));
         var args=new ArrayList<Object>();
         args.add(owner);
         if ("rooms".equals(q.query())) {
             var from=new StringBuilder(" FROM rooms i WHERE i.owner_id=?");
+            if (scope!=null) {
+                if (scope.furniture()) return Map.of("matches",0,"results",List.of());
+                from.append(" AND i.id=?");
+                args.add(scope.id());
+            }
             filter(from,args,"i.name",q.keyword());
             return page("SELECT i.id,i.name",from,args,offset,
                     (r,n)->Map.of("id",r.getLong(1),"name",r.getString(2)));
@@ -88,7 +97,9 @@ public class InventoryTools {
             if(q.room()!=null && !q.room().isBlank())
                 rooms.rooms(owner).forEach(r->names.put(r.id(),r.name()));
             // Furniture containment depends on polygon geometry, not just its label.
-            var list=plans.furniture().stream().filter(f->matches(f.name(),q.keyword())
+            var list=plans.furniture().stream()
+                    .filter(f->scope==null || (scope.furniture()?scope.id()==f.id():Objects.equals(scope.id(),f.roomId())))
+                    .filter(f->matches(f.name(),q.keyword())
                     && matches(names.get(f.roomId()),q.room())).toList();
             return Map.of("matches",list.size(),"results",list.stream().skip(offset).limit(10).toList());
         }
@@ -101,6 +112,10 @@ public class InventoryTools {
                  LEFT JOIN floor_plan_elements e ON e.id=fi.furniture_id
                  WHERE i.owner_id=?
                 """);
+        if (scope!=null) {
+            from.append(scope.furniture()?" AND e.id=?":" AND r.id=?");
+            args.add(scope.id());
+        }
         if (q.id()!=null) {
             from.append(" AND i.id=?");
             args.add(q.id());

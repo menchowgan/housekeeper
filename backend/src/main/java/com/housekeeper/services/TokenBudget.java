@@ -15,13 +15,18 @@ final class TokenBudget {
     final ContextPolicy policy;
 
     TokenBudget(String model,int limit,boolean inventory,ContextPolicy policy,ObjectMapper json) {
+        this(model,limit,inventory?InventoryTools.TOOLS:List.of(),policy,json);
+    }
+    final List<Object> definitions;
+    TokenBudget(String model,int limit,List<Object> definitions,ContextPolicy policy,ObjectMapper json) {
+        this.definitions=definitions;
         this.limit=limit;
         this.policy=policy;
         this.json=json;
         encoding=REGISTRY.getEncoding(model.startsWith("gpt-3") || model.startsWith("gpt-4-")
                 || model.equals("gpt-4") ? EncodingType.CL100K_BASE : EncodingType.O200K_BASE);
         reply=policy.portion(limit,policy.replyPct());
-        tools=inventory?count(json.writeValueAsString(InventoryTools.TOOLS)):0;
+        tools=definitions.isEmpty()?0:count(json.writeValueAsString(definitions));
     }
 
     int count(String text) { return encoding.countTokensOrdinary(text); }

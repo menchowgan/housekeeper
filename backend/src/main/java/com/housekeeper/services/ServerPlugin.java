@@ -4,6 +4,11 @@ import java.util.Map;
 import java.util.Set;
 
 public interface ServerPlugin {
+    // Request-driven tools do not subscribe to asynchronous events.
+    interface Tool extends ServerPlugin {
+        default Set<PluginEvent.Topic> topics() { return Set.of(); }
+        default void handle(PluginEvent event) { throw new UnsupportedOperationException(); }
+    }
     String id();
     String version();
     default String name() { return id(); }

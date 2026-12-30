@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.*;
 @Access(Access.Level.MEMBER)
 @RequestMapping("/api/plugins")
 public class PluginController {
-    public record Settings(@NotNull Boolean enabled,@NotEmpty Set<@NotNull Topic> topics) {}
+    public record Settings(@NotNull Boolean enabled,@NotNull Set<@NotNull Topic> topics) {}
     private final CurrentAccount account;
     private final PluginRegistry registry;
 

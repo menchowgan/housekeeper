@@ -16,7 +16,7 @@ import { furnitureStyles, type FurnitureStyle } from './floor-plan/furniture'
 import PlanShape from './floor-plan/PlanShape.vue'
 import RoomItemsDrawer from './floor-plan/RoomItemsDrawer.vue'
 const props = defineProps<
-  EditorProps & { binding?: number | null; preset?: FurnitureStyle | null }
+  EditorProps & { preview?: boolean; markers?: number[]; binding?: number | null; preset?: FurnitureStyle | null }
 >()
 const emit = defineEmits<{ select: [index: number]; place: [index: number, s: Shape] }>()
 const grid = useId()
@@ -197,7 +197,7 @@ function inspect(s: Shape) {
   </p>
   <div class="plan" :class="{ edit: tool }">
     <svg
-      id="map"
+      :id="preview ? grid + '-map' : 'map'"
       :viewBox="`0 0 ${plan.canvasWidth} ${plan.canvasHeight}`"
       @pointerdown="down"
       :class="{ tracing }"
@@ -241,7 +241,7 @@ function inspect(s: Shape) {
         :pointer-events="!tool && !interactive(shape) ? 'none' : undefined"
         :class="{ zone: interactive(shape) }"
         :opacity="drag?.index === i ? 0.35 : 1"
-        :highlight="selected === i || active === shape"
+        :highlight="selected === i || active === shape || markers?.includes(i)"
         :handles="selected === i && tool === 'SELECT'"
         :tabindex="interactive(shape) ? 0 : undefined"
         :role="interactive(shape) ? 'button' : undefined"
@@ -313,6 +313,12 @@ function inspect(s: Shape) {
         :r="i ? 5 : 10"
         fill="#3867eb"
       />
+      <g pointer-events="none" v-for="i in markers" :key="'pin-' + i">
+        <g v-if="plan.elements[i]" :transform="'translate(' + (plan.elements[i].x + plan.elements[i].width / 2) + ' ' + (plan.elements[i].y + plan.elements[i].height / 2) + ')'">
+          <circle r="19" fill="var(--blue)" opacity=".28" />
+          <circle r="10" fill="var(--blue)" stroke="white" stroke-width="3" />
+        </g>
+      </g>
     </svg>
   </div>
   <RoomItemsDrawer v-if="location" :location="location" @close="active = undefined" />

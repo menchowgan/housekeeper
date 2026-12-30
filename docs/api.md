@@ -121,3 +121,13 @@ A successful save returns HTTP 204 and advances the revision by one. A stale rev
 - `uptime` and `gcMs` use milliseconds. Heap sizes use bytes. `threads` counts live platform threads. The MySQL and vector connection pool fields expose active, idle, waiting and maximum counts. An uninitialized pool is null. Pool usage does not indicate database availability.
 - Requests, 5xx errors and average response time are cumulative for this backend instance. The eight slowest HTTP route templates are ranked by mean duration, including streaming time. Health probes, monitor polling and unmatched paths are excluded. HTTP 200 streams with an application-level error do not count as HTTP 5xx.
 - Restarting the backend clears history. No raw query strings, request bodies, account details or SQL are collected by the dashboard.
+
+## 空间工具集
+
+- 会员和管理员通过 `PUT /api/plugins/space` 设置 `{"enabled":true,"topics":[]}`。默认关闭。工具按请求执行，不订阅事件。事件插件仍须至少一个主题。
+- `POST /api/assistant/chat` 只有在当前账号开启插件且请求允许 inventory 时发布只读函数 `space`。query 可用 locate、contents、layout、expiring、distribution。keyword、room、furniture 使用字面子串。contents 的 id 在提供 furniture 时限定家具，否则限定分区。expiring 默认 7 天，含已过期。库存按 ID 降序，图纸按图和元素 ID 升序，汇总按数量降序、分区和家具 ID 升序。offset 从 0 开始，每页 10 条，hasMore 表示有下一页。每次查询一条 SQL。
+- 普通响应或流末尾的 done 增加 locations 数组，最多 30 条去重查询结果。未关联图纸时 planId 为空。分区映射多图时优先默认图，其次最小图纸 ID。结果只用于当前对话页面展示，历史会话不存储定位快照。预览按需读取现有图纸接口，不向模型发送背景图。可重复查询，不执行写入。
+
+### 从平面图发起聊天
+
+聊天请求可选 `scope` 参数，例如 `{"kind":"furniture","id":41}` 或 `{"kind":"room","id":9}`。仅限会员和管理员开启空间工具集并允许访问库存时使用。每一轮单独校验归属和插件状态，增加一次绑定参数的查询。位置无效、无权访问、插件或库存访问关闭均返回 412，不自动改成全屋查询。清除范围后不传 scope。已发送的提问在会话历史中带位置名称，不保存可执行的范围参数。重新打开历史会话时不自动恢复范围。范围约束库存和空间工具读取，不限制已有对话、记忆和用户自定义提示词。库存变更仍需确认。

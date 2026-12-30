@@ -78,7 +78,18 @@ async function reload() {
   list.value = rows
   current.value = target ? await plans.get(target.id) : undefined
 }
+const markers = computed(() => {
+  if (!current.value || draft.value || Number(route.query.plan) !== current.value.id) return []
+  const { room, furniture } = route.query
+  return current.value.elements.flatMap((s, i) =>
+    (furniture ? s.furnitureId === Number(furniture) : s.roomId === Number(room)) ? [i] : [],
+  )
+})
 watch(current, (plan) => {
+  if (plan && Number(route.query.plan) === plan.id && (route.query.room || route.query.furniture)) {
+    if (!markers.value.length) notify(t('平面图已变更，未找到原位置。'), true)
+    return
+  }
   if (route.name === 'plan')
     void router.replace({
       path: '/plan',
@@ -309,6 +320,7 @@ onBeforeRouteLeave(
       v-if="current"
       :key="current.id"
       :plan="draft ?? current"
+      :markers="markers"
       :tool="draft ? tool : undefined"
       :preset="preset"
       :selected="draft ? selected : undefined"

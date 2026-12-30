@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { useConversation } from '../plugins/conversation'
 import { activePlugins, replyCompleted, stopPlugins } from '../plugins'
-import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { askAboutSpace, type SpaceQuestion } from '../plugins/space'
+import { provide, computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import ChatAuditPanel, { type ChatTrace, type DebugTurn } from '../components/ChatAuditPanel.vue'
+import SpaceResults, { type LocationResult } from '../components/SpaceResults.vue'
 import MarkdownReply from '../components/MarkdownReply.vue'
 import PromptBinding from '../components/PromptBinding.vue'
 import MemoryPanel from '../components/MemoryPanel.vue'
@@ -45,6 +47,8 @@ interface Turn {
   question: string
   answer: string
   inventory: boolean
+  scopeLabel?: string
+  locations?: LocationResult[]
   proposal?: Proposal
 }
 const turns = ref<Turn[]>([])
@@ -194,6 +198,18 @@ let controller: AbortController | undefined
 onBeforeUnmount(() => controller?.abort())
 const configuring = ref(false)
 const draft = ref('')
+const scope = ref<SpaceQuestion>()
+function applyScope(place: SpaceQuestion) {
+  scope.value = place
+  draft.value = place.question
+  void nextTick(() => editor.value?.focus({ preventScroll: true }))
+}
+provide(askAboutSpace, place => {
+  if (!inventory.value || busy.value || dictating.value || inCall.value || unsaved.value) return false
+  applyScope({ ...place, question: draft.value || place.question })
+  return true
+})
+watch(inventory, allowed => { if (!allowed) scope.value = undefined })
 const {
   active: dictating,
   state: voiceState,
@@ -324,6 +340,7 @@ function showSession(id = '', messages: Turn[] = [], version = 0, keepConversati
 }
 
 async function openSession(id: string) {
+  scope.value = undefined
   if (!id) return showSession()
   const result = await request<{ revision: number; turns: Turn[] }>(sessionPath + '/' + id)
   showSession(id, result.turns, result.revision)
@@ -344,6 +361,11 @@ async function ensurePromptSession() {
   return current.value
 }
 
+function questionWithPlace(turn: Turn) {
+  const title = turn.scopeLabel ? '[' + turn.scopeLabel + '] ' + turn.question : turn.question
+  return title.length <= 16000 ? title : turn.question
+}
+
 async function saveSession(extract = memory.value) {
   try {
     // Unconfirmed inventory actions must never become executable after reopening.
@@ -351,12 +373,12 @@ async function saveSession(extract = memory.value) {
     savedCount = from
     const messages = turns.value
       .slice(from)
-      .map(({ question, answer, inventory, usage, proposal, digest }) => ({
-        digest,
-        question,
-        answer: proposal ? answer + '\n' + t('已取消') : answer,
-        inventory,
-        usage,
+      .map(turn => ({
+        digest: turn.digest,
+        question: questionWithPlace(turn),
+        answer: turn.proposal ? turn.answer + '\n' + t('已取消') : turn.answer,
+        inventory: turn.inventory,
+        usage: turn.usage,
       }))
     await request(sessionPath + '/' + current.value, 'PUT', {
       revision,
@@ -366,7 +388,7 @@ async function saveSession(extract = memory.value) {
     })
     revision++
     savedCount = from + messages.length
-    const title = Array.from(turns.value[0]?.question ?? '')
+    const title = Array.from(turns.value[0] ? questionWithPlace(turns.value[0]) : '')
       .slice(0, 60)
       .join('')
     sessions.value = [
@@ -386,6 +408,7 @@ function changeSession(id: string) {
 
 function newChat() {
   drawer.value = false
+  scope.value = undefined
   void run(createSession)
 }
 
@@ -407,6 +430,7 @@ function deleteSession() {
       }
       return
     }
+    scope.value = undefined
     showSession()
     if (sessions.value.length) await openSession(sessions.value[0].id)
   })
@@ -424,6 +448,7 @@ watch(
   () => settings.value?.provider,
   (provider) => {
     resetInteraction()
+    scope.value = undefined
     sessions.value = []
     turns.value = []
     current.value = ''
@@ -440,9 +465,17 @@ watch(
       } catch {
         /* Use the most recent session. */
       }
-      await openSession(
-        sessions.value.find((s) => s.id === last)?.id ?? sessions.value[0]?.id ?? '',
-      )
+      const state = window.history.state
+      const place = state?.spacePlace as SpaceQuestion | undefined
+      if (place) window.history.replaceState({ ...state, spacePlace: null, spaceOwner: null }, '')
+      if (state?.spaceOwner === account.value?.id && inventory.value && place &&
+          ['room', 'furniture'].includes(place.kind) && Number.isSafeInteger(place.id) &&
+          typeof place.label === 'string' && typeof place.question === 'string') {
+        showSession()
+        applyScope(place)
+      } else {
+        await openSession(sessions.value.find(s => s.id === last)?.id ?? sessions.value[0]?.id ?? '')
+      }
     })
   },
   { immediate: true },
@@ -561,6 +594,7 @@ async function send(replace = false) {
     if (signal.aborted) return
     const reveal = createReveal(controller.signal)
     const inventoryAtSend = inventory.value
+    const place = inventoryAtSend ? scope.value : undefined
     const context = replace ? turns.value.slice(0, -1) : turns.value
     const eligible = context.filter((turn) => inventoryAtSend || !turn.inventory)
     const useSummary = summarize.value
@@ -582,7 +616,7 @@ async function send(replace = false) {
     const elapsed = () => Math.round(performance.now() - started)
     failedStage.value = ''
     const result = await request<
-      Pick<Turn, 'answer' | 'proposal' | 'usage' | 'recall'> & {
+      Pick<Turn, 'answer' | 'proposal' | 'usage' | 'recall' | 'locations'> & {
         audit?: ChatTrace
         digest?: { text: string; added: number; partial: boolean; unavailable: boolean }
       }
@@ -596,11 +630,12 @@ async function send(replace = false) {
         provider: settings.value!.provider,
         model: settings.value!.model,
         inventory: inventoryAtSend,
+        scope: place ? { kind: place.kind, id: place.id } : undefined,
         memory: memoryAtSend && memory.value,
         debug: debug.value,
         summarize: useSummary,
         priorSummary: prior?.text,
-        history: sent.map(({ question, answer }) => ({ question, answer })),
+        history: sent.map(turn => ({ question: questionWithPlace(turn), answer: turn.answer })),
       },
       account.value?.id,
       {
@@ -652,6 +687,8 @@ async function send(replace = false) {
       answer,
       proposal,
       inventory: inventoryAtSend,
+      scopeLabel: place?.label,
+      locations: inventory.value ? result.locations : undefined,
       usage: result.usage,
       recall: result.recall,
       digest,
@@ -782,7 +819,7 @@ async function send(replace = false) {
             </button>
             <div v-else class="quick">
               <button
-                v-for="label in inventory
+                v-for="label in scope && inventory ? [t('这里有哪些物品？'), t('未来七天有哪些物品到期？'), t('帮我检查需要补货的物品')] : inventory
                   ? [t('未来七天有哪些物品到期？'), t('帮我检查需要补货的物品')]
                   : [t('帮我制定一周清洁计划'), t('厨房收纳有哪些技巧？')]"
                 :key="label"
@@ -794,7 +831,7 @@ async function send(replace = false) {
             </div>
           </div>
           <template v-for="(turn, index) in turns" :key="index">
-            <p class="question">{{ turn.question }}</p>
+            <p class="question">{{ questionWithPlace(turn) }}</p>
             <div>
               <strong>
                 <AppIcon name="assistant" />
@@ -830,6 +867,7 @@ async function send(replace = false) {
                 </small>
               </div>
               <MarkdownReply v-else :source="turn.answer" />
+              <SpaceResults v-if="inventory && turn.locations?.length" :rows="turn.locations" />
               <div class="reply-actions">
                 <template v-for="plugin in activePlugins" :key="plugin.id">
                   <button
@@ -972,6 +1010,14 @@ async function send(replace = false) {
             <small v-if="debug && failedStage">{{ t('失败阶段') }} · {{ failedStage }}</small>
           </p>
         </section>
+        <div class="input-area">
+        <div v-if="scope && inventory" class="space-scope">
+          <AppIcon name="plan" :size="16" />
+          <span :title="scope.label">{{ t('当前范围') }} · {{ scope.label }}</span>
+          <button :disabled="busy || dictating" :aria-label="t('解除范围')" :title="t('解除范围')" @click="scope = undefined">
+            <AppIcon name="close" :size="16" />
+          </button>
+        </div>
         <form class="composer" @submit.prevent="send()">
           <button v-if="away" type="button" class="jump" @click="scrollChat">
             ↓ {{ t('回到底部') }}
@@ -1109,6 +1155,7 @@ async function send(replace = false) {
             </button>
           </div>
         </form>
+        </div>
       </div>
     </div>
   </div>
@@ -1241,6 +1288,22 @@ async function send(replace = false) {
   border-radius: 18px;
   padding: 14px;
 }
+.input-area { min-width: 0; }
+.space-scope {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  max-width: 100%;
+  background: var(--tint);
+  color: var(--blue);
+  border-radius: 18px;
+  padding-left: 12px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+.space-scope span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.space-scope button { padding: 8px; border-radius: 50%; }
 .conversation {
   display: grid;
   min-width: 0;

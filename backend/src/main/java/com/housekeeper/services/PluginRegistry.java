@@ -30,7 +30,7 @@ public class PluginRegistry {
         independent.setTimeout(5);
         independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         for (ServerPlugin p:plugins) {
-            if (!p.id().matches("[a-z][a-z0-9-]{0,47}") || p.topics().isEmpty()
+            if (!p.id().matches("[a-z][a-z0-9-]{0,47}") || (p.topics().isEmpty() && !(p instanceof ServerPlugin.Tool))
                     || registered.putIfAbsent(p.id(),p)!=null)
                 throw new IllegalStateException("Invalid or duplicate plugin: "+p.id());
         }
@@ -78,8 +78,12 @@ public class PluginRegistry {
         }).toList();
     }
 
+    public boolean enabled(long owner, ServerPlugin.Tool tool) {
+        return registered.containsKey(tool.id()) && subscriptions(owner).get(tool.id()).enabled();
+    }
+
     public void configure(long owner,String id,boolean enabled,Set<Topic> topics) {
-        if (!plugin(id).topics().containsAll(topics)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if (!plugin(id).topics().containsAll(topics) || (topics.isEmpty() && !(plugin(id) instanceof ServerPlugin.Tool))) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         String names=topics.stream().map(Enum::name).sorted().collect(Collectors.joining(","));
         db.update("""
             INSERT INTO plugin_settings(owner_id,plugin_id,enabled,topics) VALUES(?,?,?,?)
