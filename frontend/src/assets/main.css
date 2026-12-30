@@ -19,6 +19,29 @@ body {
   --blue: #3867eb;
   --line: #e8edf5;
   --muted: #78869e;
+  --glow-blue: rgb(116 166 255 / 24%);
+  --glow-lilac: rgb(179 146 255 / 20%);
+  --glow-mint: rgb(80 212 195 / 17%);
+}
+/* Keep soft light behind the page without filtering text or scrolling cards. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 54% 66% at 22% 4%, var(--glow-blue), transparent 100%),
+    radial-gradient(ellipse 46% 64% at 98% 26%, var(--glow-lilac), transparent 100%),
+    radial-gradient(ellipse 58% 52% at 64% 101%, var(--glow-mint), transparent 100%);
+}
+@media (max-width: 820px) {
+  body::before {
+    background:
+      radial-gradient(ellipse 100% 50% at 0% 12%, var(--glow-blue), transparent 100%),
+      radial-gradient(ellipse 94% 50% at 100% 45%, var(--glow-lilac), transparent 100%),
+      radial-gradient(ellipse 100% 40% at 25% 100%, var(--glow-mint), transparent 100%);
+  }
 }
 button,
 input {
@@ -592,6 +615,9 @@ nav a {
   --line: #30405b;
   --muted: #a9b8cf;
   --blue: #91b6ff;
+  --glow-blue: rgb(61 116 231 / 22%);
+  --glow-lilac: rgb(136 87 219 / 18%);
+  --glow-mint: rgb(22 162 154 / 14%);
   background: #101827;
   color: #e6edf9;
 }
