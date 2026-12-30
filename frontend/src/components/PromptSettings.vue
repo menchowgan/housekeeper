@@ -2,7 +2,7 @@
 import AppIcon from './AppIcon.vue'
 import { newPresetId, downloadPrompts, exportPresets, importPrompts } from './promptFiles'
 import AppSelect from './AppSelect.vue'
-import { computed, ref, onMounted, onActivated, nextTick } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount, onActivated, nextTick } from 'vue'
 import { request } from '../api/client'
 import { useSubmit } from '../composables/useSubmit'
 import { notify } from '../composables/feedback'
@@ -181,25 +181,111 @@ function move<T>(list: T[], from: number, to: number) {
   if (to < 0 || to >= list.length || from === to) return
   list.splice(to, 0, list.splice(from, 1)[0])
 }
-let drag: { group: number; index?: number } | undefined
-function start(e: DragEvent, group: number, index?: number) {
-  drag = { group, index }
-  e.dataTransfer?.setData('text/plain', 'prompt')
+const sorting = ref<{ from: number; to: number; offset: number; index?: number; slot?: number }>()
+const groupSort = computed(() => sorting.value?.index === undefined ? sorting.value : undefined)
+const entrySort = computed(() => sorting.value?.index !== undefined ? sorting.value : undefined)
+let pointer: { id: number; from: number; index?: number; start: number; y: number; scroll: number; rows: HTMLElement[] } | undefined
+let frame = 0
+let suppressToggle = false
+
+function clickGroup(e: MouseEvent, group: Group) {
+  if (e.detail === 0 || !suppressToggle) toggleGroup(group)
 }
-function drop(group: number, index?: number) {
-  const groups = preset.value!.groups
-  if (!drag) return
-  const from = drag
-  drag = undefined
-  if (from.index === undefined) move(groups, from.group, group)
-  else if (from.group === group)
-    move(groups[group].entries, from.index, index ?? groups[group].entries.length - 1)
-  else if (groups[group].entries.length < 40) {
-    expanded.value.add(groups[group])
-    const list = groups[group].entries
-    list.splice(index ?? list.length, 0, groups[from.group].entries.splice(from.index, 1)[0])
+
+function clickEntry(e: MouseEvent, item: Entry) {
+  if (!suppressToggle || !e.detail) entry.value = entry.value === item ? undefined : item
+}
+
+function grabRow(e: PointerEvent, from: number, index?: number) {
+  if (busy.value || pointer || !e.isPrimary || e.button !== 0) return
+  suppressToggle = false
+  const target = e.target as Element
+  if (target.closest('input, button:not(.toggle, .title)')) return
+  const header = e.currentTarget as HTMLElement
+  const rows = Array.from(header.closest('fieldset')!.querySelectorAll<HTMLElement>(':scope > .group'))
+  if (index === undefined && rows.length < 2) return
+  const capture = target.closest('.toggle, .title') ?? header
+  capture.setPointerCapture(e.pointerId)
+  pointer = { id: e.pointerId, from, index, start: e.clientY, y: e.clientY, scroll: window.scrollY, rows }
+  window.addEventListener('keydown', cancelOnEscape)
+  window.addEventListener('blur', cancelSort)
+}
+
+function trackRow(e: PointerEvent) {
+  if (!pointer || pointer.id !== e.pointerId) return
+  if (!sorting.value) {
+    if (Math.abs(e.clientY - pointer.start) < 5) return
+    suppressToggle = true
+    sorting.value = { from: pointer.from, index: pointer.index, to: pointer.from, offset: 0 }
   }
+  pointer.y = e.clientY
+  if (!frame) frame = requestAnimationFrame(positionRow)
 }
+
+function positionRow() {
+  const state = sorting.value
+  if (!pointer || !state) return
+  const { rows, y, start, scroll } = pointer
+  const edge = 80
+  const speed = y < edge ? y - edge : Math.max(0, y - window.innerHeight + edge)
+  const previousScroll = window.scrollY
+  if (speed) window.scrollBy(0, Math.max(-16, Math.min(16, speed / 4)))
+  state.offset = y - start + window.scrollY - scroll
+  if (state.index === undefined) {
+    state.to = rows.filter((row, i) => {
+      if (i === state.from) return false
+      const rect = row.getBoundingClientRect()
+      return y > rect.top + rect.height / 2
+    }).length
+  } else {
+    const target = rows.findIndex(row => y <= row.getBoundingClientRect().bottom)
+    state.to = target < 0 ? rows.length - 1 : target
+    const modules = rows[state.to].querySelectorAll<HTMLElement>(':scope > .module')
+    const entries = preset.value!.groups[state.to].entries
+    // Dropping on a collapsed group appends to it.
+    state.slot = modules.length ? Array.from(modules).filter(row => {
+      const rect = row.getBoundingClientRect()
+      return y > rect.top + rect.height / 2
+    }).length : entries.length
+    if (state.from !== state.to && entries.length >= 40) state.slot = undefined
+  }
+  frame = window.scrollY !== previousScroll ? requestAnimationFrame(positionRow) : 0
+}
+
+function cancelOnEscape(e: KeyboardEvent) {
+  if (e.key === 'Escape') cancelSort()
+}
+function cancelSort() {
+  cancelAnimationFrame(frame)
+  frame = 0
+  pointer = undefined
+  sorting.value = undefined
+  window.removeEventListener('keydown', cancelOnEscape)
+  window.removeEventListener('blur', cancelSort)
+}
+onBeforeUnmount(cancelSort)
+
+function finishRow(e: PointerEvent) {
+  if (pointer?.id !== e.pointerId) return
+  if (preset.value && sorting.value) {
+    cancelAnimationFrame(frame)
+    pointer.y = e.clientY
+    positionRow()
+    const { from, to, index, slot } = sorting.value
+    const groups = preset.value.groups
+    if (index === undefined) move(groups, from, to)
+    else if (slot !== undefined) {
+      if (from === to) move(groups[from].entries, index, slot > index ? slot - 1 : slot)
+      else {
+        expanded.value.add(groups[to])
+        const [item] = groups[from].entries.splice(index, 1)
+        groups[to].entries.splice(slot, 0, item)
+      }
+    }
+  }
+  cancelSort()
+}
+
 </script>
 <template>
   <div class="prompt-container">
@@ -279,7 +365,7 @@ function drop(group: number, index?: number) {
           </div>
         </aside>
         <div class="row">
-          <small>{{ t('拖动手柄排序，或使用上下箭头。') }}</small>
+          <small>{{ t('按住分组或条目标题拖动排序，或使用上下箭头。') }}</small>
           <button
             :disabled="preset.groups.length >= 20"
             :title="t('从单个预设或分组 JSON 文件追加分组')"
@@ -295,24 +381,29 @@ function drop(group: number, index?: number) {
           class="group"
           v-for="(g, i) in preset.groups"
           :key="key(g)"
-          @dragover.prevent
-          @drop.stop.prevent="drop(i)"
+          :class="{
+            'entry-source': entrySort?.from === i,
+            'entry-target': entrySort?.to === i && entrySort.slot !== undefined && (!expanded.has(g) || !g.entries.length),
+            moving: groupSort?.from === i,
+            before: groupSort?.to === i && i < groupSort.from,
+            after: groupSort?.to === i && i > groupSort.from,
+          }"
+          :style="groupSort?.from === i ? { transform: 'translateY(' + groupSort.offset + 'px)' } : undefined"
         >
-          <div class="row grouphead">
-            <span
-              class="grip"
-              draggable="true"
-              @dragstart="start($event, i)"
-              @dragend="drag = undefined"
-            >
-              ⠿
-            </span>
+          <div
+            class="row grouphead"
+            @pointerdown="grabRow($event, i)"
+            @pointermove="trackRow"
+            @pointerup="finishRow"
+            @pointercancel="cancelSort"
+            @lostpointercapture="pointer?.id === $event.pointerId && cancelSort()"
+          >
             <input type="checkbox" v-model="g.enabled" :aria-label="t('启用分组') + g.name" />
             <button
               class="grow toggle"
               :aria-expanded="expanded.has(g)"
               :aria-label="t(expanded.has(g) ? '收起分组' : '展开分组') + ' ' + g.name"
-              @click="toggleGroup(g)"
+              @click="clickGroup($event, g)"
             >
               <AppIcon :name="expanded.has(g) ? 'down' : 'right'" :size="16" />
               <span>{{ g.name || t('分组名称') }}</span>
@@ -361,21 +452,24 @@ function drop(group: number, index?: number) {
               v-for="(item, j) in g.entries"
               :key="key(item)"
               class="module"
-              @dragover.prevent
-              @drop.stop.prevent="drop(i, j)"
+              :class="{
+                before: entrySort?.to === i && entrySort.slot === j,
+                after: entrySort?.to === i && entrySort.slot === j + 1 && j === g.entries.length - 1,
+              }"
             >
               <div
                 class="row item"
-                :class="{ active: entry === item, dim: !g.enabled || !item.enabled }"
+                :class="{
+                  active: entry === item, dim: !g.enabled || !item.enabled,
+                  moving: entrySort?.from === i && entrySort.index === j,
+                }"
+                :style="entrySort?.from === i && entrySort.index === j ? { transform: 'translateY(' + entrySort.offset + 'px)' } : undefined"
+                @pointerdown="grabRow($event, i, j)"
+                @pointermove="trackRow"
+                @pointerup="finishRow"
+                @pointercancel="cancelSort"
+                @lostpointercapture="pointer?.id === $event.pointerId && cancelSort()"
               >
-                <span
-                  class="grip"
-                  draggable="true"
-                  @dragstart="start($event, i, j)"
-                  @dragend="drag = undefined"
-                >
-                  ⠿
-                </span>
                 <input
                   type="checkbox"
                   v-model="item.enabled"
@@ -384,7 +478,7 @@ function drop(group: number, index?: number) {
                 <button
                   class="grow title"
                   :aria-expanded="entry === item"
-                  @click="entry = entry === item ? undefined : item"
+                  @click="clickEntry($event, item)"
                 >
                   {{ item.title || t('新条目') }}
                   <small v-if="item.title !== t(tasks[item.task])">{{ t(tasks[item.task]) }}</small>
@@ -615,12 +709,29 @@ aside {
 .toggle:hover {
   color: var(--blue);
 }
-.grip {
-  font-size: 21px;
-  cursor: grab;
-  color: var(--muted);
+.grouphead, .item {
+  touch-action: none;
   user-select: none;
+  -webkit-touch-callout: none;
 }
+.grouphead, .grouphead button.toggle, .item, .item button.title {
+  cursor: grab;
+}
+.group.entry-source { overflow: visible; }
+.group.entry-target { outline: 2px solid var(--blue); }
+.group.moving, .item.moving {
+  position: relative;
+  z-index: 3;
+  background: var(--surface);
+  border-color: var(--blue);
+  opacity: .85;
+  box-shadow: 0 6px 20px #11234a24;
+}
+.moving .grouphead, .moving .grouphead button.toggle, .item.moving, .item.moving button.title { cursor: grabbing; }
+.group.before { box-shadow: 0 -4px var(--blue); }
+.group.after { box-shadow: 0 4px var(--blue); }
+.module.before { box-shadow: inset 0 3px var(--blue); }
+.module.after { box-shadow: inset 0 -3px var(--blue); }
 .grouphead button,
 .item button {
   background: none;

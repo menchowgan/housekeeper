@@ -433,9 +433,9 @@ export const messages = {
     en: 'After saving, linked chats will follow the default preset.',
     fr: 'Après enregistrement, les discussions liées suivront le profil par défaut.',
   },
-  '拖动手柄排序，或使用上下箭头。': {
-    en: 'Drag handles or use the arrows to reorder.',
-    fr: 'Glissez les poignées ou utilisez les flèches.',
+  '按住分组或条目标题拖动排序，或使用上下箭头。': {
+    en: 'Drag a group or entry title, or use the arrows.',
+    fr: 'Faites glisser le titre du groupe ou de l’entrée, ou utilisez les flèches.',
   },
   新增分组: { en: 'Add group', fr: 'Ajouter un groupe' },
   启用分组: { en: 'Enable group', fr: 'Activer le groupe' },
