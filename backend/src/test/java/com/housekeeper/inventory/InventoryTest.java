@@ -207,19 +207,25 @@ class InventoryTest {
     }
 
     @Test void isolation() throws Exception {
-        for (String path : new String[]{"rooms","items","floor-plans","admin/users"})
+        for (String path : new String[]{"rooms","items","floor-plans","admin/users","admin/performance"})
             request("GET",path,"",401);
         String login = "{\"username\":\"private-user\",\"password\":\"test-pass\"}";
         long uid = request("POST","auth/register",login,201).get("id").asLong();
         String rolePath = "admin/users/"+uid+"/role";
         String member = "{\"role\":\"MEMBER\"}";
         request("GET","admin/users","",403);
+        request("GET","admin/performance","",403);
         request("PUT",rolePath,member,403);
         String roomBody = "{\"name\":\"private-room\"}";
         long room = request("POST","rooms",roomBody,201).get("id").asLong();
         long item = request("POST","items","{\"name\":\"tea\",\"roomId\":"+room+"}",201).get("id").asLong();
         long plan = request("POST","floor-plans",roomBody,201).get("id").asLong();
         long aid = request("POST","auth/login",admin,200).get("id").asLong();
+        var metrics=request("GET","admin/performance","",200);
+        assertTrue(metrics.path("heapMax").asLong()>0);
+        assertTrue(metrics.path("mysql").path("max").asInt()>0);
+        assertFalse(metrics.path("history").isEmpty());
+        assertFalse(metrics.toString().contains("private-room"));
         for (var entry : request("GET","admin/users","",200)) {
             assertEquals(java.util.Set.of("id", "username", "status", "role", "createdAt", "updatedAt"),
                     entry.propertyNames());
@@ -237,6 +243,7 @@ class InventoryTest {
         request("DELETE","rooms/"+own,"",204);
         assertEquals("MEMBER",request("POST","auth/login",login,200).get("role").asString());
         request("GET","admin/users","",403);
+        request("GET","admin/performance","",403);
         assertEquals(room,request("GET","items/"+item,"",200).get("roomId").asLong());
         assertEquals(plan,request("GET","floor-plans/default","",200).get("id").asLong());
     }

@@ -50,6 +50,12 @@ export const pages = [
     meta: { title: '用户管理' },
     component: () => import('../views/UsersView.vue'),
   },
+  {
+    path: '/admin/performance',
+    name: 'performance',
+    meta: { title: '系统监控' },
+    component: () => import('../views/PerformanceView.vue'),
+  },
 ] as const
 export const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -78,7 +84,7 @@ router.beforeEach(async (to) => {
   await restored
   if (to.name === 'login' || to.name === 'register') return account.value ? '/' : true
   if (!account.value) return { path: '/login', query: { next: to.fullPath } }
-  if (to.name === 'users' && account.value.role !== 'ADMIN') return '/'
+  if (to.path.startsWith('/admin/') && account.value.role !== 'ADMIN') return '/'
 })
 window.addEventListener('session-expired', () => {
   resetSession()

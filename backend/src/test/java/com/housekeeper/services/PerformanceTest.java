@@ -19,6 +19,7 @@ import tools.jackson.databind.*;
 class PerformanceTest {
     @Value("${local.server.port}") int port;
     @Autowired InventoryTools tools;
+    @Autowired PerformanceMonitor monitor;
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper json;
     private final HttpClient client=HttpClient.newBuilder()
@@ -108,6 +109,11 @@ class PerformanceTest {
         assertEquals(180,stats.path("quantity").asInt());
         assertTrue(sql > 0 && sql <= 4,"Inventory SQL count: "+sql);
         assertEquals(101,db.queryForObject("SELECT COUNT(*) FROM assistant_turns",Integer.class));
+        monitor.sample();
+        var performance=monitor.current();
+        assertTrue(performance.requests()>0);
+        assertTrue(performance.slowest().stream().allMatch(row->row.route().contains("/api/")));
+        assertFalse(performance.slowest().toString().contains(path));
         Arrays.sort(samples);
         System.out.printf(Locale.ROOT,"BENCH searchMedianMs=%.3f searchP95Ms=%.3f batchSQL=%d appendBytes=%d%n",
                 samples[12]/1e6,samples[23]/1e6,sql,json.writeValueAsString(body).getBytes(StandardCharsets.UTF_8).length);

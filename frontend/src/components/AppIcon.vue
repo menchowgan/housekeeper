@@ -10,6 +10,11 @@ const paths = {
   moon: 'M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z',
   sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
 
+  performance: 'M2 12h5l3-9 4 18 3-9h5',
+  reload: 'M21 11a9 9 0 1 0-2 7M21 4v7h-7',
+  processor: 'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3',
+  memory: 'M3 5h18v12H3zM7 9v4m5-4v4m5-4v4M6 17v3m4-3v3m4-3v3m4-3v3',
+  timer: 'M21 13a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 13l4-4M9 1h6',
   users:
     'M3 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M14 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 4a4 4 0 0 1 0 7M21 20v-2a5 5 0 0 0-3-4',
   overview: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',

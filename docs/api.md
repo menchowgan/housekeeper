@@ -84,3 +84,12 @@ A layout can contain at most 500 elements; coordinates are integer canvas units,
 ```
 
 A successful save returns HTTP 204 and advances the revision by one. A stale revision or a gap returns HTTP 409. Reload the history before reconciling conflicting edits. To clear the session send `from: 0` with an empty array. The first write converts legacy history inside the same transaction. Back up the database before upgrading. Older binaries cannot read converted sessions from the legacy column.
+
+## Backend performance
+
+`GET /api/admin/performance` requires an authenticated administrator. Anonymous requests return 401 and other roles return 403. The response uses `Cache-Control: no-store`. A refresh reads the latest in-memory snapshot without running diagnostic SQL or calling AI providers.
+
+- `history` contains up to 91 samples over 15 minutes. The backend samples every 10 seconds. Each sample includes Unix time in milliseconds, process CPU and JVM heap percentages, completed requests per second and mean response milliseconds for the interval. An idle interval has a null latency. Missing CPU readings are null.
+- `uptime` and `gcMs` use milliseconds. Heap sizes use bytes. `threads` counts live platform threads. The MySQL and vector connection pool fields expose active, idle, waiting and maximum counts. An uninitialized pool is null. Pool usage does not indicate database availability.
+- Requests, 5xx errors and average response time are cumulative for this backend instance. The eight slowest HTTP route templates are ranked by mean duration, including streaming time. Health probes, monitor polling and unmatched paths are excluded. HTTP 200 streams with an application-level error do not count as HTTP 5xx.
+- Restarting the backend clears history. No raw query strings, request bodies, account details or SQL are collected by the dashboard.

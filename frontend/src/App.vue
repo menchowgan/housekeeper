@@ -65,7 +65,7 @@ watchEffect((cleanup) => {
   })
 })
 const visiblePages = computed(() =>
-  pages.filter((page) => page.name !== 'users' || account.value?.role === 'ADMIN'),
+  pages.filter((page) => !page.path.startsWith('/admin/') || account.value?.role === 'ADMIN'),
 )
 watch(
   account,
@@ -84,7 +84,7 @@ const router = useRouter(),
 watch(
   () => account.value?.role,
   (role) => {
-    if (role && role !== 'ADMIN' && route.name === 'users') router.replace('/')
+    if (role && role !== 'ADMIN' && route.path.startsWith('/admin/')) router.replace('/')
   },
 )
 const config = useSubmit()
@@ -220,6 +220,10 @@ watchEffect(() => {
             <AppIcon name="expiry" />
             <span class="mobile-only">{{ t('到期提醒') }}</span>
           </button>
+          <button v-if="account.role === 'ADMIN'" class="mobile-only" @click="router.push('/admin/performance')">
+            <AppIcon name="performance" :size="18" />
+            {{ t('系统监控') }}
+          </button>
           <button
             class="change-password"
             :title="t('修改密码')"
@@ -243,7 +247,7 @@ watchEffect(() => {
     />
     <main>
       <div :class="{ wrap: route.name !== 'settings' }">
-        <RouterView v-if="route.name === 'users'" />
+        <RouterView v-if="route.path.startsWith('/admin/')" />
         <template v-else-if="route.name === 'assistant' || route.name === 'settings'">
           <RouterView v-if="settings" :key="account?.id" />
           <div v-else-if="config.error.value" role="alert">

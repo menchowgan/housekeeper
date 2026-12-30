@@ -37,6 +37,8 @@ public class PgMemoryStore {
         pg.setQueryTimeout(4);
     }
 
+    PerformanceMonitor.Pool poolStatus() { return configured ? PerformanceMonitor.pool(pool) : null; }
+
     @PreDestroy
     void close() { pool.close(); }
 
