@@ -55,6 +55,7 @@ const turns = ref<Turn[]>([])
 const inspected = ref<DebugTurn>()
 const failedStage = ref('')
 const away = ref(false)
+const topFade = ref(0)
 const generating = ref(false)
 const interrupted = ref<{ question: string; text: string; replace: boolean; stopped: boolean }>()
 const copied = ref<Turn>()
@@ -78,7 +79,9 @@ function fill(text: string) {
 }
 function trackScroll() {
   const el = history.value
-  if (el) away.value = el.scrollHeight - el.scrollTop - el.clientHeight > 80
+  if (!el) return
+  away.value = el.scrollHeight - el.scrollTop - el.clientHeight > 80
+  topFade.value = Math.min(1, Math.max(0, el.scrollTop / 32))
 }
 function dismissInterruption() {
   interrupted.value = undefined
@@ -803,7 +806,7 @@ async function send(replace = false) {
           @remove="confirmRemoval"
         />
       </component>
-      <div class="conversation">
+      <div class="conversation" :style="{ '--top-fade': topFade }">
         <section
           ref="history"
           @scroll="trackScroll"
@@ -1305,11 +1308,26 @@ async function send(replace = false) {
 .space-scope span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .space-scope button { padding: 8px; border-radius: 50%; }
 .conversation {
+  position: relative;
   display: grid;
   min-width: 0;
   min-height: 0;
   grid-template-rows: minmax(120px, 1fr) auto;
   gap: 14px;
+}
+.conversation::after {
+  content: '';
+  position: absolute;
+  inset: 1px 1px auto;
+  height: clamp(36px, 6vh, 60px);
+  border-radius: 17px 17px 0 0;
+  pointer-events: none;
+  opacity: var(--top-fade, 0);
+  background: color-mix(in srgb, var(--surface) 58%, transparent);
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
+  -webkit-mask-image: linear-gradient(to bottom, black, transparent);
+  mask-image: linear-gradient(to bottom, black, transparent);
 }
 .toggle {
   gap: 6px;
