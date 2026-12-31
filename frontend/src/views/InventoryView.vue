@@ -4,7 +4,9 @@ import { t, summary } from '../i18n'
 
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { items, rooms, due, days, total } from '../stores/house'
+import { rooms } from '../stores/house'
+import { useStockPage } from '../composables/useStockPage'
+import StockPager from '../components/StockPager.vue'
 import InventoryPage from '../components/InventoryPage.vue'
 import BatchDelete from '../components/BatchDelete.vue'
 import { canUseAI } from '../stores/account'
@@ -22,24 +24,29 @@ function queryFilter(key: string) {
 const room = queryFilter('room'),
   status = queryFilter('status')
 const expiry = computed(() => route.name === 'expiry')
-const filtered = computed(() => {
-  const q = String(route.query.q ?? '')
-    .trim()
-    .toLowerCase()
-  return (expiry.value ? due.value : items.value).filter((item) => {
-    if (room.value && item.roomId !== (room.value === 'none' ? null : Number(room.value)))
-      return false
-    if (!item.name.toLowerCase().includes(q) && !item.furnitureName?.toLowerCase().includes(q))
-      return false
-    const d = days(item)
-    return status.value === 'soon' ? d >= 0 && d <= 7 : status.value === 'late' ? d < 0 : true
-  })
+const {
+  rows: filtered,
+  records,
+  quantity,
+  page,
+  pages,
+  busy,
+  error,
+  refresh,
+} = useStockPage(() => {
+  const params = new URLSearchParams()
+  if (room.value === 'none') params.set('unassigned', 'true')
+  else if (room.value) params.set('roomId', room.value)
+  params.set('q', String(route.query.q ?? '').trim())
+  params.set('status', status.value || (expiry.value ? 'due' : 'all'))
+  params.set('expiry', String(expiry.value))
+  return params.toString()
 })
 </script>
 <template>
   <InventoryPage
     :exportable="!expiry"
-    :subtitle="expiry ? t('已过期及未来 7 天内到期的物品') : summary(items.length, total(items))"
+    :subtitle="expiry ? t('已过期及未来 7 天内到期的物品') : summary(records, quantity)"
     :room="rooms.find((r) => r.id === Number(room))?.id"
   >
     <template #actions><BatchDelete kind="items" :rows="filtered" /></template>
@@ -67,7 +74,13 @@ const filtered = computed(() => {
           />
           <button class="link" @click="router.replace(route.path)">{{ t('重置') }}</button>
         </div>
-        <ItemList :room-grid="!!room && !expiry" :list="filtered" @edit="edit" />
+        <p v-if="busy" class="muted">{{ t('加载中') }}</p>
+        <p v-else-if="error" role="alert">
+          {{ error }}
+          <button @click="refresh">{{ t('重试') }}</button>
+        </p>
+        <ItemList v-else :room-grid="!!room && !expiry" :list="filtered" @edit="edit" />
+        <StockPager v-model="page" :pages="pages" :busy="busy" />
       </section>
     </template>
   </InventoryPage>

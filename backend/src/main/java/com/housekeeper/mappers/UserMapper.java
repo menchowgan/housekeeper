@@ -7,10 +7,33 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface UserMapper {
+    @Insert("INSERT INTO families(id) VALUES(#{id})")
+    void createFamily(long id);
+
+    @Insert("INSERT INTO family_members(user_id,family_id,permission) VALUES(#{id},#{id},'OWNER')")
+    void joinFamily(long id);
+
+    @Delete("DELETE FROM family_members WHERE user_id=#{id}")
+    void removeMembership(long id);
+
     String SELECT = """
         SELECT u.id, u.username, u.status, r.code AS role, u.created_at, u.updated_at, u.password_version
         FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
         """;
+
+    record SessionIdentity(long id,String username,String status,String role,
+            java.time.LocalDateTime createdAt,java.time.LocalDateTime updatedAt,
+            long passwordVersion,long familyId,String permission) {
+        public User user() { return new User(id,username,status,role,createdAt,updatedAt,passwordVersion); }
+    }
+
+    @Select("""
+        SELECT u.id,u.username,u.status,r.code AS role,u.created_at,u.updated_at,u.password_version,
+               fm.family_id,fm.permission
+        FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
+        JOIN family_members fm ON fm.user_id=u.id WHERE u.id=#{id} AND u.status='ACTIVE'
+        """)
+    SessionIdentity session(long id);
 
     @Select("SELECT id FROM users WHERE id=#{id} FOR UPDATE")
     Long lock(long id);

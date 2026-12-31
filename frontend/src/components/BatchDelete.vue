@@ -62,7 +62,7 @@ function remove() {
           :indeterminate="!!selected.length && !all"
           @change="chosen = all ? new Set() : new Set(rows.map((r) => r.id))"
         />
-        {{ t('全选当前列表') }}
+        {{ t(kind === 'items' ? '全选本页' : '全选当前列表') }}
       </label>
       <span>{{ selected.length }} / {{ rows.length }}</span>
     </div>

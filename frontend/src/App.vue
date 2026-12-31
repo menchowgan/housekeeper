@@ -11,12 +11,12 @@ import AppSelect from './components/AppSelect.vue'
 import { t, locale, dark, type Message } from './i18n'
 
 import { useRouter, useRoute } from 'vue-router'
-import { canUseAI } from './stores/account'
+import { canUseAI, pendingInvites } from './stores/account'
 import { profile, displayName } from './stores/profile'
 import { pages, canVisit } from './router'
 import AppIcon from './components/AppIcon.vue'
 import { hasReminders } from './stores/reminders'
-import { load, due, rooms, items, furniture } from './stores/house'
+import { load, due, rooms, clearOverview, furniture } from './stores/house'
 import { useSubmit } from './composables/useSubmit'
 const { busy, error, run } = useSubmit()
 const compactScreen = window.matchMedia('(max-width: 1100px)')
@@ -80,8 +80,8 @@ watch(
     if (!user) changingPassword.value = false
     furniture.value = []
     rooms.value = []
-    items.value = []
-    if (user) run(load)
+    clearOverview()
+    if (user) run(() => load(false))
   },
   { immediate: true },
 )
@@ -228,6 +228,7 @@ watchEffect(() => {
         >
           <img v-if="profile?.avatar" class="portrait" :src="profile.avatar" alt="" />
           <span v-else class="portrait">{{ Array.from(displayName)[0]?.toUpperCase() }}</span>
+          <strong v-if="pendingInvites" :title="t('收到的邀请')" class="invite-count">{{ pendingInvites }}</strong>
           <span class="display-name">{{ displayName }}</span>
           <AppIcon name="down" :size="13" />
         </button>
@@ -243,6 +244,10 @@ watchEffect(() => {
           <button v-if="account.role === 'ADMIN'" class="mobile-only" @click="router.push('/admin/performance')">
             <AppIcon name="performance" :size="18" />
             {{ t('系统监控') }}
+          </button>
+          <button v-if="pendingInvites" @click="router.push('/settings/family')">
+            <AppIcon name="users" :size="18" />
+            {{ t('收到的邀请') }} ({{ pendingInvites }})
           </button>
           <button class="profile-shortcut" :title="displayName" :aria-label="t('个人资料')" @click="router.push('/settings')">
             <AppIcon name="profile" :size="18" />
@@ -396,5 +401,16 @@ watchEffect(() => {
   align-items: center;
   padding: 20px;
   background: radial-gradient(ellipse at top, var(--tint), transparent 75%);
+}
+</style>
+
+<style scoped>
+.invite-count {
+  background: var(--blue);
+  color: white;
+  font-size: 12px;
+  line-height: 20px;
+  border-radius: 12px;
+  padding: 0 6px;
 }
 </style>

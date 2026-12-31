@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { manageHome, editStock } from '../stores/account'
 import { t } from '../i18n'
 
 import { ref } from 'vue'
@@ -15,9 +16,9 @@ function edit(item: Item) {
 </script>
 <template>
   <PageHeader :subtitle="subtitle">
-    <div class="inventory-actions">
+    <div v-if="editStock" class="inventory-actions">
       <slot name="actions" />
-      <InventoryTransfer v-if="exportable" />
+      <InventoryTransfer v-if="exportable && manageHome" />
       <button
         class="primary"
         @click="

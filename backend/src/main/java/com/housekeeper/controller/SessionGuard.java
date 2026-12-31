@@ -11,7 +11,9 @@ public class SessionGuard implements WebMvcConfigurer, HandlerInterceptor {
     private final UserService users;
     private final CurrentAccount account;
 
-    public SessionGuard(UserService users, CurrentAccount account) {
+    private final FamilyService families;
+    public SessionGuard(UserService users, CurrentAccount account, FamilyService families) {
+        this.families=families;
         this.users = users;
         this.account = account;
     }
@@ -28,7 +30,8 @@ public class SessionGuard implements WebMvcConfigurer, HandlerInterceptor {
         response.setHeader("Cache-Control", "no-store");
         var session = request.getSession(false);
         Long id = session == null ? null : (Long) session.getAttribute("userId");
-        var user = id == null ? null : users.active(id);
+        var identity = id == null ? null : users.session(id);
+        var user = identity == null ? null : identity.user();
         String expected = request.getHeader("X-Account-Id");
         if (user == null || !Long.valueOf(user.passwordVersion()).equals(session.getAttribute("passwordVersion"))
                 || (expected != null && !expected.equals(id.toString()))) {
@@ -42,6 +45,35 @@ public class SessionGuard implements WebMvcConfigurer, HandlerInterceptor {
             return false;
         }
         account.bind(user);
+        if (handler instanceof org.springframework.web.method.HandlerMethod method) {
+            Class<?> type=method.getBeanType();
+            boolean items=ItemController.class.isAssignableFrom(type);
+            boolean plans=FloorPlanController.class.isAssignableFrom(type);
+            boolean transfer=InventoryTransferController.class.isAssignableFrom(type);
+            boolean shared=items || plans || transfer || RoomController.class.isAssignableFrom(type);
+            boolean family=FamilyController.class.isAssignableFrom(type);
+            if (shared || family || AssistantController.class.isAssignableFrom(type)
+                    || AuthController.class.isAssignableFrom(type) || PromptController.class.isAssignableFrom(type)) {
+                var home=new FamilyService.Scope(identity.familyId(),FamilyService.Role.valueOf(identity.permission()));
+                boolean write=!"GET".equals(request.getMethod()) && !"HEAD".equals(request.getMethod());
+                account.bindHome(home,shared && write);
+                response.setHeader("X-Family-Id",Long.toString(home.id()));
+                response.setHeader("X-Family-Role",home.role().name());
+                if (AuthController.class.isAssignableFrom(type) && "me".equals(method.getMethod().getName()))
+                    response.setHeader("X-Family-Invitations",Integer.toString(families.incoming(id)));
+                String previous=request.getHeader("X-Family-Id");
+                if (previous!=null && !previous.equals(Long.toString(home.id())) && !AuthController.class.isAssignableFrom(type)) {
+                    response.setStatus(409);
+                    return false;
+                }
+                boolean adminOnly=transfer || (plans && method.getMethod().getName().equals("exportPlans"));
+                if (shared && (write || adminOnly) && !home.manages()
+                        && (!items || home.role()!=FamilyService.Role.MEMBER)) {
+                    response.setStatus(403);
+                    return false;
+                }
+            }
+        }
         return true;
     }
 }

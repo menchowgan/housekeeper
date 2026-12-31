@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { editStock } from '../stores/account'
 import { ask, notify, validate } from '../composables/feedback'
 import NumberField from '../components/NumberField.vue'
 import DatePicker from '../components/DatePicker.vue'
@@ -50,8 +51,14 @@ async function remove() {
 }
 </script>
 <template>
-  <BaseDialog :title="draft.id < 0 ? t('添加物品') : t('编辑物品')" @close="emit('close')">
-    <form novalidate @submit.prevent="validate($event) && submit()">
+  <BaseDialog :title="!editStock ? draft.name : draft.id < 0 ? t('添加物品') : t('编辑物品')" @close="emit('close')">
+    <div v-if="!editStock" class="section">
+      <p>{{ assignedName(draft.roomId) }} · {{ draft.furnitureName }} · {{ t('数量') }} {{ draft.quantity }}</p>
+      <p>{{ draft.expiresOn }}</p>
+      <p>{{ draft.description }}</p>
+      <img v-if="draft.imageUrl" :src="draft.imageUrl" style="max-width:100%" referrerpolicy="no-referrer" alt="" />
+    </div>
+    <form v-else novalidate @submit.prevent="validate($event) && submit()">
       <label>
         {{ t('物品名称') }}
         <input v-model.trim="draft.name" required maxlength="100" />

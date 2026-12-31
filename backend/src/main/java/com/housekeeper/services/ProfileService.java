@@ -37,6 +37,13 @@ public class ProfileService {
         return key==null?null:AvatarStorage.PREFIX+key;
     }
 
+    public boolean visible(long actor,String key) {
+        return db.queryForObject("""
+            SELECT COUNT(*) FROM family_members a JOIN family_members b ON a.family_id=b.family_id
+            JOIN user_profiles p ON p.user_id=b.user_id WHERE a.user_id=? AND p.avatar=?
+            """,Integer.class,actor,key)>0;
+    }
+
     public boolean owns(long owner,String key) {
         return db.queryForObject("SELECT COUNT(*) FROM user_profiles WHERE user_id=? AND avatar=?",
                 Integer.class,owner,key)==1;

@@ -1,12 +1,28 @@
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
 import { t } from '../i18n'
 import { request } from '../api/client'
 
-import { account, canUseAI, type Account } from './account'
+import { account, familyId, familyRole, reloadHousehold, canUseAI, type Account } from './account'
 export { account }
 const changes =
   typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('housekeeper-session') : null
-if (changes) changes.onmessage = () => location.reload()
+const familySignal = 'housekeeper.family.changed'
+if (changes) changes.onmessage = () => reloadHousehold()
+else window.addEventListener('storage', (event) => {
+  if (event.key === familySignal) reloadHousehold()
+})
+
+export function householdChanged() {
+  if (changes) changes.postMessage('family')
+  else {
+    try {
+      localStorage.setItem(familySignal, String(Date.now()))
+    } catch {
+      // Focus and visibility checks still work with storage disabled.
+    }
+  }
+  reloadHousehold()
+}
 
 export interface MemoryDraft {
   type: 'default' | 'ollama' | 'openai'
@@ -78,25 +94,53 @@ export const restored = request<Account>('/auth/me')
     account.value = undefined
   })
 
-// Recheck a role changed by another administrator when returning to this tab.
-window.addEventListener('focus', async () => {
+// A second device may leave the family while this tab still displays a shared plan.
+let checking = false
+async function revalidateSession() {
   const current = account.value
-  if (!current) return
+  if (!current || checking || document.hidden) return
+  checking = true
   try {
     const fresh = await request<Account>('/auth/me')
     if (current !== account.value) return
-    if (fresh.id !== current.id) location.reload()
+    if (fresh.id !== current.id) reloadHousehold()
     else current.role = fresh.role
   } catch {
     // A temporary outage must not discard unsaved edits.
+  } finally {
+    checking = false
   }
+}
+window.addEventListener('focus', revalidateSession)
+document.addEventListener('visibilitychange', revalidateSession)
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) void revalidateSession()
 })
 
+// Share one timer across the overview, plan editor and expanded AI map previews.
+let openPlans = 0
+let timer: number | undefined
+export function useSharedPlanSession() {
+  onMounted(() => {
+    if (++openPlans === 1) {
+      timer = window.setInterval(() => {
+        if (familyRole.value && familyRole.value !== 'OWNER') void revalidateSession()
+      }, 15000)
+    }
+  })
+  onUnmounted(() => {
+    if (--openPlans === 0) window.clearInterval(timer)
+  })
+}
+
 export async function authenticate(register: boolean, username: string, password: string) {
-  account.value = await request<Account>(register ? '/auth/register' : '/auth/login', 'POST', {
+  await request<Account>(register ? '/auth/register' : '/auth/login', 'POST', {
     username,
     password,
   })
+  familyId.value = undefined
+  familyRole.value = undefined
+  account.value = await request<Account>('/auth/me')
   settings.value = undefined
   changes?.postMessage('changed')
 }
@@ -118,6 +162,8 @@ export async function configure(data?: object) {
 }
 
 export function resetSession(logout = false) {
+  familyId.value = undefined
+  familyRole.value = undefined
   if (logout) changes?.postMessage('logout')
   account.value = undefined
   settings.value = undefined

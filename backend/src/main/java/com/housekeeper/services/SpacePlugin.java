@@ -8,6 +8,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class SpacePlugin implements ServerPlugin.Tool {
     private final JdbcTemplate db;
+    @org.springframework.beans.factory.annotation.Autowired
+    private CurrentAccount account;
     public SpacePlugin(JdbcTemplate db) { this.db=db; }
     public String id() { return "space"; }
     public String name() { return "Spatial tools"; }
@@ -63,7 +65,7 @@ public class SpacePlugin implements ServerPlugin.Tool {
             "WHERE p.owner_id=? AND e.id=? AND e.element_type='FURNITURE'" :
             "SELECT name FROM rooms WHERE owner_id=? AND id=?";
         return db.query(location+" AND EXISTS (SELECT 1 FROM plugin_settings WHERE owner_id=? AND plugin_id='space' AND enabled=TRUE)",
-                (r,i)->r.getString(1),owner,scope.id(),owner).stream().filter(Objects::nonNull).findFirst().orElse(null);
+                (r,i)->r.getString(1),account==null?owner:account.familyId(),scope.id(),owner).stream().filter(Objects::nonNull).findFirst().orElse(null);
     }
 
     Page read(long owner, InventoryTools.Query query) {

@@ -2,6 +2,7 @@
 import PromptSettings from './PromptSettings.vue'
 import { settings, configure } from '../stores/session'
 import { computed, ref, useId, watch } from 'vue'
+import FamilySettings from './FamilySettings.vue'
 import ProfileSettings from './ProfileSettings.vue'
 import { canUseAI } from '../stores/account'
 import { useSubmit } from '../composables/useSubmit'
@@ -27,7 +28,7 @@ import { aiTabs, labels, type SettingsTab } from '../router/settings'
 export type { SettingsTab } from '../router/settings'
 const props = defineProps<{ withProfile?: boolean }>()
 const tabs = computed<SettingsTab[]>(() => [
-  ...(props.withProfile ? ['profile' as const] : []),
+  ...(props.withProfile ? ['profile' as const, 'family' as const] : []),
   ...(canUseAI.value ? aiTabs : []),
 ])
 const tab = defineModel<SettingsTab>({ required: true })
@@ -36,6 +37,7 @@ const id = useId()
 const collapsed = ref(false)
 const icons = {
   profile: 'profile',
+  family: 'users',
   model: 'settings',
   tasks: 'overview',
   assistant: 'assistant',
@@ -46,7 +48,7 @@ const icons = {
 
 const { error, run } = useSubmit()
 function loadSettings() {
-  if (canUseAI.value && tab.value !== 'profile' && !settings.value) void run(() => configure())
+  if (canUseAI.value && tab.value !== 'profile' && tab.value !== 'family' && !settings.value) void run(() => configure())
 }
 watch([tab, canUseAI], loadSettings, { immediate: true })
 
@@ -123,6 +125,8 @@ function navigate(event: KeyboardEvent) {
       >
         <ProfileSettings />
       </div>
+      <FamilySettings v-if="withProfile && tab === 'family'" role="tabpanel"
+        :id="id + '-panel-family'" :aria-labelledby="id + '-family'" />
       <template v-if="canUseAI && settings">
         <div
           v-show="tab === 'model'"
@@ -230,7 +234,7 @@ function navigate(event: KeyboardEvent) {
           <PluginCenter />
         </div>
       </template>
-      <template v-else-if="canUseAI && tab !== 'profile'">
+      <template v-else-if="canUseAI && tab !== 'profile' && tab !== 'family'">
         <p v-if="error" role="alert">
           {{ error }}
           <button @click="loadSettings">{{ t('重试') }}</button>

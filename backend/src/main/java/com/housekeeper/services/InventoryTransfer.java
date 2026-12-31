@@ -47,7 +47,7 @@ public class InventoryTransfer {
     @Transactional(readOnly=true)
     public Snapshot export(String scope) {
         check(Set.of("all","rooms","items").contains(scope));
-        long owner=account.id();
+        long owner=account.familyId();
         var inventory=scope.equals("rooms")?List.<Item>of():items.items(owner,null,null);
         var referenced=new HashSet<Long>();
         for(var item:inventory) if(item.roomId()!=null) referenced.add(item.roomId());
@@ -141,7 +141,7 @@ public class InventoryTransfer {
     @Transactional
     public Result restore(JsonNode file) {
         Snapshot data=parse(file);
-        long owner=account.id();
+        long owner=account.familyId();
         // Serialize simultaneous replays of the same backup for this account.
         db.queryForObject("SELECT id FROM users WHERE id=? FOR UPDATE",Long.class,owner);
         boolean matchFurniture=data.items().stream().anyMatch(i->i.furniture()!=null);

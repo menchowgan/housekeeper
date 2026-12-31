@@ -867,4 +867,24 @@ class AssistantTest {
         call("PUT","assistant/settings",back.replace("deepseek-v4-pro","qwen-plus").replace("deepseek","qwen"),200);
         call("POST","assistant/chat",chat,200);
     }
+    @Test void familyInventoryUsesActorModelAndGuestPermissions() throws Exception {
+        String guest=first.replace("alice","ai-relative");
+        var user=registerMember(guest);
+        call("POST","items","{\"name\":\"private milk\"}",201);
+        call("PUT","assistant/settings",config,200);
+        call("POST","auth/register",first.replace("alice","ai-house"),201);
+        call("POST","items","{\"name\":\"shared milk\"}",201);
+        call("POST","family/invitations","{\"username\":\"ai-relative\",\"role\":\"GUEST\"}",204);
+        call("POST","auth/login",guest,200);
+        String id=call("GET","family","",200).path("received").get(0).path("id").asString();
+        call("POST","family/invitations/"+id+"/accept","",204);
+        call("POST","assistant/chat",chat,200);
+        String result=sent.get().at("/messages/5/content").asString();
+        assertTrue(result.contains("shared milk"));
+        assertFalse(result.contains("private milk"));
+        assertFalse(sent.get().path("tools").toString().contains("\"propose\""));
+        call("DELETE","family/members/"+user.path("id").asLong(),"",204);
+        call("POST","assistant/chat",chat,200);
+        assertTrue(sent.get().at("/messages/5/content").asString().contains("private milk"));
+    }
 }

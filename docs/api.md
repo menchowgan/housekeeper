@@ -12,11 +12,42 @@ New accounts are always USER. SessionGuard reads the current role for each authe
 | MEMBER | All of the above, plus `/api/assistant/**`, `/api/reminders/**`, `/api/plugins/**` for the current account |
 | ADMIN | All of the above, plus `/api/admin/users/**` and `/api/admin/performance` |
 
-Roles grant features. Household records and settings remain scoped to their owner. The separate provisioning API at `/api/users` still requires its configured administrator Bearer token. Keep it off the client. The built-in admin recovery rules remain unchanged.
+Roles grant features. Family roles govern shared records. Personal settings stay private. The separate provisioning API at `/api/users` still requires its configured administrator Bearer token. Keep it off the client. The built-in admin recovery rules remain unchanged.
+
+## Single household sharing
+
+Open Settings → Family sharing. Each account has one active membership. The first startup backfills families and memberships in two set operations. The original inventory owner key is the stable home key. Joining changes only the active membership. Personal inventory and layouts remain stored and become accessible again on departure. Items created while sharing belong to that home. There is no switcher or automatic merge.
+
+All routes below require a session. GET returns JSON and successful mutations return 204.
+
+| Route under `/api/family` | Request | Result |
+|---|---|---|
+| root | GET | Name, caller role, members, incoming invitations and authorized outgoing invitations |
+| root | PUT `{"name":"Home"}` | Owner renames the home, 1–48 characters |
+| `/search?username=alex` | GET | Managers and owners can look up an active account by exact username |
+| `/invitations` | POST `{"username":"alex","role":"MEMBER"}` | Invite a different user for seven days |
+| `/invitations/{id}/accept` | POST | Recipient joins if their home has no other members. Other invitations to or from that personal home expire |
+| `/invitations/{id}/reject` | POST | Recipient declines |
+| `/invitations/{id}/cancel` | POST | An authorized manager or owner revokes the invitation |
+| `/members/{userId}` | PUT `{"role":"GUEST"}` | Update a subordinate member |
+| `/members/{userId}` | DELETE | Remove a subordinate member or leave as a non-owner |
+
+- GUEST can read rooms, items and layouts. MEMBER can also modify items. MANAGER can manage rooms, plans, imports, exports, members and guests. OWNER can also rename the family and appoint or remove managers. No role grants AI access by itself.
+- Authenticated home responses include `X-Family-Role` and `X-Family-Id`. Echo the ID on requests to detect stale pages. The server resolves membership independently. GET `/api/auth/me` includes `X-Family-Invitations` for the account badge.
+- Personal chat history, memory, reminders, credentials and plugin settings stay with the actor. AI inventory lookups and spatial tools use the active home. Confirmations use the same protected item endpoints as manual actions. Previous conversations are retained even after leaving.
+- Invalid input returns 400, insufficient permission 403, unavailable resources 404 and duplicate invitations or membership conflicts 409. Refresh the household before retrying. Expiration uses Unix milliseconds. Lists are unpaged and ordered by owner then user ID for members, latest expiry then invitation ID for invites.
+- The overview uses at most five service queries regardless of member count, plus authentication and membership lookup. Member changes lock the affected membership rows in user ID order. MySQL uses `idx_family_members` for household membership and `idx_family_inbox` for pending invitations.
+- Back up before upgrading. If SQL initialization is disabled, apply the new tables from schema.sql first. Before rolling back to a personal-only release, end sharing and retain the family tables for recovery. Never reassign shared inventory to departing users.
+
+### Invitation cleanup
+
+The invitation expires after seven days. Read and accept operations check the MySQL timestamp immediately. After commit, Redis stores only the invitation UUID and its expiry score in `housekeeper:family:invites:expiry:v1`. The worker checks up to 256 due IDs every second. A bounded SQL delete verifies both UUID and deadline before queue acknowledgement. Previously cancelled, rejected or accepted IDs are harmless and leave the queue at their original deadline.
+
+An independent indexed sweep runs at startup and every minute for up to 256 expired rows per pass. This covers pre-upgrade data, missed scheduling and Redis outages. Backlogs may take multiple passes. Setting `HK_INVITE_REDIS=false` leaves the database sweep enabled.
 
 ## Personal profile
 
-Every signed-in role can read and replace its own profile with `GET /api/profile` and `PUT /api/profile`. The authenticated session selects the owner. Login name and role are managed separately. Profile data is private. A prompt that explicitly includes `{{user.nickname}}` uses the nickname or falls back to the login username. Avatar and interests are excluded.
+Every signed-in role can read and replace its own profile with `GET /api/profile` and `PUT /api/profile`. The authenticated session selects the owner. Login name and role are managed separately. Interests stay private. Members and exact username matches can see the nickname and avatar. A prompt that explicitly includes `{{user.nickname}}` uses the nickname or falls back to the login username. Avatar and interests are excluded.
 
 ```json
 {"nickname":"Alex","avatar":null,"interests":["Coffee","Hiking"],"version":0}
@@ -26,7 +57,7 @@ The initial GET returns an empty nickname, a null avatar, an empty array and ver
 
 - PUT multipart/form-data with a JSON part named `profile` and a binary `avatar` part containing a square JPEG up to 256 × 256 pixels and 135000 bytes. The editor converts JPG, PNG and WebP locally.
 - PUT JSON with the current avatar URL to retain it or null to remove it. Legacy JPEG data URLs are converted on write. MySQL stores only a relative key such as `avatars/<uuid>.jpg`.
-- GET `/api/files/avatars/{file}` requires the owning session. Guests receive 401. Another account or a missing file returns 404. The Nginx file service uses an internal redirect after authorization. Native development uses an authenticated file response.
+- GET `/api/files/avatars/{file}` requires a signed-in session with access to the profile, through ownership, shared membership or the latest successful avatar search in that session. Unauthenticated requests receive 401. Other requests and missing files return 404. The Nginx file service uses an internal redirect after authorization. Native development uses an authenticated file response.
 
 Supply the last version on every PUT. Success returns the normalized profile with its version incremented. Invalid data returns 400 and concurrent edits return 409. Reload the profile before reconciling a conflict. A profile is stored in `user_profiles` on first save and deleted with the account.
 
@@ -36,12 +67,16 @@ Wait for MySQL to be ready before starting. Spring Boot runs [schema.sql](../bac
 
 | Path | Method | Purpose |
 | --- | --- | --- |
-| `/api/rooms` | GET, POST | List or create rooms; names are unique per account |
+| `/api/rooms` | GET, POST | List or create rooms; names are unique per household |
 | `/api/rooms/{id}` | GET, PUT, DELETE | Get, replace, or delete a room |
 | `/api/items` | GET, POST | List or create items; the list supports `?roomId=1` |
+| `/api/items/overview` | GET | Active household record count, unit totals, room and furniture counts, four newest records and up to five due records |
+| `/api/items/page` | GET | Filtered records, total quantity, effective page and rows |
 | `/api/items/{id}` | GET, PUT, DELETE | Get, replace, or delete an item |
 | `/api/items/{id}/room` | GET, DELETE | Get or remove the room association |
 | `/api/items/{id}/room/{roomId}` | PUT | Create or change the room association; no request body needed |
+
+The list UI uses `GET /api/items/page?page=1&size=30`. Page numbers start at 1 and are clamped to the final page. The default size is 30 and maximum is 100. Filter by `roomId`, `unassigned=true`, `furnitureId`, `excludeFurniture` or a literal case-insensitive name or furniture substring `q`. Use `status=all|late|soon|due` for all records, overdue, today through seven days ahead, or both overdue and soon. Days use Asia/Shanghai. Ordering is descending ID, optionally prefixed with ascending expiration date via `expiry=true`. The legacy unpaged GET remains available to older clients. Page selection applies only to visible records.
 
 Requests use JSON. Rooms and items share the required field `name`, with optional `description` and `imageUrl`. Items also accept a positive integer `quantity` (default 1), `expiresOn`, and `roomId`. PUT performs a full replacement; omitting the room or expiration date clears the corresponding field. An item can belong to at most one room. Deleting a room removes only the association and keeps the items.
 
@@ -87,7 +122,7 @@ Run `mvn test` in the backend directory to execute integration tests with H2's M
 4. Optionally use a local JPG, PNG, or WebP file as a tracing background. Files are limited to 12 MiB; the browser scales the image to a JPEG with a longest side of at most 1600 pixels, with an encoded limit of 1.5 million characters. The background is saved with the shapes and floor plans are not automatically recognized.
 5. After clicking "Save layout", click a room in view mode to search, add, edit, and delete items. On desktop the drawer appears on the right; on mobile it appears at the bottom. The home page shows the default plan; non-default plans are opened via `/plan?plan=<id>`.
 
-Each account has its own floor plans and default plan. Deleting a plan removes its shapes and furniture links but retains the items. After deleting a room, shapes remain and are unlinked, and the related items become unassigned.
+Each household has its own floor plans and default plan. Deleting a plan removes its shapes and furniture links but retains the items. After deleting a room, shapes remain and are unlinked, and the related items become unassigned.
 
 | API | Purpose |
 | --- | --- |

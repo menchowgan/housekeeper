@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch, useId } from 'vue'
+import { useSharedPlanSession } from '../stores/session'
 import { t } from '../i18n'
 import { rooms, colors, furniture } from '../stores/house'
 import { notify } from '../composables/feedback'
@@ -19,6 +20,7 @@ const props = defineProps<
   EditorProps & { preview?: boolean; markers?: number[]; binding?: number | null; preset?: FurnitureStyle | null }
 >()
 const emit = defineEmits<{ select: [index: number]; place: [index: number, s: Shape] }>()
+useSharedPlanSession()
 const grid = useId()
 // Fit only the viewing window. Editing and saved geometry stay in canvas coordinates.
 const viewBox = computed(() => {

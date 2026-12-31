@@ -2,7 +2,7 @@ import {
   assignedName,
   rooms,
   furniture,
-  items,
+  refreshStock,
   load,
   deleteItem,
   saveItem,
@@ -39,8 +39,7 @@ function describe(item: Stock) {
     .join(' · ')
 }
 
-function prepare({ before, change }: Proposal) {
-  const current = items.value.find((i) => i.id === before?.id)
+function prepare({ before, change }: Proposal, current?: Item) {
   const keys: (keyof Stock)[] = ['id', 'name', 'quantity', 'expiresOn', 'roomId', 'furnitureId']
   const stale = () => new Error(t('库存已变化，请重新查询'))
   if (before && (!current || keys.some((k) => (current[k] ?? null) !== (before[k] ?? null))))
@@ -165,7 +164,7 @@ export async function confirmStock(entries: Entry[]) {
   if (!inventory.value || preview().some((text, i) => text !== expected[i]))
     throw new Error(t('库存已变化，请重新查询'))
   const saved = await request<Item[]>('/items/batch', 'POST', { items: entries })
-  items.value.unshift(...saved)
+  await refreshStock()
   return saved.map((item) => '- ' + describe(item)).join('\n')
 }
 
@@ -207,7 +206,8 @@ export async function review(proposal: Proposal, confirmedText?: string) {
       )
       .join('\n')
   }
-  const plan = prepare(proposal)
+  const current = proposal.before ? await request<Item>('/items/' + proposal.before.id) : undefined
+  const plan = prepare(proposal, current)
   if (confirmedText !== undefined) {
     if (!inventory.value || plan.text !== confirmedText)
       throw new Error(t('库存已变化，请重新查询'))

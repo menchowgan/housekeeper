@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { manageHome } from '../stores/account'
 import { ask, notify, validate } from '../composables/feedback'
 import { t, quantity } from '../i18n'
 
@@ -35,7 +36,7 @@ async function save(remove = false) {
 </script>
 <template>
   <PageHeader :subtitle="t('管理家中的每个空间')">
-    <div class="room-actions">
+    <div v-if="manageHome" class="room-actions">
       <BatchDelete kind="rooms" :rows="rooms" />
       <InventoryTransfer />
       <button class="primary" @click="edit()">
@@ -58,7 +59,7 @@ async function save(remove = false) {
           />
           <AppIcon v-else name="rooms" />
         </div>
-        <button :aria-label="t('编辑') + room.name" @click="edit(room)">
+        <button v-if="manageHome" :aria-label="t('编辑') + room.name" @click="edit(room)">
           <AppIcon name="edit" :size="17" />
         </button>
       </div>

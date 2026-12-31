@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import com.housekeeper.model.Item;
 import com.housekeeper.model.Assignment;
+import com.housekeeper.services.StockQueries;
 import com.housekeeper.services.ItemService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
@@ -20,8 +21,28 @@ import org.springframework.web.bind.annotation.*;
 public class ItemController {
     private final ItemService service;
 
-    public ItemController(ItemService service) {
+    private final StockQueries queries;
+
+    public ItemController(ItemService service, StockQueries queries) {
+        this.queries=queries;
         this.service = service;
+    }
+
+    @GetMapping("/items/overview")
+    public StockQueries.Overview overview() { return queries.overview(); }
+
+    @GetMapping("/items/page")
+    public StockQueries.Page page(
+            @RequestParam(defaultValue="1") @Positive int page,
+            @RequestParam(defaultValue="30") @Positive @jakarta.validation.constraints.Max(100) int size,
+            @RequestParam(required=false) @Positive Long roomId,
+            @RequestParam(defaultValue="false") boolean unassigned,
+            @RequestParam(required=false) @Positive Long furnitureId,
+            @RequestParam(required=false) @Positive Long excludeFurniture,
+            @RequestParam(defaultValue="") @Size(max=256) String q,
+            @RequestParam(defaultValue="all") @jakarta.validation.constraints.Pattern(regexp="all|soon|late|due") String status,
+            @RequestParam(defaultValue="false") boolean expiry) {
+        return queries.page(page,size,roomId,unassigned,furnitureId,excludeFurniture,q,status,expiry);
     }
 
     @GetMapping("/items")

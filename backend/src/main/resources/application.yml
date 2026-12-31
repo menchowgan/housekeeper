@@ -17,6 +17,8 @@ spring:
     password: ${DB_PASSWORD:housekeeper_dev}
   data:
     redis:
+      connect-timeout: 1s
+      timeout: 1s
       host: ${REDIS_HOST:127.0.0.1}
       port: ${REDIS_PORT:16379}
 management:

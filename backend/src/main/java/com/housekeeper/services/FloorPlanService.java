@@ -32,12 +32,12 @@ public class FloorPlanService {
         this.items = items;
     }
 
-    public List<FloorPlan> list() { return plans.list(account.id()); }
+    public List<FloorPlan> list() { return plans.list(account.familyId()); }
 
     // Fetch backgrounds once per plan, separately from the many element rows.
     List<FloorPlan> layouts(Set<String> names) {
         if(names!=null && names.isEmpty()) return List.of();
-        var result=plans.layouts(account.id(),names);
+        var result=plans.layouts(account.familyId(),names);
         if(result.isEmpty()) return result;
         var byId=new HashMap<Long,FloorPlan>();
         for(var plan:result) {
@@ -50,7 +50,7 @@ public class FloorPlanService {
                        e.furniture_style,e.quarter_turns
                 FROM floor_plan_elements e JOIN floor_plans p ON p.id=e.floor_plan_id
                 WHERE p.owner_id=:owner AND p.id IN (:ids) ORDER BY e.floor_plan_id,e.z_index
-                """,Map.of("owner",account.id(),"ids",byId.keySet()),r->{
+                """,Map.of("owner",account.familyId(),"ids",byId.keySet()),r->{
             byId.get(r.getLong(1)).elements.add(new FloorPlanElement(r.getObject(2,Long.class),r.getString(3),
                     r.getInt(4),r.getInt(5),r.getInt(6),r.getInt(7),r.getString(8),r.getString(9),
                     r.getString(10),r.getString(11),r.getObject(12,Long.class),r.getString(13),r.getObject(14,Integer.class)));
@@ -59,53 +59,53 @@ public class FloorPlanService {
     }
 
     public FloorPlan get(long id) {
-        FloorPlan plan = required(plans.get(account.id(), id));
+        FloorPlan plan = required(plans.get(account.familyId(), id));
         plan.elements = elements.list(id);
         return plan;
     }
 
     public FloorPlan current() {
-        Long id = plans.defaultId(account.id());
+        Long id = plans.defaultId(account.familyId());
         return id == null ? null : get(id);
     }
 
     private void check(long id, int changed) {
         if (changed == 0) {
-            required(plans.get(account.id(), id));
+            required(plans.get(account.familyId(), id));
             throw new OptimisticLockingFailureException("Stale floor plan");
         }
     }
 
     private void setDefault(long id) {
-        plans.unsetOthers(account.id(), id);
-        plans.makeDefault(account.id(), id);
+        plans.unsetOthers(account.familyId(), id);
+        plans.makeDefault(account.familyId(), id);
     }
 
     public FloorPlan create(FloorPlanInput input) {
-        boolean first = plans.lockIds(account.id()).isEmpty();
+        boolean first = plans.lockIds(account.familyId()).isEmpty();
         GeneratedKey key = new GeneratedKey();
-        plans.create(account.id(), input, key);
+        plans.create(account.familyId(), input, key);
         if (first || Boolean.TRUE.equals(input.isDefault())) setDefault(key.id);
         return get(key.id);
     }
 
     public FloorPlan update(long id, FloorPlanInput input) {
-        plans.lockIds(account.id());
-        check(id, plans.update(account.id(), id, input));
+        plans.lockIds(account.familyId());
+        check(id, plans.update(account.familyId(), id, input));
         if (Boolean.TRUE.equals(input.isDefault())) setDefault(id);
         return get(id);
     }
 
     public void delete(long id, int version) {
-        List<Long> ids = plans.lockIds(account.id());
-        check(id, plans.delete(account.id(), id, version));
-        if (plans.defaultId(account.id()) == null) {
-            ids.stream().filter(other -> other != id).findFirst().ifPresent(other -> plans.makeDefault(account.id(), other));
+        List<Long> ids = plans.lockIds(account.familyId());
+        check(id, plans.delete(account.familyId(), id, version));
+        if (plans.defaultId(account.familyId()) == null) {
+            ids.stream().filter(other -> other != id).findFirst().ifPresent(other -> plans.makeDefault(account.familyId(), other));
         }
     }
 
     public FloorPlan save(long id, FloorPlanLayoutInput p) {
-        check(id, plans.save(account.id(), id, p));
+        check(id, plans.save(account.familyId(), id, p));
         validate(p);
         replaceElements(id, p.elements());
         return get(id);
@@ -138,7 +138,7 @@ public class FloorPlanService {
     // for batches so a concurrent layout edit cannot move a requested cabinet mid-insert.
     private List<Furniture> furniture(Set<Long> requested) {
         var params=new HashMap<String,Object>();
-        params.put("owner",account.id());
+        params.put("owner",account.familyId());
         String restrict="";
         if (requested!=null) {
             if (requested.isEmpty()) return List.of();
@@ -184,7 +184,7 @@ public class FloorPlanService {
     }
 
     public Long furnitureRoom(long furnitureId) {
-        long plan = required(elements.lockPlan(account.id(), furnitureId));
+        long plan = required(elements.lockPlan(account.familyId(), furnitureId));
         var shapes = elements.list(plan);
         var target = shapes.stream().filter(e -> named(e) && Objects.equals(e.furnitureId(), furnitureId))
                 .findFirst().orElseThrow(ResourceNotFoundException::new);
@@ -240,7 +240,7 @@ public class FloorPlanService {
         if (image != null && !image.startsWith("data:image/jpeg;base64,")
                 && !image.startsWith("data:image/png;base64,")) throw new InvalidLayout();
         Set<Long> available = new HashSet<>();
-        rooms.rooms(account.id()).forEach(room -> available.add(room.id()));
+        rooms.rooms(account.familyId()).forEach(room -> available.add(room.id()));
         List<Area> occupied = new ArrayList<>();
         for (FloorPlanElement e : p.elements()) {
             boolean room = e.elementType().equals("ROOM");

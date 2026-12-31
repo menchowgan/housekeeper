@@ -66,6 +66,8 @@ public class UserService {
             throw new InvalidPassword();
     }
 
+    public UserMapper.SessionIdentity session(long id) { return users.session(id); }
+
     public User active(long id) {
         User user = users.find(id);
         return user != null && "ACTIVE".equals(user.status()) ? user : null;
@@ -85,6 +87,8 @@ public class UserService {
         users.insert(input, passwords.encode(input.password()), key);
         users.createRole(key.id);
         users.createConfig(key.id);
+        users.createFamily(key.id);
+        users.joinFamily(key.id);
         return find(key.id);
     }
 
@@ -108,6 +112,8 @@ public class UserService {
 
     @Transactional
     public void delete(long id) {
+        // All cross-table mutations acquire the membership row before users.
+        users.removeMembership(id);
         if(users.lock(id)==null) throw new ResourceNotFoundException();
         avatars.removeAfterCommit(users.avatar(id));
         if (users.delete(id) == 0) throw new ResourceNotFoundException();

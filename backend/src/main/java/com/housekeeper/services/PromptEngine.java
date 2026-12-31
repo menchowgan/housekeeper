@@ -65,16 +65,16 @@ public class PromptEngine {
                     AND (inventory=false OR ?=true)
                     """,Long.class,in.owner(),in.provider(),in.inventory()).toString():null;
             case "room.count" -> in.inventory()?db.queryForObject(
-                    "SELECT COUNT(*) FROM rooms WHERE owner_id=?",Long.class,in.owner()).toString():null;
+                    "SELECT COUNT(*) FROM rooms WHERE owner_id=(SELECT family_id FROM family_members WHERE user_id=?)",Long.class,in.owner()).toString():null;
             case "room.list" -> in.inventory()?json.writeValueAsString(db.queryForList(
-                    "SELECT name FROM rooms WHERE owner_id=? ORDER BY id LIMIT 50",String.class,in.owner())):null;
+                    "SELECT name FROM rooms WHERE owner_id=(SELECT family_id FROM family_members WHERE user_id=?) ORDER BY id LIMIT 50",String.class,in.owner())):null;
             case "inventory.count" -> in.inventory()?db.queryForObject(
-                    "SELECT COUNT(*) FROM items WHERE owner_id=?",Long.class,in.owner()).toString():null;
+                    "SELECT COUNT(*) FROM items WHERE owner_id=(SELECT family_id FROM family_members WHERE user_id=?)",Long.class,in.owner()).toString():null;
             case "inventory.expiring" -> in.inventory()?db.queryForObject(
-                    "SELECT COUNT(*) FROM items WHERE owner_id=? AND expires_on BETWEEN ? AND ?",
+                    "SELECT COUNT(*) FROM items WHERE owner_id=(SELECT family_id FROM family_members WHERE user_id=?) AND expires_on BETWEEN ? AND ?",
                     Long.class,in.owner(),today,today.plusDays(7)).toString():null;
             case "inventory.expired" -> in.inventory()?db.queryForObject(
-                    "SELECT COUNT(*) FROM items WHERE owner_id=? AND expires_on<?",Long.class,in.owner(),today).toString():null;
+                    "SELECT COUNT(*) FROM items WHERE owner_id=(SELECT family_id FROM family_members WHERE user_id=?) AND expires_on<?",Long.class,in.owner(),today).toString():null;
             default -> null;
         };
     }

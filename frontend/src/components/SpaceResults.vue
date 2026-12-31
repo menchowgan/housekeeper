@@ -30,7 +30,8 @@ function preview(row: LocationResult) {
   if (!row.planId) return
   const id = row.planId
   void run(async () => {
-    if (plan.value?.id !== id) plan.value = await plans.get(id)
+    plan.value = undefined
+    plan.value = await plans.get(id)
     target.value = row
   })
 }

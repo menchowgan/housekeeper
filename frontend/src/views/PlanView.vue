@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { manageHome } from '../stores/account'
 import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { plans, type Shape, type Tool, type Plan, type Summary } from '../api/floorPlan'
@@ -242,7 +243,7 @@ onBeforeRouteLeave(
 </script>
 <template>
   <PageHeader :subtitle="t('点击房间或已命名的家具查看物品')">
-    <div style="display: flex; gap: 10px; flex-wrap: wrap">
+    <div v-if="manageHome" style="display: flex; gap: 10px; flex-wrap: wrap">
       <PlanTransfer :current="current?.id" :disabled="busy || !!draft" :refresh="refreshImported" />
       <button class="primary" :disabled="busy || !!draft" @click="metadata()">
         {{ t('新建平面图') }}
@@ -257,11 +258,11 @@ onBeforeRouteLeave(
         :options="list.map((p) => ({ value: p.id, label: (p.isDefault ? '★ ' : '') + p.name }))"
         @update:model-value="select"
       />
-      <button @click="metadata(current)">{{ t('编辑') }}</button>
-      <button v-if="!current.isDefault" @click="makeDefault">{{ t('设为默认') }}</button>
-      <button class="danger" @click="removePlan">{{ t('删除平面图') }}</button>
+      <button v-if="manageHome" @click="metadata(current)">{{ t('编辑') }}</button>
+      <button v-if="manageHome && !current.isDefault" @click="makeDefault">{{ t('设为默认') }}</button>
+      <button class="danger" v-if="manageHome" @click="removePlan">{{ t('删除平面图') }}</button>
       <button class="push" @click="wide = !wide">{{ wide ? t('退出全屏') : t('全屏') }}</button>
-      <button class="primary" @click="edit">{{ t('编辑布局') }}</button>
+      <button class="primary" v-if="manageHome" @click="edit">{{ t('编辑布局') }}</button>
     </div>
     <p v-if="current?.description && !draft" class="muted description">{{ current.description }}</p>
     <template v-if="draft">

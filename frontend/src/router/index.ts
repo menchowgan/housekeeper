@@ -95,7 +95,7 @@ router.beforeEach(async (to) => {
   if (!canVisit(to.meta.access)) return '/'
   if (to.name === 'settings') {
     const { tab, ...query } = to.query
-    const path = settingsPath(canUseAI.value ? currentTab(to.path, tab) : 'profile')
+    const path = settingsPath(canUseAI.value || currentTab(to.path, tab) === 'family' ? currentTab(to.path, tab) : 'profile')
     if (to.path !== path || tab !== undefined) return { path, query, hash: to.hash }
   }
 })

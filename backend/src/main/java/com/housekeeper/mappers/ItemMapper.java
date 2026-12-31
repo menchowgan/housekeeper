@@ -8,13 +8,64 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface ItemMapper {
-    String ITEM = """
+    String FIELDS = """
         SELECT i.id, i.name, i.description, i.image_url, i.quantity, i.expires_on,
                r.room_id, f.furniture_id, e.label AS furniture_name, i.created_at, i.updated_at
+        """;
+    String ITEM_FROM = """
         FROM items i LEFT JOIN room_items r ON i.id = r.item_id
         LEFT JOIN furniture_items f ON f.item_id=i.id
         LEFT JOIN floor_plan_elements e ON e.id=f.furniture_id
         """;
+
+    String ITEM = FIELDS + ITEM_FROM;
+    record Filter(long owner,Long room,boolean unassigned,Long furniture,Long excludeFurniture,
+                  String q,String status,java.time.LocalDate today,java.time.LocalDate until) {}
+    String FILTER = """
+        WHERE i.owner_id=#{filter.owner}
+        <if test="filter.unassigned">AND r.room_id IS NULL</if>
+        <if test="filter.room!=null">AND r.room_id=#{filter.room}</if>
+        <if test="filter.furniture!=null">AND f.furniture_id=#{filter.furniture}</if>
+        <if test="filter.excludeFurniture!=null">
+          AND (f.furniture_id IS NULL OR f.furniture_id!=#{filter.excludeFurniture})
+        </if>
+        <if test="filter.q.length()>0">
+          AND (LOCATE(LOWER(#{filter.q}),LOWER(i.name))>0 OR LOCATE(LOWER(#{filter.q}),LOWER(e.label))>0)
+        </if>
+        <choose>
+          <when test="filter.status=='soon'">AND i.expires_on BETWEEN #{filter.today} AND #{filter.until}</when>
+          <when test="filter.status=='late'">AND i.expires_on &lt; #{filter.today}</when>
+          <when test="filter.status=='due'">AND i.expires_on &lt;= #{filter.until}</when>
+        </choose>
+        """;
+
+    record Counts(long records,long quantity) {}
+    @Select("""
+        <script>SELECT COUNT(*), COALESCE(SUM(i.quantity),0) FROM items i
+        <if test="filter.unassigned or filter.room!=null">
+          LEFT JOIN room_items r ON i.id=r.item_id
+        </if>
+        <if test="filter.furniture!=null or filter.excludeFurniture!=null or filter.q.length()>0">
+          LEFT JOIN furniture_items f ON f.item_id=i.id
+        </if>
+        <if test="filter.q.length()>0">
+          LEFT JOIN floor_plan_elements e ON e.id=f.furniture_id
+        </if>
+        """+FILTER+"</script>")
+    Counts counts(@Param("filter") Filter filter);
+
+    @Select("<script>"+ITEM+FILTER+"""
+        ORDER BY <if test="expiry">i.expires_on,</if> i.id DESC LIMIT #{size} OFFSET #{offset}
+        </script>
+        """)
+    List<Item> page(@Param("filter") Filter filter,@Param("expiry") boolean expiry,
+        @Param("size") int size,@Param("offset") long offset);
+
+    @Select(ITEM+" WHERE i.owner_id=#{owner} ORDER BY i.id DESC LIMIT 4")
+    List<Item> recent(@Param("owner") long owner);
+
+    @Select(ITEM+" WHERE i.owner_id=#{owner} AND i.expires_on<=#{until} ORDER BY i.expires_on,i.id LIMIT 5")
+    List<Item> due(@Param("owner") long owner,@Param("until") java.time.LocalDate until);
 
     final class BatchRow {
         public Long id;

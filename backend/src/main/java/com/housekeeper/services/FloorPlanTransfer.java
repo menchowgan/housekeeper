@@ -92,8 +92,8 @@ public class FloorPlanTransfer {
 
     @Transactional
     public Result restore(Document input) {
-        db.queryForObject("SELECT id FROM users WHERE id=? FOR UPDATE",Long.class,account.id());
-        var locked=db.queryForList("SELECT id FROM floor_plans WHERE owner_id=? ORDER BY id FOR UPDATE",Long.class,account.id());
+        db.queryForObject("SELECT id FROM users WHERE id=? FOR UPDATE",Long.class,account.familyId());
+        var locked=db.queryForList("SELECT id FROM floor_plans WHERE owner_id=? ORDER BY id FOR UPDATE",Long.class,account.familyId());
         var locations=locations();
         Map<String,Long> existing=new HashMap<>(), ids=new HashMap<>();
         locations.forEach((id,r) -> existing.put(r.name(),id));

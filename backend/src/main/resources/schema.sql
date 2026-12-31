@@ -318,3 +318,35 @@ CREATE TABLE IF NOT EXISTS user_profiles (
     version BIGINT NOT NULL,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Family IDs are immutable home keys, compatible with existing inventory owner_id.
+CREATE TABLE IF NOT EXISTS families (
+    id BIGINT PRIMARY KEY,
+    name VARCHAR(48) NOT NULL DEFAULT '我的家',
+    FOREIGN KEY (id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS family_members (
+    user_id BIGINT PRIMARY KEY,
+    family_id BIGINT NOT NULL,
+    permission VARCHAR(12) NOT NULL,
+    INDEX idx_family_members (family_id,user_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (family_id) REFERENCES families(id),
+    CHECK (permission IN ('OWNER','MANAGER','MEMBER','GUEST'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS family_invitations (
+    id VARCHAR(36) PRIMARY KEY,
+    family_id BIGINT NOT NULL,
+    inviter_id BIGINT NOT NULL,
+    invitee_id BIGINT NOT NULL,
+    permission VARCHAR(12) NOT NULL,
+    expires_at BIGINT NOT NULL,
+    UNIQUE (family_id,invitee_id),
+    INDEX idx_invite_expiry (expires_at,id),
+    INDEX idx_family_inbox (invitee_id,expires_at),
+    FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE,
+    FOREIGN KEY (inviter_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (invitee_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

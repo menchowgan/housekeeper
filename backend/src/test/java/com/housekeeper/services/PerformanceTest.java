@@ -35,6 +35,13 @@ class PerformanceTest {
         return json.readTree(r.body());
     }
 
+    private JsonNode getStock(String endpoint) throws Exception {
+        var get=HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/items/"+endpoint)).GET().build();
+        var response=client.send(get,HttpResponse.BodyHandlers.ofString());
+        assertEquals(200,response.statusCode());
+        return json.readTree(response.body());
+    }
+
     long statements() {
         return db.queryForObject("""
             SELECT COALESCE(SUM(EXECUTION_COUNT),0) FROM INFORMATION_SCHEMA.QUERY_STATISTICS
@@ -78,6 +85,18 @@ class PerformanceTest {
         long owner=send("auth/register",Map.of("username","perf","password","example-test")).path("id").asLong();
         long room=send("rooms",Map.of("name","Kitchen")).path("id").asLong();
         db.update("INSERT INTO items(owner_id,name,quantity) SELECT ?,CONCAT('Item ',X),1 FROM SYSTEM_RANGE(1,5000)",owner);
+        long baseline=statements();
+        var overview=getStock("overview");
+        assertEquals(5000,overview.path("records").asInt());
+        assertEquals(4,overview.path("recent").size());
+        long overviewSql=statements()-baseline;
+        assertEquals(3,overviewSql);
+        baseline=statements();
+        var lastPage=getStock("page?page=167&size=30");
+        assertEquals(20,lastPage.path("rows").size());
+        assertEquals(2,statements()-baseline);
+        System.out.printf("BENCH inventory=5000 overviewSQL=%d pageSQL=2 overviewBytes=%d%n",
+                overviewSql,json.writeValueAsString(overview).getBytes(StandardCharsets.UTF_8).length);
         var query=new InventoryTools.Query("search","Item 4999",null,null,null,null,null);
         long[] samples=new long[25];
         for(int i=-5;i<samples.length;i++){

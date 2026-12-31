@@ -20,11 +20,11 @@ public class AvatarController {
     }
 
     @GetMapping("/api/files/avatars/{file}")
-    public ResponseEntity<?> image(@PathVariable String file,
+    public ResponseEntity<?> image(@PathVariable String file, jakarta.servlet.http.HttpSession session,
             @RequestHeader(value="X-HK-File-Proxy",defaultValue="") String proxy) {
         String key="avatars/"+file;
         Path path=storage.resolve(key);
-        if(!profiles.owns(account.id(),key) || !Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS))
+        if((!(AvatarStorage.PREFIX+key).equals(session.getAttribute("familyAvatar")) && !profiles.visible(account.id(),key)) || !Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS))
             throw new ResourceNotFoundException();
         var response=ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG)
                 .header("X-Content-Type-Options","nosniff")

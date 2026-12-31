@@ -23,9 +23,15 @@ public class DatabaseUpgrade {
 
     @PostConstruct
     void upgrade() {
+        db.update("INSERT INTO families(id) SELECT u.id FROM users u LEFT JOIN families f ON f.id=u.id WHERE f.id IS NULL");
+        db.update("""
+            INSERT INTO family_members(user_id,family_id,permission)
+            SELECT u.id,u.id,'OWNER' FROM users u LEFT JOIN family_members m ON m.user_id=u.id WHERE m.user_id IS NULL
+            """);
+        ensureIndex("family_invitations","idx_invite_expiry","expires_at,id");
         upgradeFacts();
-        ensureFactIndex("idx_fact_recent","owner_id,provider,state,source_time,id");
-        ensureFactIndex("idx_fact_subject","owner_id,provider,category,subject,source_time,turn_no,id");
+        ensureIndex("assistant_facts","idx_fact_recent","owner_id,provider,state,source_time,id");
+        ensureIndex("assistant_facts","idx_fact_subject","owner_id,provider,category,subject,source_time,turn_no,id");
         // Each MySQL ALTER is atomic. Old rows remain unassigned until explicitly claimed.
         upgradeTable("rooms", "DROP INDEX uq_rooms_name, ADD UNIQUE uq_rooms_name(owner_id,name)");
         upgradeTable("items", "DROP INDEX idx_items_expiry, ADD INDEX idx_items_expiry(owner_id,expires_on)");
@@ -71,16 +77,16 @@ public class DatabaseUpgrade {
     }
 
     // Both identifiers and column lists come exclusively from the fixed definitions above.
-    private void ensureFactIndex(String name,String columns) {
+    private void ensureIndex(String source,String name,String columns) {
         boolean exists=db.execute((org.springframework.jdbc.core.ConnectionCallback<Boolean>) connection->{
             var metadata=connection.getMetaData();
-            String table=metadata.storesUpperCaseIdentifiers()?"ASSISTANT_FACTS":"assistant_facts";
+            String table=metadata.storesUpperCaseIdentifiers()?source.toUpperCase(java.util.Locale.ROOT):source;
             try(var indexes=metadata.getIndexInfo(connection.getCatalog(),null,table,false,true)) {
                 while(indexes.next()) if(name.equalsIgnoreCase(indexes.getString("INDEX_NAME"))) return true;
             }
             return false;
         });
-        if(!exists) db.execute("CREATE INDEX "+name+" ON assistant_facts("+columns+")");
+        if(!exists) db.execute("CREATE INDEX "+name+" ON "+source+"("+columns+")");
     }
 
     private void upgradeTable(String table, String indexes) {

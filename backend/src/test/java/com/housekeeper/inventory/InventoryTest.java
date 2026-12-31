@@ -595,4 +595,92 @@ class InventoryTest {
         request("GET", path, "", 404);
         assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM user_configs WHERE user_id=?", Integer.class, id));
     }
+    @Test void singleFamilyPermissions() throws Exception {
+        String host="{\"username\":\"family-host\",\"password\":\"test-pass\"}";
+        String guest=host.replace("family-host","family-guest");
+        long person=request("POST","auth/register",guest,201).path("id").asLong();
+        long personal=request("POST","rooms","{\"name\":\"Private\"}",201).path("id").asLong();
+        request("POST","auth/register",host,201);
+        request("PUT","family","{\"name\":\"Shared\"}",204);
+        request("POST","rooms","{\"name\":\"Kitchen\"}",201);
+        long flat=request("POST","floor-plans","{\"name\":\"Flat\"}",201).path("id").asLong();
+        String path="family/invitations";
+        String body="{\"username\":\"family-guest\",\"role\":\"GUEST\"}";
+        request("GET","family/search?username=family-g","",404);
+        assertEquals(person,request("GET","family/search?username=family-guest","",200).path("id").asLong());
+        request("POST",path,body.replace("family-guest","family-host"),409);
+        request("POST",path,body,204);
+        request("POST",path,body,409);
+        String invite=path+"/"+request("GET","family","",200).path("sent").get(0).path("id").asString();
+        request("POST",invite+"/accept","",404);
+        request("POST","auth/login",guest,200);
+        assertEquals("Shared",request("GET","family","",200).path("received").get(0).path("family").asString());
+        request("POST",invite+"/accept","",204);
+        assertEquals(2,request("GET","family","",200).path("members").size());
+        request("GET","rooms/"+personal,"",404);
+        request("GET","floor-plans/"+flat,"",200);
+        request("GET","floor-plans/export","",403);
+        request("GET","inventory/export","",403);
+        String stock="{\"name\":\"Milk\",\"quantity\":2}";
+        request("POST","items",stock,403);
+        request("POST","items/batch-delete","{\"ids\":[1]}",403);
+        request("PUT","family/members/"+person,"{\"role\":\"MANAGER\"}",403);
+        request("POST","auth/login",host,200);
+        request("PUT","family/members/"+person,"{\"role\":\"MEMBER\"}",204);
+        request("POST","auth/login",guest,200);
+        request("POST","rooms","{\"name\":\"Study\"}",403);
+        long milk=request("POST","items",stock,201).path("id").asLong();
+        request("POST","auth/login",host,200);
+        request("GET","items/"+milk,"",200);
+        request("DELETE","family/members/"+person,"",204);
+        request("POST","auth/login",guest,200);
+        request("GET","items/"+milk,"",404);
+        request("GET","rooms/"+personal,"",200);
+    }
+    @Test void pagedFamilyStock() throws Exception {
+        request("POST","auth/register","{\"username\":\"pages-demo\",\"password\":\"test-pass\"}",201);
+        var today=LocalDate.now(ZoneId.of("Asia/Shanghai"));
+        long room=request("POST","rooms","{\"name\":\"Kitchen\"}",201).path("id").asLong();
+        request("POST","items","""
+            {"name":"A%%_","quantity":2,"roomId":%d,"expiresOn":"%s"}
+            """.formatted(room,today.minusDays(1)),201);
+        request("POST","items","""
+            {"name":"Tea","quantity":3,"expiresOn":"%s"}
+            """.formatted(today.plusDays(7)),201);
+        request("POST","items","{\"name\":\"Bag\"}",201);
+        var summary=request("GET","items/overview","",200);
+        assertEquals(3,summary.path("records").asInt());
+        assertEquals(6,summary.path("quantity").asInt());
+        assertEquals(3,summary.path("soon").asInt());
+        assertEquals(2,summary.path("late").asInt());
+        assertEquals(2,summary.at("/rooms/"+room).asInt());
+        assertEquals("A%_",summary.at("/due/0/name").asString());
+        assertEquals("Bag",summary.at("/recent/0/name").asString());
+        assertEquals("Tea",request("GET","items/page?size=1&page=2","",200).at("/rows/0/name").asString());
+        assertEquals(2,request("GET","items/page?unassigned=true","",200).path("records").asInt());
+        assertEquals(1,request("GET","items/page?q=a%25_&roomId="+room,"",200).path("records").asInt());
+        assertEquals(1,request("GET","items/page?status=late","",200).path("records").asInt());
+        assertEquals(1,request("GET","items/page?status=soon","",200).path("records").asInt());
+        var last=request("GET","items/page?status=due&expiry=true&size=1&page=7","",200);
+        assertEquals(2,last.path("page").asInt());
+        assertEquals("Tea",last.at("/rows/0/name").asString());
+        request("GET","items/page?size=101","",400);
+        request("GET","items/page?page=0","",400);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired com.housekeeper.services.InvitationExpiry expiry;
+    @Test void expiredInvitationsAreRemovedEvenWithoutRedis() throws Exception {
+        request("POST","auth/register","{\"username\":\"expire-a\",\"password\":\"test-pass\"}",201);
+        request("POST","auth/register","{\"username\":\"expire-b\",\"password\":\"test-pass\"}",201);
+        String body="{\"username\":\"expire-a\",\"role\":\"GUEST\"}";
+        request("POST","family/invitations",body,204);
+        String previous=request("GET","family","",200).at("/sent/0/id").asString();
+        db.update("UPDATE family_invitations SET expires_at=0 WHERE id=?",previous);
+        assertEquals(0,request("GET","family","",200).path("sent").size());
+        expiry.reconcile();
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM family_invitations WHERE id=?",Integer.class,previous));
+        request("POST","family/invitations",body,204);
+        expiry.reconcile();
+        assertEquals(1,request("GET","family","",200).path("sent").size());
+    }
 }

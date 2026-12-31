@@ -4,7 +4,7 @@ import { furnitureStyles } from './furniture'
 import { computed } from 'vue'
 import { types, type Shape } from '../../api/floorPlan'
 import { vertices } from '../../composables/usePlanDrag'
-import { rooms, roomTotal, items, total } from '../../stores/house'
+import { rooms, roomTotal, overview } from '../../stores/house'
 import { t, quantity } from '../../i18n'
 const props = defineProps<{ shape: Shape; highlight?: boolean; handles?: boolean }>()
 const room = computed(() => rooms.value.findIndex((r) => r.id === props.shape.roomId))
@@ -17,7 +17,7 @@ const count = computed(() => {
     Math.min(s.width, s.height) >= 56 &&
     Math.max(s.width, s.height) >= 72
   )
-    return total(items.value.filter((item) => item.furnitureId === s.furnitureId))
+    return overview.value.furniture[s.furnitureId] ?? 0
   return null
 })
 const name = computed(

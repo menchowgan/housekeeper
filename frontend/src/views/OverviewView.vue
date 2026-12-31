@@ -4,7 +4,7 @@ import { t, locale } from '../i18n'
 import { plans, type Plan } from '../api/floorPlan'
 import { notify } from '../composables/feedback'
 import { computed, ref, onMounted } from 'vue'
-import { items, due, rooms, total, days, colors } from '../stores/house'
+import { overview, due, rooms, colors } from '../stores/house'
 import InventoryPage from '../components/InventoryPage.vue'
 import ItemList from '../components/ItemList.vue'
 import FloorPlan from '../components/FloorPlan.vue'
@@ -32,7 +32,7 @@ const art = import.meta.glob('../assets/stat*.svg', {
 const stats = computed(() => [
   {
     title: t('物品总数'),
-    value: total(items.value),
+    value: overview.value.quantity,
     path: '/items',
     bg: colors[0],
     ink: '#2857bf',
@@ -46,14 +46,14 @@ const stats = computed(() => [
   },
   {
     title: t('即将到期'),
-    value: total(due.value.filter((o) => days(o) >= 0)),
+    value: overview.value.soon,
     path: '/expiry?status=soon',
     bg: colors[2],
     ink: '#197d69',
   },
   {
     title: t('已过期'),
-    value: total(due.value.filter((o) => days(o) < 0)),
+    value: overview.value.late,
     path: '/expiry?status=late',
     bg: colors[4],
     ink: '#c64c4c',
@@ -105,7 +105,7 @@ const stats = computed(() => [
           <AppIcon name="right" :size="15" />
         </button>
       </div>
-      <ItemList :list="items.slice(0, 4)" @edit="edit" />
+      <ItemList :list="overview.recent" @edit="edit" />
     </section>
   </InventoryPage>
 </template>

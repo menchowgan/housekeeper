@@ -1,4 +1,4 @@
-import { account } from '../stores/account'
+import { account, reloadHousehold, familyId, familyRole, pendingInvites, type FamilyRole } from '../stores/account'
 import { t } from '../i18n'
 
 export async function request<T = void>(
@@ -19,6 +19,7 @@ export async function request<T = void>(
     headers.set('X-Chat-Stream', 'true')
   }
   if (accountId != null) headers.set('X-Account-Id', String(accountId))
+  if (accountId != null && familyId.value) headers.set('X-Family-Id', familyId.value)
   if (data && !(data instanceof FormData)) headers.set('Content-Type', 'application/json')
   const res = await fetch('/api' + path, {
     method,
@@ -32,6 +33,17 @@ export async function request<T = void>(
   })
   if (!path.startsWith('/auth/') && accountId !== account.value?.id)
     throw new Error(t('会话已过期，请重新登录'))
+  const home = res.headers.get('X-Family-Id')
+  if (home && accountId === account.value?.id) {
+    if (familyId.value && home !== familyId.value) {
+      reloadHousehold()
+      throw new Error(t('家庭信息已变化，请刷新'))
+    }
+    const invitations = res.headers.get('X-Family-Invitations')
+    if (invitations != null) pendingInvites.value = Number(invitations)
+    familyId.value = home
+    familyRole.value = res.headers.get('X-Family-Role') as FamilyRole
+  }
   const role = res.headers.get('X-Account-Role')
   const current = account.value
   if (
@@ -104,6 +116,10 @@ export async function request<T = void>(
       throw new Error(t('平面图已更新，请重新加载'))
     if (path.endsWith('/layout') && res.status === 400)
       throw new Error(t('请检查分区、图形边界及重叠'))
+    if (path.startsWith('/family')) {
+      if (res.status === 409) throw new Error(t('家庭关系冲突，请检查成员和待处理邀请'))
+      if (res.status === 404 && path.startsWith('/family/search')) throw new Error(t('未找到该用户名'))
+    }
     if (res.status === 409) throw new Error(t('分区名称已存在'))
     if (res.status === 404) throw new Error(t('记录不存在，请刷新'))
     if (res.status === 400) throw new Error(t('请检查填写内容'))

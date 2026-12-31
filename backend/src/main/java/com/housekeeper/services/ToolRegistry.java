@@ -24,13 +24,24 @@ public class ToolRegistry {
     private final PluginRegistry plugins;
     private final ObjectMapper json;
     private final ServerPlugin.Tool scoped;
+    @org.springframework.beans.factory.annotation.Autowired
+    private FamilyService families;
+    @org.springframework.beans.factory.annotation.Autowired
+    private CurrentAccount account;
+
+    private long inventoryKey(long actor) {
+        if (families==null) return actor;
+        var current=families.scope(actor);
+        if (!current.equals(account.home())) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        return current.id();
+    }
 
     public ToolRegistry(List<ServerPlugin.Tool> tools,PluginRegistry plugins,InventoryTools inventory,ObjectMapper json) {
         this.plugins=plugins;
         this.json=json;
         extensions=tools.stream().sorted(Comparator.comparing(ServerPlugin::id)).toList();
         register(InventoryTools.SEARCH,null,false,(ctx,args,seen)->new Result(
-                inventory.read(ctx.owner(),json.readValue(args,InventoryTools.Query.class),seen,ctx.scope())));
+                inventory.read(inventoryKey(ctx.owner()),json.readValue(args,InventoryTools.Query.class),seen,ctx.scope())));
         register(InventoryTools.PROPOSE,null,true,(ctx,args,seen)->new Result(
                 inventory.propose(json.readValue(args,InventoryTools.Change.class),seen)));
         ServerPlugin.Tool handler=null;
@@ -60,7 +71,8 @@ public class ToolRegistry {
     List<Object> definitions(long owner,boolean allowed) {
         if(!allowed) return List.of();
         var states=plugins.load(owner);
-        return bindings.values().stream().filter(b->b.plugin()==null || states.get(b.plugin().id()).enabled())
+        boolean guest=account!=null && account.home()!=null && account.home().role()==FamilyService.Role.GUEST;
+        return bindings.values().stream().filter(b->!guest || !b.terminal()).filter(b->b.plugin()==null || states.get(b.plugin().id()).enabled())
                 .map(Binding::definition).toList();
     }
 
@@ -77,6 +89,7 @@ public class ToolRegistry {
         if(scope==null) return "";
         if(scoped!=null && definitions.containsAll(scoped.definitions())
                 && plugins.load(owner).get(scoped.id()).enabled()) {
+            inventoryKey(owner);
             var text=scoped.scopePrompt(owner,scope,json);
             if(text!=null) return text;
         }
@@ -101,6 +114,7 @@ public class ToolRegistry {
                 options=state.options();
             }
         }
-        return binding.handler().execute(new Context(owner,scope,options,json),args,seen);
+        long key=plugin instanceof SpacePlugin ? inventoryKey(owner) : owner;
+        return binding.handler().execute(new Context(key,scope,options,json),args,seen);
     }
 }

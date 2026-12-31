@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { inject, ref, computed, onMounted } from 'vue'
+import { editStock } from '../../stores/account'
+import { inject, ref, onMounted } from 'vue'
 import { account, canUseAI } from '../../stores/account'
 import { useRouter } from 'vue-router'
 import { askAboutSpace, type SpaceQuestion } from '../../plugins/space'
@@ -7,12 +8,12 @@ import { inventory } from '../../stores/assistantPreferences'
 import BaseDialog from '../BaseDialog.vue'
 import ItemList from '../ItemList.vue'
 import ItemDialog from '../ItemDialog.vue'
-import AppSelect from '../AppSelect.vue'
 import AppIcon from '../AppIcon.vue'
-import { items, total, type Item, assignedName } from '../../stores/house'
+import { type Item, assignedName } from '../../stores/house'
 import { request } from '../../api/client'
 import { t, quantity } from '../../i18n'
-import { useSubmit } from '../../composables/useSubmit'
+import { useStockPage } from '../../composables/useStockPage'
+import StockPager from '../StockPager.vue'
 const props = defineProps<{
   location: { name: string; roomId: number | null; furnitureId: number | null }
 }>()
@@ -40,26 +41,30 @@ function askHere(question = '') {
 }
 const q = ref(''),
   selected = ref<Item>()
-const { busy, error, run } = useSubmit()
-const matches = (x: Item) =>
-  props.location.furnitureId != null
-    ? x.furnitureId === props.location.furnitureId
-    : x.roomId === props.location.roomId
-const stock = computed(() => items.value.filter(matches))
-const list = computed(() =>
-  stock.value.filter((x) => x.name.toLowerCase().includes(q.value.toLowerCase())),
-)
-function refresh() {
-  run(async () => {
-    const { roomId, furnitureId } = props.location
-    const rows = await request<Item[]>(
-      '/items?' + (furnitureId != null ? 'furnitureId=' + furnitureId : 'roomId=' + roomId),
+const moving = ref(false)
+const {
+  rows: list,
+  quantity: count,
+  busy,
+  error,
+  refresh,
+  page,
+  pages,
+} = useStockPage(() => {
+  const { roomId, furnitureId } = props.location
+  const filter = new URLSearchParams({ q: q.value.trim() })
+  if (furnitureId != null)
+    filter.set(
+      moving.value && editStock.value ? 'excludeFurniture' : 'furnitureId',
+      String(furnitureId),
     )
-    const ids = new Set(rows.map((x) => x.id))
-    items.value = [...items.value.filter((x) => !matches(x) && !ids.has(x.id)), ...rows].sort(
-      (a, b) => b.id - a.id,
-    )
-  })
+  else if (roomId != null) filter.set('roomId', String(roomId))
+  else return null
+  return filter.toString()
+})
+function toggleMove() {
+  moving.value = !moving.value
+  q.value = ''
 }
 const spaceEnabled = ref(false)
 onMounted(async () => {
@@ -71,21 +76,12 @@ onMounted(async () => {
     /* Inventory remains available without the optional plugin. */
   }
 })
-onMounted(refresh)
-const available = computed(() =>
-  items.value
-    .filter((item) => !matches(item))
-    .map((item) => ({
-      value: item.id,
-      label: [item.name, assignedName(item.roomId), item.furnitureName, quantity(item.quantity)]
-        .filter(Boolean)
-        .join(' · '),
-    })),
-)
-function moveExisting(id: number | null) {
-  const item = items.value.find((row) => row.id === id)
-  if (!item) return
-  q.value = ''
+function selectItem(item: Item) {
+  if (!moving.value || !editStock.value) {
+    selected.value = item
+    return
+  }
+  toggleMove()
   selected.value = {
     ...item,
     roomId: props.location.roomId ?? item.roomId,
@@ -113,7 +109,7 @@ function add() {
       <template v-if="location.furnitureId && location.roomId">
         {{ assignedName(location.roomId) }} ·
       </template>
-      {{ quantity(total(stock)) }}
+      {{ quantity(count) }}
     </p>
     <section v-if="spaceEnabled && canUseAI && inventory" class="ask-space">
       <button class="ask-main" @click="askHere()">
@@ -134,25 +130,26 @@ function add() {
         :placeholder="t('搜索物品…')"
         :aria-label="t('搜索物品')"
       />
-      <button class="primary" :disabled="busy" @click="add">
+      <button v-if="editStock && !moving" class="primary" :disabled="busy" @click="add">
         <AppIcon name="plus" :size="16" />
         {{ t('添加物品') }}
       </button>
     </div>
-    <div class="field" v-if="location.furnitureId && !busy && available.length">
-      <AppSelect
-        :model-value="null"
-        :options="available"
-        :label="t('移入已有物品')"
-        @update:model-value="moveExisting"
-      />
-    </div>
+    <button
+      v-if="editStock && location.furnitureId"
+      class="link"
+      :aria-pressed="moving"
+      @click="toggleMove"
+    >
+      {{ moving ? t('取消') + ' · ' + t('移入已有物品') : t('移入已有物品') }}
+    </button>
     <p v-if="busy">{{ t('加载中') }}</p>
     <p v-else-if="error">
       {{ error }}
       <button @click="refresh">{{ t('重试') }}</button>
     </p>
-    <ItemList v-else :room-grid="!location.furnitureId" :list="list" @edit="selected = $event" />
+    <ItemList v-else :room-grid="!location.furnitureId" :list="list" @edit="selectItem" />
+    <StockPager v-model="page" :pages="pages" :busy="busy" />
     <ItemDialog v-if="selected" :item="selected" @close="selected = undefined" />
   </BaseDialog>
 </template>
