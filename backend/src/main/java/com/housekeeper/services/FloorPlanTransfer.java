@@ -108,6 +108,7 @@ public class FloorPlanTransfer {
             rooms.createRooms(missing);
             locations=locations();
             locations.forEach((id,r)->existing.put(r.name(),id));
+            rooms.imported(missing,existing);
         }
         for(var name:declared) ids.put(name,existing.get(name));
         Set<String> names=new HashSet<>();

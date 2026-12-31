@@ -37,6 +37,7 @@ public class ItemService {
 
     public Item createItem(ItemInput input) {
         Item saved = insert(input);
+        events.added(ITEM_ADDED, List.of(saved.id()));
         events.emit(ITEM_ADDED, 1);
         return saved;
     }
@@ -68,11 +69,13 @@ public class ItemService {
         mapper.insertLocated(account.familyId(),rows);
         var saved=mapper.inserted(account.familyId(),rows);
         if (saved.size()!=rows.size()) throw new IllegalStateException("Missing batch items");
+        events.added(ITEM_ADDED, saved.stream().map(Item::id).toList());
         events.emit(ITEM_ADDED,saved.size());
         return saved;
     }
 
     public void adjust(long id, com.housekeeper.dto.StockAdjustment input) {
+        var finish=events.beforeChange(ITEM_UPDATED, List.of(id));
         required(mapper.lockItem(account.familyId(),id));
         var current=item(id);
         if (!current.name().equals(input.name()) || current.quantity()!=input.previousQuantity()
@@ -87,14 +90,17 @@ public class ItemService {
         }
         mapper.updateItem(account.familyId(),id,new ItemInput(current.name(),current.description(),
                 current.imageUrl(),input.quantity(),input.expiresOn(),current.roomId(),current.furnitureId()));
+        finish.run();
         events.emit(ITEM_UPDATED, 1);
     }
 
     public Item updateItem(long id, ItemInput input) {
+        var finish=events.beforeChange(ITEM_UPDATED, List.of(id));
         required(mapper.lockItem(account.familyId(), id));
         mapper.updateItem(account.familyId(), id, input);
         mapper.releaseItem(id);
         locate(id, input);
+        finish.run();
         events.emit(ITEM_UPDATED, 1);
         return item(id);
     }
@@ -111,13 +117,17 @@ public class ItemService {
     }
 
     public void deleteMany(java.util.Set<Long> ids) {
+        var finish=events.beforeChange(ITEM_REMOVED, ids);
         // Roll back the whole batch if any record is missing or belongs to another account.
         if (mapper.deleteMany(account.familyId(), ids) != ids.size()) throw new ResourceNotFoundException();
+        finish.run();
         events.emit(ITEM_REMOVED, ids.size());
     }
 
     public void deleteItem(long id) {
+        var finish=events.beforeChange(ITEM_REMOVED, List.of(id));
         if (mapper.deleteItem(account.familyId(), id) == 0) throw new ResourceNotFoundException();
+        finish.run();
         events.emit(ITEM_REMOVED, 1);
     }
 
@@ -127,9 +137,11 @@ public class ItemService {
     }
 
     public Assignment assign(long id, long roomId) {
+        var finish=events.beforeChange(ITEM_MOVED, List.of(id));
         required(mapper.lockItem(account.familyId(), id));
         if (!java.util.Objects.equals(item(id).roomId(), roomId)) mapper.releaseItem(id);
         Assignment result = setRoom(id, roomId);
+        finish.run();
         events.emit(ITEM_MOVED, 1);
         return result;
     }
@@ -142,9 +154,11 @@ public class ItemService {
     }
 
     public void unassign(long id) {
+        var finish=events.beforeChange(ITEM_MOVED, List.of(id));
         required(mapper.lockItem(account.familyId(), id));
         mapper.releaseItem(id);
         if (mapper.unassign(id) == 0) throw new ResourceNotFoundException();
+        finish.run();
         events.emit(ITEM_MOVED, 1);
     }
 }

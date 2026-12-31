@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FamilyAudit from './FamilyAudit.vue'
 import { computed, onMounted, ref } from 'vue'
 import { householdChanged } from '../stores/session'
 import { request } from '../api/client'
@@ -139,7 +140,8 @@ async function respond(invite: Invitation, action: 'accept' | 'reject' | 'cancel
         </div>
         <button v-if="owner && !editing" @click="editing = true">{{ t('编辑') }}</button>
       </div>
-      <p class="muted">{{ t('共享物品、分区和户型。对话、记忆、模型和插件设置仅自己可见。') }}</p>
+      <p class="muted">{{ t('共享物品、分区和户型。对话、记忆、模型和个人插件设置仅自己可见。') }}</p>
+      <FamilyAudit v-if="manager" />
       <section v-if="home.received.length">
         <h3>{{ t('收到的邀请') }}</h3>
         <p v-if="home.members.length > 1" class="muted">

@@ -8,7 +8,25 @@ public class PluginEvents {
     private final ApplicationEventPublisher publisher;
     private final CurrentAccount account;
 
-    public PluginEvents(ApplicationEventPublisher publisher, CurrentAccount account) {
+    private final java.util.List<FamilyPlugin> household;
+
+    public void added(PluginEvent.Kind kind, java.util.Collection<Long> ids) {
+        household.forEach(plugin->plugin.added(kind,ids));
+    }
+
+    public Runnable beforeRelocation(FamilyPlugin.Location source, java.util.Collection<Long> ids) {
+        if(ids.isEmpty()) return ()->{};
+        var actions=household.stream().map(plugin->plugin.beforeRelocation(source,ids)).toList();
+        return ()->actions.forEach(Runnable::run);
+    }
+
+    public Runnable beforeChange(PluginEvent.Kind kind, java.util.Collection<Long> ids) {
+        var actions=household.stream().map(plugin->plugin.beforeChange(kind,ids)).toList();
+        return ()->actions.forEach(Runnable::run);
+    }
+
+    public PluginEvents(ApplicationEventPublisher publisher, CurrentAccount account, java.util.List<FamilyPlugin> household) {
+        this.household=household;
         this.publisher = publisher;
         this.account = account;
     }

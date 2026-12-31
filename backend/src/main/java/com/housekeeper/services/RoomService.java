@@ -33,27 +33,38 @@ public class RoomService {
         events.emit(ROOM_ADDED,inputs.size());
     }
 
+    void imported(List<RoomInput> inputs, java.util.Map<String,Long> ids) {
+        events.added(ROOM_ADDED,inputs.stream().map(r->ids.get(r.name())).toList());
+    }
+
     public Room createRoom(RoomInput input) {
         GeneratedKey key = new GeneratedKey();
         mapper.createRoom(account.familyId(), input, key);
+        events.added(ROOM_ADDED, List.of(key.id));
         events.emit(ROOM_ADDED, 1);
         return room(key.id);
     }
 
     public Room updateRoom(long id, RoomInput input) {
+        var finish=events.beforeChange(ROOM_UPDATED, List.of(id));
         mapper.updateRoom(account.familyId(), id, input);
+        finish.run();
         events.emit(ROOM_UPDATED, 1);
         return room(id);
     }
 
     public void deleteMany(java.util.Set<Long> ids) {
+        var finish=events.beforeChange(ROOM_REMOVED, ids);
         // Roll back the whole batch if any record is missing or belongs to another account.
         if (mapper.deleteMany(account.familyId(), ids) != ids.size()) throw new ResourceNotFoundException();
+        finish.run();
         events.emit(ROOM_REMOVED, ids.size());
     }
 
     public void deleteRoom(long id) {
+        var finish=events.beforeChange(ROOM_REMOVED, List.of(id));
         if (mapper.deleteRoom(account.familyId(), id) == 0) throw new ResourceNotFoundException();
+        finish.run();
         events.emit(ROOM_REMOVED, 1);
     }
 }

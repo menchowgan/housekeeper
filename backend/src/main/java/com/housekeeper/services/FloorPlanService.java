@@ -18,12 +18,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class FloorPlanService {
     private final org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate jdbc;
     private final CurrentAccount account;
+    private final PluginEvents events;
     private final FloorPlanMapper plans;
     private final FloorPlanElementMapper elements;
     private final RoomMapper rooms;
     private final ItemMapper items;
 
-    public FloorPlanService(CurrentAccount account, FloorPlanMapper plans, FloorPlanElementMapper elements, RoomMapper rooms, ItemMapper items, org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate jdbc) {
+    public FloorPlanService(CurrentAccount account, FloorPlanMapper plans, FloorPlanElementMapper elements, RoomMapper rooms, ItemMapper items, org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate jdbc, PluginEvents events) {
+        this.events=events;
         this.jdbc=jdbc;
         this.account = account;
         this.plans = plans;
@@ -98,7 +100,9 @@ public class FloorPlanService {
 
     public void delete(long id, int version) {
         List<Long> ids = plans.lockIds(account.familyId());
+        var finish=events.beforeRelocation(FamilyPlugin.Location.PLAN,List.of(id));
         check(id, plans.delete(account.familyId(), id, version));
+        finish.run();
         if (plans.defaultId(account.familyId()) == null) {
             ids.stream().filter(other -> other != id).findFirst().ifPresent(other -> plans.makeDefault(account.familyId(), other));
         }
@@ -225,11 +229,17 @@ public class FloorPlanService {
                 if (room != null) destinations.put(key,room);
             }
         }
+        var affected=new HashSet<>(existing.keySet());
+        affected.removeAll(retained);
+        affected.addAll(moved);
+        affected.addAll(emptied);
+        var finish=events.beforeRelocation(FamilyPlugin.Location.FURNITURE,affected);
         if(!changed.isEmpty()) elements.updateFurniture(id,changed);
         if(!emptied.isEmpty()) items.emptyFurniture(emptied);
         if(!moved.isEmpty()) items.clearFurnitureRoom(moved);
         if(!destinations.isEmpty()) items.setFurnitureRoom(destinations);
         elements.clearExcept(id, retained);
+        finish.run();
         if (!added.isEmpty()) elements.insert(id, added);
     }
 

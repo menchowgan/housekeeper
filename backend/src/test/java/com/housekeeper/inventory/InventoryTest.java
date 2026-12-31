@@ -595,6 +595,52 @@ class InventoryTest {
         request("GET", path, "", 404);
         assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM user_configs WHERE user_id=?", Integer.class, id));
     }
+    @Test void auditFollowsHouseholdAndCommitsWithStock() throws Exception {
+        String host="{\"username\":\"audit-host\",\"password\":\"test-pass\"}";
+        String member=host.replace("audit-host","audit-member");
+        long person=request("POST","auth/register",member,201).path("id").asLong();
+        request("POST","auth/register",host,201);
+        String audit="family/audit", on="{\"enabled\":true}";
+        assertFalse(request("GET",audit,"",200).path("enabled").asBoolean());
+        request("PUT",audit,on,204);
+        long room=request("POST","rooms","{\"name\":\"Pantry\"}",201).path("id").asLong();
+        request("PUT","rooms/"+room,"{\"name\":\"Kitchen\"}",200);
+        request("POST","family/invitations","{\"username\":\"audit-member\",\"role\":\"MEMBER\"}",204);
+        String invite=request("GET","family","",200).path("sent").get(0).path("id").asString();
+        request("POST","auth/login",member,200);
+        request("POST","family/invitations/"+invite+"/accept","",204);
+        request("GET",audit,"",403);
+        request("PUT",audit,on,403);
+        String item="{\"name\":\"Milk\",\"quantity\":2,\"roomId\":"+room+"}";
+        long id=request("POST","items",item,201).path("id").asLong();
+        request("PUT","items/"+id,item.replace(":2,",":5,"),200);
+        request("POST","items/batch-delete","{\"ids\":["+id+",9999999]}",404);
+        request("POST","items/batch-delete","{\"ids\":["+id+"]}",204);
+        request("POST","auth/login",host,200);
+        request("PUT","family/members/"+person,"{\"role\":\"MANAGER\"}",204);
+        request("POST","auth/login",member,200);
+        request("PUT",audit,on,403);
+        var rows=request("GET",audit+"?topic=STOCK&actor=audit-member","",200).path("entries");
+        assertEquals(3,rows.size());
+        assertEquals("ITEM_REMOVED",rows.get(0).path("kind").asString());
+        assertEquals(2,rows.get(1).path("previous").path("quantity").asInt());
+        assertEquals(5,rows.get(1).path("current").path("quantity").asInt());
+        assertEquals("Kitchen",rows.get(2).path("current").path("room").asString());
+        request("POST","auth/login",host,200);
+        request("DELETE","family/members/"+person,"",204);
+        request("POST","items",item,201);
+        request("DELETE","rooms/"+room,"",204);
+        request("PUT",audit,"{\"enabled\":false}",204);
+        request("POST","rooms","{\"name\":\"Silent\"}",201);
+        var history=request("GET",audit,"",200).path("entries");
+        assertEquals(8,history.size());
+        assertEquals("ITEM_MOVED",history.get(1).path("kind").asString());
+        assertEquals("Pantry",request("GET",audit+"?topic=ROOMS","",200).path("entries").get(1)
+            .path("previous").path("name").asString());
+        request("POST","auth/login",member,200);
+        assertEquals(0,request("GET",audit,"",200).path("entries").size());
+    }
+
     @Test void singleFamilyPermissions() throws Exception {
         String host="{\"username\":\"family-host\",\"password\":\"test-pass\"}";
         String guest=host.replace("family-host","family-guest");

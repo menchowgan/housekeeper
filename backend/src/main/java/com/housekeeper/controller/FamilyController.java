@@ -1,5 +1,6 @@
 package com.housekeeper.controller;
 
+import com.housekeeper.services.FamilyAuditPlugin;
 import com.housekeeper.services.FamilyService;
 import com.housekeeper.services.FamilyService.*;
 import jakarta.validation.Valid;
@@ -12,7 +13,24 @@ import org.springframework.http.HttpStatus;
 @RequestMapping("/api/family")
 public class FamilyController {
     private final FamilyService service;
-    public FamilyController(FamilyService service) { this.service=service; }
+    private final FamilyAuditPlugin audit;
+    public FamilyController(FamilyService service,FamilyAuditPlugin audit) {
+        this.service=service;
+        this.audit=audit;
+    }
+
+    record AuditSettings(@NotNull Boolean enabled) {}
+
+    @GetMapping("/audit")
+    FamilyAuditPlugin.Page audit(@RequestParam(required=false) FamilyAuditPlugin.Filter topic,
+            @RequestParam(required=false) @Size(max=64) String actor,
+            @RequestParam(required=false) @Positive Long before) {
+        return audit.list(topic,actor,before);
+    }
+
+    @PutMapping("/audit") @ResponseStatus(HttpStatus.NO_CONTENT)
+    void configureAudit(@RequestBody @Valid AuditSettings settings) { audit.configure(settings.enabled()); }
+
     record Name(@NotBlank @Size(max=48) String name) {}
     record Invitation(@NotBlank @Size(max=64) String username,@NotNull Role role) {}
     record Permission(@NotNull Role role) {}

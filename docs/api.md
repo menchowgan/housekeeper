@@ -174,3 +174,11 @@ A successful save returns HTTP 204 and advances the revision by one. A stale rev
 ### 从平面图发起聊天
 
 聊天请求可选 `scope` 参数，例如 `{"kind":"furniture","id":41}` 或 `{"kind":"room","id":9}`。仅限会员和管理员开启空间工具集并允许访问库存时使用。每一轮单独校验归属和插件状态，解析范围时复核一次授权，增加一次绑定参数的查询。位置无效、无权访问、插件或库存访问关闭均返回 412，不自动改成全屋查询。清除范围后不传 scope。已发送的提问在会话历史中带位置名称，不保存可执行的范围参数。重新打开历史会话时不自动恢复范围。范围约束库存和空间工具读取，不限制已有对话、记忆和用户自定义提示词。库存变更仍需确认。
+
+### Household audit plugin
+
+Both routes require a session and use the active household. Send the current `X-Family-Id` header to reject a stale household view.
+
+- `PUT /api/family/audit` accepts `{"enabled":true}` or `{"enabled":false}`. Only the household owner may change this setting. Success returns 204.
+- `GET /api/family/audit` returns `enabled`, `canConfigure`, `entries` and the optional cursor `next`. Owners and household managers can read it even when logging is off. Other household roles receive 403. Optional query parameters are `topic` (STOCK or ROOMS), `actor` (full username) and `before` (exclusive entry ID from the preceding page's next cursor). Results are newest ID first, up to 20 per page.
+- Each entry has an ID, actorId, username, time in epoch milliseconds, kind and previous/current snapshots. Creation has only current state and removal has only previous state. Snapshots include object ID and name, plus inventory quantity, expiry date and assigned room and furniture when applicable.

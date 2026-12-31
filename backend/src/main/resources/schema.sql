@@ -350,3 +350,24 @@ CREATE TABLE IF NOT EXISTS family_invitations (
     FOREIGN KEY (inviter_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (invitee_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS family_audit_enabled (
+    family_id BIGINT PRIMARY KEY,
+    FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS family_audit (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    family_id BIGINT NOT NULL,
+    actor_id BIGINT NOT NULL,
+    username VARCHAR(64) NOT NULL,
+    happened_at BIGINT NOT NULL,
+    topic VARCHAR(16) NOT NULL,
+    kind VARCHAR(24) NOT NULL,
+    old_state TEXT,
+    new_state TEXT,
+    INDEX audit_recent (family_id,id),
+    INDEX audit_topic (family_id,topic,id),
+    INDEX audit_actor (family_id,username,id),
+    FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

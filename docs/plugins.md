@@ -68,3 +68,11 @@ Implement `ServerPlugin.Tool` as a trusted Spring component. See [SpacePlugin](.
 5. An enabled installation predating grants retains only its original capabilities for activity and space. Newly required permissions need user approval. Settings and grants live in `plugin_preferences`, keyed by account and plugin. Apply schema.sql before startup if automatic initialization is disabled. Reapplying the schema is safe. For a rollback, disable plugins before switching binaries and preserve the preferences table. Older binaries do not enforce new permissions.
 
 These extensions share the backend JVM. Permission declarations govern dispatch and do not sandbox trusted Java code. Browser plugin activation requires confirmation in this browser. Turning off a browser plugin stops its activity but does not reset operating system or browser site permissions.
+
+## Household audit
+
+Open **Settings → Family sharing → Household audit log**. The same panel is available in the server section of Plugins for users with plugin-center access. The household owner can opt in. Household managers can also review history. Account subscription and system administrator status do not grant access to another household.
+
+Logging starts when enabled. Disabling pauses collection and retains history. Leaving the household does not remove an actor's entries. There is no automatic retention limit. Include both family_audit and family_audit_enabled in database backups.
+
+Spring registers FamilyAuditPlugin as a FamilyPlugin. PluginEvents dispatches household callbacks inside the inventory transaction, including writes by ordinary members. Invoke added after assigning generated IDs, or obtain a completion callback before a change and run it after the write. Rollback also reverts the audit rows. Imports log created objects only. Deleting a room or changing a furniture assignment can also produce movement entries. The plugin writes one row per affected object in groups of up to 200. Descriptions, images and chat text are excluded. A change solely to excluded fields can show identical snapshots. The personal plugin queue does not receive these snapshots.

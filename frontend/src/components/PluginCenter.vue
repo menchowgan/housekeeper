@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import FamilyAudit from './FamilyAudit.vue'
+import { manageHome } from '../stores/account'
 import { computed, onMounted, ref } from 'vue'
 import { plugins } from '../plugins'
 import { request } from '../api/client'
@@ -159,7 +161,7 @@ function clear(id: string) {
       <div>
         <h2>{{ t('插件管理中心') }}</h2>
         <small class="muted">
-          {{ t('已启用') }} {{ enabled }} / {{ plugins.length + server.length }}
+          {{ t('个人插件') }} · {{ t('已启用') }} {{ enabled }} / {{ plugins.length + server.length }}
         </small>
       </div>
       <button type="button" class="link" :disabled="busy" @click="refresh">{{ t('刷新') }}</button>
@@ -196,6 +198,7 @@ function clear(id: string) {
       </div>
     </template>
     <template v-if="filter !== '浏览器'">
+      <FamilyAudit v-if="manageHome" />
       <p class="muted">{{ t('服务端设置随账号同步。工具按需调用，事件插件按订阅运行。') }}</p>
       <section v-for="p in server" :key="p.id" class="extension">
         <AppSwitch

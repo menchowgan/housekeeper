@@ -180,7 +180,9 @@ public class InventoryTransfer {
         int addedItems=pending.size();
         for(int i=0;i<addedItems;i+=chunk)
             items.insertLocated(owner,pending.subList(i,Math.min(i+chunk,addedItems)));
+        events.added(ROOM_ADDED, missing.stream().map(r->ids.get(r.name())).toList());
         events.emit(ROOM_ADDED, addedRooms);
+        events.added(ITEM_ADDED, pending.stream().map(row->row.id).toList());
         events.emit(ITEM_ADDED, addedItems);
         return new Result(addedRooms,data.rooms().size()-addedRooms,addedItems,data.items().size()-addedItems,unmatched);
     }
