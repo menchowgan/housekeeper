@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Housekeeper · 连接设置</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="settings.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="logo.svg" alt="" width="38" /><strong>Housekeeper</strong>
+    </header>
+    <h1>连接你的家庭空间</h1>
+    <p>填写浏览器中访问 Housekeeper 的地址。</p>
+    <form>
+      <label for="address">服务器地址</label>
+      <input
+        id="address"
+        type="url"
+        required
+        autocomplete="off"
+        placeholder="https://home.example.com"
+        spellcheck="false"
+      />
+      <div class="row">
+        <button id="local" type="button">使用本机开发服务</button
+        ><span>建议使用 HTTPS</span>
+      </div>
+      <button type="submit" id="connect" disabled>连接并打开</button>
+      <div role="status" id="status"></div>
+    </form>
+    <footer>
+      <label
+        ><input type="checkbox" id="startup" disabled />登录 Mac 时启动</label
+      >
+      <span id="hotkey"></span>
+    </footer>
+    <p class="tip">关闭窗口后仍在菜单栏运行，可从菜单栏切换服务器或退出。</p>
+  </body>
+</html>

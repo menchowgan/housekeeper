@@ -1,0 +1,11 @@
+{
+  "name": "housekeeper-mac",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build --bundles app",
+    "dmg": "tauri build --bundles app,dmg"
+  },
+  "devDependencies": {"@tauri-apps/cli":"^2.0.0"}
+}
