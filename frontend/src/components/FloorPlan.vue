@@ -134,24 +134,18 @@ function down(e: PointerEvent) {
     return
   }
   if (props.tool === 'SELECT') {
-    emit('select', index)
-    if (index >= 0) start(e, index, target.hasAttribute('data-resize'), props.plan.elements[index])
+    // Changing the property panel mid-gesture can shift the SVG under the pointer.
+    if (index < 0) emit('select', index)
+    else start(e, index, target.hasAttribute('data-resize'), props.plan.elements[index])
   } else start(e, -1, false, create(x, y))
 }
 function finish(e: PointerEvent) {
   if (tracing.value) return wall.finish(e)
   if (!drag.value || drag.value.pointer !== e.pointerId) return
   move(e)
-  const { shape, index } = drag.value
-  if (index < 0 && shape.furnitureStyle && Math.max(shape.width, shape.height) <= 10) {
-    const { width, height } = furnitureStyles[shape.furnitureStyle]
-    const [x, y] = drag.value.start
-    shape.x = Math.max(0, Math.min(props.plan.canvasWidth - width, Math.round(x - width / 2)))
-    shape.y = Math.max(0, Math.min(props.plan.canvasHeight - height, Math.round(y - height / 2)))
-    shape.width = width
-    shape.height = height
-  }
+  const { shape, index, lastValid } = drag.value
   const old = props.plan.elements[index]
+  if (error.value && lastValid) Object.assign(shape, lastValid)
   if (error.value) notify(error.value, true)
   else if (
     !old ||
@@ -160,7 +154,8 @@ function finish(e: PointerEvent) {
     old.width !== shape.width ||
     old.height !== shape.height
   )
-    emit('place', index, shape)
+    emit('place', index, { ...shape })
+  else emit('select', index)
   cancel(e)
 }
 function complete() {
@@ -226,6 +221,7 @@ function inspect(s: Shape) {
   </p>
   <div class="plan" :class="{ edit: tool }">
     <svg
+      :style="tool ? { cursor: drag ? 'grabbing' : tool === 'SELECT' ? 'default' : 'crosshair', userSelect: 'none' } : undefined"
       :id="preview ? grid + '-map' : 'map'"
       :viewBox="viewBox"
       preserveAspectRatio="xMidYMid meet"
@@ -283,6 +279,18 @@ function inspect(s: Shape) {
         v-if="drag"
         :shape="{ ...drag.shape, borderColor: error ? '#ea4459' : '#3867eb' }"
         opacity=".78"
+        pointer-events="none"
+      />
+      <rect
+        v-if="error && drag?.lastValid"
+        :x="drag.lastValid.x"
+        :y="drag.lastValid.y"
+        :width="drag.lastValid.width"
+        :height="drag.lastValid.height"
+        fill="none"
+        stroke="#3867eb"
+        stroke-width="3"
+        stroke-dasharray="8 5"
         pointer-events="none"
       />
       <g v-if="tracing && drawing" pointer-events="none">

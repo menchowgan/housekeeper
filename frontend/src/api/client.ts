@@ -85,7 +85,9 @@ export async function request<T = void>(
     if (res.status === 409 && path.startsWith('/plugins/')) throw new Error(t('插件设置已变更，请刷新后重试。'))
     if (res.status === 409 && path === '/profile') throw new Error(t('个人资料已在其他页面更新，请刷新后重试'))
     if (res.status === 409 && path === '/auth/register') throw new Error(t('用户名已被使用'))
-    if (res.status === 422) throw new Error(t('请先在模型设置中填写 API Key'))
+    if (res.status === 502 && !path.startsWith('/assistant/'))
+      throw new Error(t('无法连接服务，请重试'))
+    if (res.status === 422 && path.startsWith('/assistant/')) throw new Error(t('请先在模型设置中填写 API Key'))
     if (path === '/floor-plans/import') {
       if (res.status === 413) throw new Error(t('导入文件不能超过 5 MB。'))
       if ([400, 409].includes(res.status)) throw new Error(t('请选择有效的平面图 JSON 文件。'))
@@ -96,7 +98,7 @@ export async function request<T = void>(
         throw new Error(t('库存数据冲突，未导入。请检查分区名称或刷新后重试。'))
       if (res.status === 413) throw new Error(t('导入文件不能超过 5 MB。'))
     }
-    if (res.status === 413) throw new Error(t('内容过长，请缩短问题或增大上下文'))
+    if (res.status === 413 && path === '/assistant/chat') throw new Error(t('内容过长，请缩短问题或增大上下文'))
     if (res.status === 502) throw new Error(t('模型请求失败，请检查密钥、额度和服务状态'))
     if (path.startsWith('/floor-plans') && res.status === 409)
       throw new Error(t('平面图已更新，请重新加载'))

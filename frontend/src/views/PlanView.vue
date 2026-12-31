@@ -23,7 +23,7 @@ const { busy, error, run } = useSubmit()
 const list = ref<Summary[]>([]),
   current = ref<Plan>(),
   tool = ref<Tool>('SELECT')
-const snap = ref(true),
+const snap = ref(false),
   wide = ref(false),
   binding = ref<number | null>(null)
 const form = ref<{ id: number; name: string; description: string }>()
@@ -295,21 +295,6 @@ onBeforeRouteLeave(
         <button class="danger" :disabled="!shape" @click="remove">{{ t('移除所选') }}</button>
         <button class="danger" @click="clear">{{ t('清空画布') }}</button>
       </div>
-      <FurniturePalette
-        v-if="tool === 'FURNITURE' || shape?.elementType === 'FURNITURE'"
-        :value="shape ? (shape.furnitureStyle ?? null) : preset"
-        :editing="!!shape"
-        @choose="chooseStyle"
-      />
-      <PlanProperties
-        :shape="shape"
-        :plan="draft"
-        :room-tool="tool === 'ROOM' || tool === 'POLYGON'"
-        :binding="binding"
-        @bind="binding = $event"
-        @patch="patch"
-        @background="change"
-      />
     </template>
     <p v-if="error" class="danger">
       {{ error }}
@@ -333,6 +318,23 @@ onBeforeRouteLeave(
       <h2>{{ t('请先创建分区并绘制布局') }}</h2>
       <RouterLink to="/rooms">{{ t('房屋分区') }}</RouterLink>
     </div>
+    <template v-if="draft">
+      <FurniturePalette
+        v-if="tool === 'FURNITURE' || shape?.elementType === 'FURNITURE'"
+        :value="shape ? (shape.furnitureStyle ?? null) : preset"
+        :editing="!!shape"
+        @choose="chooseStyle"
+      />
+      <PlanProperties
+        :shape="shape"
+        :plan="draft"
+        :room-tool="tool === 'ROOM' || tool === 'POLYGON'"
+        :binding="binding"
+        @bind="binding = $event"
+        @patch="patch"
+        @background="change"
+      />
+    </template>
   </section>
   <BaseDialog
     v-if="form"
