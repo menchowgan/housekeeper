@@ -181,7 +181,7 @@ function clear(id: string) {
     <template v-if="filter !== '服务端'">
       <p class="muted">{{ t('插件偏好仅保存在此浏览器的当前账号下。') }}</p>
       <div class="browser-plugins">
-        <section v-for="plugin in plugins" :key="plugin.id" class="extension">
+        <section v-for="plugin in plugins" :key="plugin.id" class="extension panel-wash">
           <AppSwitch
             :label="t(plugin.name)"
             :disabled="!plugin.available"
@@ -200,7 +200,7 @@ function clear(id: string) {
     <template v-if="filter !== '浏览器'">
       <p class="muted">{{ t('服务端设置随账号同步。工具按需调用，事件插件按订阅运行。') }}</p>
       <FamilyAudit v-if="manageHome" />
-      <section v-for="p in server" :key="p.id" class="extension">
+      <section v-for="p in server" :key="p.id" class="extension panel-wash">
         <AppSwitch
           :label="title(p)"
           :disabled="busy"

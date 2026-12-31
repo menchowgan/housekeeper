@@ -348,7 +348,6 @@ const pools = computed(() => [
   justify-content: stretch;
   white-space: normal;
   gap: 6px;
-  background: var(--surface);
   padding: 17px 19px;
 }
 .tile svg,

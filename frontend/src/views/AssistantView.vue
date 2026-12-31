@@ -777,7 +777,7 @@ async function send(replace = false) {
         v-bind="
           mobile
             ? {}
-            : { class: 'session-panel', role: 'complementary', 'aria-label': t('会话列表') }
+            : { class: 'session-panel panel-wash', role: 'complementary', 'aria-label': t('会话列表') }
         "
         :title="mobile ? t('会话列表') : undefined"
         :drawer="mobile || undefined"
@@ -810,7 +810,7 @@ async function send(replace = false) {
         <section
           ref="history"
           @scroll="trackScroll"
-          class="chat"
+          class="chat panel-wash"
           role="log"
           :aria-label="t('AI助手')"
         >
@@ -1021,7 +1021,7 @@ async function send(replace = false) {
             <AppIcon name="close" :size="16" />
           </button>
         </div>
-        <form class="composer" @submit.prevent="send()">
+        <form class="composer panel-wash" @submit.prevent="send()">
           <button v-if="away" type="button" class="jump" @click="scrollChat">
             ↓ {{ t('回到底部') }}
           </button>
@@ -1286,7 +1286,7 @@ async function send(replace = false) {
   position: relative;
   min-height: 0;
   min-width: 0;
-  background: var(--surface);
+  --card-color: #9983ff;
   border: 1px solid var(--line);
   border-radius: 18px;
   padding: 14px;
@@ -1425,7 +1425,7 @@ async function send(replace = false) {
 }
 .composer {
   position: relative;
-  background: var(--surface);
+  --card-color: #67c9c8;
   border: 1px solid var(--outline);
   border-radius: 18px;
   padding: 14px 14px 10px;
@@ -1641,7 +1641,7 @@ textarea::placeholder {
   display: grid;
   gap: 24px;
   padding: clamp(16px, 4vw, 44px);
-  background: var(--surface);
+  --card-color: #9983ff;
   border: 1px solid var(--line);
   border-radius: 18px;
 }

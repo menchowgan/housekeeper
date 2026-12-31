@@ -18,7 +18,12 @@ body {
     sans-serif;
   --blue: #3867eb;
   --line: #e8edf5;
-  --muted: #78869e;
+  --muted: #62728b;
+  --card-base: var(--surface);
+  --card-highlight: #ffffffde;
+  --card-depth: 0 4px 9px #233b7205, 0 14px 32px -20px #29488038;
+  --card-wash: 16%;
+  --card-echo: 8%;
   --glow-blue: rgb(116 166 255 / 24%);
   --glow-lilac: rgb(179 146 255 / 20%);
   --glow-mint: rgb(80 212 195 / 17%);
@@ -69,8 +74,7 @@ svg {
   flex: none;
 }
 aside,
-header,
-.card {
+header {
   background: white;
 }
 aside {
@@ -238,12 +242,29 @@ h3 {
   text-align: left;
   display: block;
   padding: 21px 9%;
-  background: var(--bg);
   border-radius: 17px;
-  color: var(--ink);
+  --stat-start: color-mix(in srgb, var(--bg) 43%, white);
+  --stat-end: color-mix(in srgb, var(--ink) 14%, var(--bg));
+  --stat-ring: #ffffff59;
+  --stat-ink: color-mix(in srgb, var(--ink) 82%, #162342);
+  box-shadow: inset 0 1px var(--card-highlight), var(--card-depth);
 }
-.stats button:hover {
-  transform: translateY(-2px);
+/* Keep the illustration in the most saturated part of each tile. */
+.stats button,
+.stats button:hover,
+[data-theme='dark'] .stats button:hover {
+  background:
+    radial-gradient(circle at 78% 62%, var(--stat-ring) 0 24%, transparent 24.6% 32%, var(--stat-ring) 32.4% 32.9%, transparent 33.4%),
+    linear-gradient(114deg, var(--stat-start), var(--stat-end));
+  color: var(--stat-ink);
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .stats button {
+    transition: transform 180ms ease;
+  }
+  .stats button:hover {
+    transform: translateY(-2px);
+  }
 }
 .stats b {
   display: block;
@@ -258,10 +279,29 @@ h3 {
   max-width: 108px;
   right: 4%;
   bottom: 12%;
+  filter: drop-shadow(0 5px 6px color-mix(in srgb, var(--ink) 15%, transparent));
 }
 .columns {
   grid-template-columns: 1.52fr 1fr;
   margin-top: 20px;
+}
+/* Local accents stay at the edges, even on tall lists and settings forms. */
+.card,
+.panel-wash {
+  --card-color: var(--accent, #759fff);
+  --card-secondary: #9385fb;
+  --card-paint:
+    radial-gradient(ellipse 74% 220px at 100% 0,
+      color-mix(in srgb, var(--card-color) var(--card-wash), transparent), transparent),
+    radial-gradient(ellipse 64% 180px at 0 100%,
+      color-mix(in srgb, var(--card-secondary) var(--card-echo), transparent), transparent);
+  background-color: var(--card-base);
+  background-image: var(--card-paint);
+  box-shadow: inset 0 1px var(--card-highlight), var(--card-depth);
+}
+.panel-wash {
+  --card-base: var(--surface);
+  box-shadow: inset 0 1px var(--card-highlight);
 }
 .card {
   border: 1px solid var(--line);
@@ -613,7 +653,12 @@ nav a {
 }
 [data-theme='dark'] body {
   --line: #30405b;
-  --muted: #a9b8cf;
+  --muted: #b4c3da;
+  --card-base: var(--panel);
+  --card-highlight: #ffffff0d;
+  --card-depth: 0 12px 28px -16px #0309169e;
+  --card-wash: 19%;
+  --card-echo: 9%;
   --blue: #91b6ff;
   --glow-blue: rgb(61 116 231 / 22%);
   --glow-lilac: rgb(136 87 219 / 18%);
@@ -621,7 +666,7 @@ nav a {
   background: #101827;
   color: #e6edf9;
 }
-[data-theme='dark'] :is(header, aside, .card) {
+[data-theme='dark'] :is(header, aside) {
   background: var(--panel);
 }
 [data-theme='dark'] :is(nav a, .account, #hint, aside p) {
@@ -647,8 +692,10 @@ nav a {
   border-color: var(--line);
 }
 [data-theme='dark'] .stats button {
-  background: color-mix(in srgb, var(--ink) 26%, var(--panel));
-  color: var(--bg);
+  --stat-start: color-mix(in srgb, var(--ink) 16%, var(--panel));
+  --stat-end: color-mix(in srgb, var(--ink) 52%, var(--panel));
+  --stat-ring: #ffffff12;
+  --stat-ink: var(--bg);
 }
 [data-theme='dark'] .plan svg {
   filter: brightness(0.83) saturate(1.2);

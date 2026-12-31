@@ -84,7 +84,7 @@ function describe(s: State) {
 </script>
 <template>
   <div class="audit">
-    <section class="extension" :aria-busy="busy">
+    <section class="extension panel-wash" :aria-busy="busy">
       <AppSwitch
         :model-value="page?.enabled ?? false"
         :disabled="busy || !page?.canConfigure"

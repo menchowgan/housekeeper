@@ -86,7 +86,7 @@ const stats = computed(() => [
         <FloorPlan v-if="layout" :plan="layout" />
         <RouterLink v-else class="empty-plan" to="/plan">{{ t('新建平面图') }}</RouterLink>
       </section>
-      <section class="card">
+      <section class="card due-card">
         <div class="between">
           <h2>{{ t('到期提醒') }}</h2>
           <button class="link" @click="$router.push('/expiry')">
@@ -97,7 +97,7 @@ const stats = computed(() => [
         <ItemList :list="due.slice(0, 5)" mini @edit="edit" />
       </section>
     </div>
-    <section class="card section">
+    <section class="card section recent-card">
       <div class="between">
         <h2>{{ t('最近添加') }}</h2>
         <button class="link" @click="$router.push('/items')">
@@ -109,3 +109,13 @@ const stats = computed(() => [
     </section>
   </InventoryPage>
 </template>
+<style scoped>
+.due-card {
+  --card-color: #ffb262;
+  --card-secondary: #ff8590;
+}
+.recent-card {
+  --card-color: #3dc7ad;
+  --card-secondary: #7ca7ff;
+}
+</style>

@@ -13,6 +13,7 @@ import InventoryTransfer from '../components/InventoryTransfer.vue'
 import AppIcon from '../components/AppIcon.vue'
 import BaseDialog from '../components/BaseDialog.vue'
 import DetailsFields from '../components/DetailsFields.vue'
+const roomAccents = ['#739dff', '#ffaf58', '#33c6ab', '#a984ff', '#ff8490', '#40c5dd']
 const draft = ref<Room>()
 const { busy, error, run } = useSubmit()
 function edit(room?: Room) {
@@ -47,7 +48,12 @@ async function save(remove = false) {
     </div>
   </PageHeader>
   <div class="rooms">
-    <section v-for="(room, i) in rooms" :key="room.id" class="card">
+    <section
+      v-for="(room, i) in rooms"
+      :key="room.id"
+      class="card"
+      :style="{ '--card-color': roomAccents[i % roomAccents.length] }"
+    >
       <div class="between">
         <div class="thumb" :style="{ background: colors[i % 6] }">
           <img

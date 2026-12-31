@@ -1,5 +1,5 @@
 .extension {
-  background: var(--surface);
+  --card-color: #8296ff;
   border: 1px solid var(--line);
   border-radius: 16px;
   min-width: 0;

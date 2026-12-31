@@ -71,7 +71,7 @@ function navigate(event: KeyboardEvent) {
 </script>
 <template>
   <div class="settings-layout" :class="{ collapsed }">
-    <div class="settings-sidebar">
+    <div class="settings-sidebar panel-wash">
       <button
         type="button"
         class="nav-toggle"
@@ -261,7 +261,7 @@ function navigate(event: KeyboardEvent) {
   position: sticky;
   top: 16px;
   padding: 12px;
-  background: var(--surface);
+  --card-color: #9983ff;
   border: 1px solid var(--line);
   border-radius: 18px;
   min-width: 0;
