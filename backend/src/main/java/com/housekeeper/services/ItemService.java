@@ -53,15 +53,15 @@ public class ItemService {
         var roomIds=new java.util.TreeSet<Long>();
         var furnitureIds=new java.util.TreeSet<Long>();
         for (var entry:entries) {
-            roomIds.add(entry.roomId());
+            if(entry.roomId()!=null) roomIds.add(entry.roomId());
             if (entry.furnitureId()!=null) furnitureIds.add(entry.furnitureId());
         }
         var furniture=plans.lockFurniture(furnitureIds);
-        if (mapper.lockRooms(account.familyId(),roomIds).size()!=roomIds.size()) throw new ResourceNotFoundException();
+        if (!roomIds.isEmpty() && mapper.lockRooms(account.familyId(),roomIds).size()!=roomIds.size()) throw new ResourceNotFoundException();
         var rows=new java.util.ArrayList<ItemMapper.BatchRow>();
         for (var entry:entries) {
             var place=furniture.get(entry.furnitureId());
-            if (place!=null && place.roomId()!=null && !entry.roomId().equals(place.roomId()))
+            if (place!=null && place.roomId()!=null && !place.roomId().equals(entry.roomId()))
                 throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.CONFLICT,"Furniture location changed");
             rows.add(new ItemMapper.BatchRow(entry.input()));

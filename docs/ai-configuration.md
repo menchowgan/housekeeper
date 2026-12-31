@@ -6,6 +6,14 @@ Open **Settings → Model settings**, choose a provider and model, enter credent
 
 Inventory access is enabled by default. Disable it under **Settings → AI assistant** to withhold inventory tools and reminder proposals. Remote providers can receive the question, eligible history, relevant tool output and recalled facts. For embedding configuration and retrieval tests see [Memory and retrieval](ai-memory.md).
 
+## Photo and receipt recognition
+
+Under **Settings → AI task models**, use the separate recognition form for both photos and shopping receipts. Choose **Use a saved provider key** to pin a vision model, for example DeepSeek Flash while chat uses Pro. Save with the recognition button. Changing chat providers later keeps the pinned route. Follow mode uses the active chat profile instead.
+
+For a separate endpoint, choose OpenAI compatible or Ollama and select the base address. The server appends `/chat/completions` or `/api/chat` respectively. Built-in Chat Completions bases and the configured Ollama chat base are available by default. Set `HK_VISION_BASES` to a comma-separated list of additional trusted base URLs in the backend environment and recreate the backend to apply. Paths are allowed, queries and embedded credentials are rejected. The address must be reachable from the backend container. Only HTTPS endpoints can receive an independent key.
+
+The optional test sends a generated image to the selected service. Check the displayed destination before scanning. Neither probe nor recognition writes inventory. Review the extracted rows before confirming.
+
 ## AI task models
 
 Settings → AI model assignments stores task overrides per account and provider. The main chat model receives the first request. Once an inventory lookup returns, subsequent model calls in that turn use the inventory override. Rolling summaries use their own override. Both default to the main model. Check the model name on each call in the diagnostics panel.

@@ -6,6 +6,7 @@ import MobileBottomNav from './components/MobileBottomNav.vue'
 import AppBreadcrumb from './components/AppBreadcrumb.vue'
 import PasswordDialog from './components/PasswordDialog.vue'
 import { computed, ref, watch, watchEffect } from 'vue'
+import PhotoSender from './components/PhotoSender.vue'
 import AppFeedback from './components/AppFeedback.vue'
 import AppSelect from './components/AppSelect.vue'
 import { t, locale, dark, type Message } from './i18n'
@@ -87,6 +88,13 @@ watch(
 )
 const router = useRouter(),
   route = useRoute()
+const transfer = ref('')
+watch(() => route.hash, hash => {
+  if (route.name === 'inventory' && /^#photo=[0-9a-f-]{36}$/.test(hash)) {
+    transfer.value = hash.slice(7)
+    void router.replace({ path: route.path, query: route.query })
+  }
+}, { immediate: true })
 watch(
   () => account.value?.role,
   (role) => {
@@ -296,6 +304,7 @@ watchEffect(() => {
       </div>
     </main>
   </template>
+  <PhotoSender v-if="account && canUseAI && transfer" :ticket="transfer" @close="transfer = ''" />
   <AppFeedback />
 </template>
 

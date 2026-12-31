@@ -113,6 +113,13 @@ class AssistantTest {
                                 java.util.Map.of("action","add","roomId",id,"name","鸡蛋","quantity",6) :
                                 java.util.Map.of("action","update","id",id,"quantity",3))))))))));
                 }
+                if(messages.at("/1/content/1/type").asString("").equals("image_url")) {
+                    String content=json.writeValueAsString(java.util.Map.of("items",java.util.List.of(
+                        java.util.Map.of("name","Milk","quantity",2,"roomId",123,"expiresOn","2030-02-30"),
+                        java.util.Map.of("name","Apple","quantity",1,"expiresOn","2030-01-15"))));
+                    response=json.writeValueAsBytes(java.util.Map.of("choices",java.util.List.of(
+                        java.util.Map.of("message",java.util.Map.of("content",content)))));
+                }
                 exchange.sendResponseHeaders(valid ? 200 : 401, response.length);
                 exchange.getResponseBody().write(response);
             }
@@ -157,6 +164,28 @@ class AssistantTest {
         properties.add("HK_FACT_URL", () -> Boolean.getBoolean("test.localFacts")
                 ? "http://127.0.0.1:11434/api/chat" : "http://127.0.0.1:"+provider.getAddress().getPort()+"/facts");
         properties.add("HK_MEMORY_BASES",AssistantTest::memoryBase);
+        properties.add("HK_VISION_BASES",AssistantTest::memoryBase);
+        provider.createContext("/demo/api/chat",exchange->{
+            try(exchange) {
+                var body=json.readTree(exchange.getRequestBody());
+                assertNull(exchange.getRequestHeaders().getFirst("Authorization"));
+                assertEquals("test-vision",body.path("model").asString());
+                var bytes=java.util.Base64.getDecoder().decode(body.at("/messages/1/images/0").asString());
+                var picture=javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(bytes));
+                String content="{\"items\":[{\"name\":\"pear\",\"quantity\":3}]}";
+                if(picture.getWidth()==384) {
+                    var colors=new java.util.ArrayList<String>();
+                    for(int x:new int[]{64,192,320}) {
+                        var c=new java.awt.Color(picture.getRGB(x,64));
+                        colors.add(c.getBlue()>120?"blue":c.getGreen()<120?"red":c.getRed()>120?"yellow":"green");
+                    }
+                    content=String.join(" ",colors);
+                }
+                var response=json.writeValueAsBytes(java.util.Map.of("message",java.util.Map.of("content",content)));
+                exchange.sendResponseHeaders(200,response.length);
+                exchange.getResponseBody().write(response);
+            }
+        });
         provider.createContext("/demo/",exchange->{
             try(exchange) {
                 String path=exchange.getRequestURI().getPath();
@@ -244,6 +273,96 @@ class AssistantTest {
             Thread.sleep(250);
         } while(System.nanoTime()<end);
         throw new AssertionError("Extraction timed out");
+    }
+
+    @Test void photoRelayIsPrivateAndSingleUse() throws Exception {
+        String path="assistant/photo/";
+        String me=first.replace("alice","relayuser");
+        var user=call("POST","auth/register",me,201);
+        call("POST",path+"start","{}",403);
+        users.assignRole(0,user.path("id").asLong(),"MEMBER");
+        String ticket=call("POST",path+"start","{}",200).toString();
+        String upload=ticket.replace("}",",\"image\":\"/9j/AA==\"}");
+        assertFalse(call("POST",path+"receive",ticket,200).has("image"));
+        registerMember(first.replace("alice","relayother"));
+        call("POST",path+"upload",upload,410);
+        call("POST",path+"receive",ticket,410);
+        call("POST","auth/login",me,200);
+        call("POST",path+"upload",upload,204);
+        call("POST",path+"upload",upload,410);
+        assertEquals("/9j/AA==",call("POST",path+"receive",ticket,200).path("image").asString());
+        call("POST",path+"receive",ticket,410);
+        ticket=call("POST",path+"start","{}",200).toString();
+        call("POST",path+"cancel",ticket,204);
+        call("POST",path+"receive",ticket,410);
+    }
+
+    @Test void scanOnlyProducesReviewableDrafts() throws Exception {
+        String path="assistant/scan";
+        var bytes=new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(12,12,1),"jpeg",bytes);
+        String image=java.util.Base64.getEncoder().encodeToString(bytes.toByteArray());
+        String input="{\"mode\":\"RECEIPT\",\"provider\":\"custom\",\"model\":\"test\",\"language\":\"en\",\"image\":\""+image+"\"}";
+        var user=call("POST","auth/register",first.replace("alice","scantester"),201);
+        call("POST",path,input,403);
+        users.assignRole(0,user.path("id").asLong(),"MEMBER");
+        var saved=call("PUT","assistant/settings",config,200);
+        String body=input.replace("\"test\"","\""+saved.path("model").asString()+"\"");
+        call("POST",path,body.replace(image,"bad"),400);
+        call("POST",path,body.replace("\"custom\"","\"other\""),409);
+        for(String mode:java.util.List.of("RECEIPT","OBJECTS")) {
+            var drafts=call("POST",path,body.replace("RECEIPT",mode),200);
+            assertEquals(2,drafts.size());
+            assertFalse(drafts.get(0).has("roomId"));
+            assertTrue(drafts.get(0).path("expiresOn").isNull() || !drafts.get(0).has("expiresOn"));
+            assertEquals("2030-01-15",drafts.get(1).path("expiresOn").asString());
+            assertFalse(sent.get().has("tools"));
+        }
+        assertEquals(0,call("GET","items","",200).size());
+        call("POST","items/batch","{\"items\":[{\"name\":\"Milk\",\"quantity\":2}]}",400);
+    }
+
+    @Test void separateVisionSettings() throws Exception {
+        String path="assistant/settings/vision";
+        var user=call("POST","auth/register",first.replace("alice","visiontester"),201);
+        call("GET",path,"",403);
+        users.assignRole(0,user.path("id").asLong(),"MEMBER");
+        var main=call("PUT","assistant/settings",config,200);
+        assertEquals("FOLLOW",call("GET",path,"",200).path("mode").asString());
+        String input=json.writeValueAsString(java.util.Map.of("mode","OLLAMA","destination",memoryBase(),
+            "model","test-vision","revision",0));
+        call("PUT",path,input.replace(memoryBase(),"http://invalid.example"),400);
+        String listing=input.replace("test-vision","");
+        assertEquals("demo-model",call("POST",path+"/models",listing,200).get(0).asString());
+        assertEquals("demo-cloud",call("POST",path+"/models",listing.replace("OLLAMA","OPENAI"),200).get(0).asString());
+        call("POST",path+"/models",listing.replace(memoryBase(),"http://invalid.example"),400);
+        call("POST",path+"/test",input,200);
+        assertEquals("FOLLOW",call("GET",path,"",200).path("mode").asString());
+        var view=call("PUT",path,input,200);
+        assertEquals("test-vision",view.path("model").asString());
+        call("POST",path+"/models",listing,409);
+        assertEquals(main.path("model"),call("GET","assistant/settings","",200).path("model"));
+        call("PUT",path,input,409);
+        var bytes=new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(10,10,1),"jpeg",bytes);
+        var scan=json.writeValueAsString(java.util.Map.of("mode","RECEIPT","provider","vision-ollama",
+            "language","en","model","test-vision","revision",1,"image",java.util.Base64.getEncoder().encodeToString(bytes.toByteArray())));
+        assertEquals("pear",call("POST","assistant/scan",scan,200).get(0).path("name").asString());
+        String cloud=json.writeValueAsString(java.util.Map.of("mode","OPENAI","destination","https://api.deepseek.com",
+            "model","deepseek-flash","key","sample-only","revision",1));
+        call("PUT",path,cloud.replace("deepseek-flash","deepseek-v4-pro"),400);
+        var result=call("PUT",path,cloud,200);
+        assertTrue(result.path("hasKey").asBoolean());
+        assertFalse(result.toString().contains("sample-only"));
+        call("POST","assistant/scan",scan,409);
+        String follow=json.writeValueAsString(java.util.Map.of("mode","FOLLOW","destination","","model","","revision",2));
+        assertEquals(main.path("model"),call("PUT",path,follow,200).path("model"));
+        var pinned=json.writeValueAsString(java.util.Map.of("mode","PROFILE","destination","custom",
+            "model",main.path("model").asString(),"revision",3));
+        assertTrue(call("PUT",path,pinned,200).path("ready").asBoolean());
+        call("POST","assistant/scan",scan,409);
+        registerMember(first.replace("alice","othervision"));
+        assertEquals(0,call("GET",path,"",200).path("revision").asInt());
     }
 
     @Test void optInAndLegacyImport() throws Exception {

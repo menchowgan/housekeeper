@@ -371,3 +371,13 @@ CREATE TABLE IF NOT EXISTS family_audit (
     INDEX audit_actor (family_id,username,id),
     FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS assistant_vision (
+    user_id BIGINT PRIMARY KEY,
+    revision BIGINT NOT NULL,
+    protocol VARCHAR(16) NOT NULL,
+    destination VARCHAR(512) NOT NULL,
+    model VARCHAR(128) NOT NULL,
+    secret VARCHAR(2048),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

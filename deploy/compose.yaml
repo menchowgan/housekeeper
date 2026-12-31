@@ -93,6 +93,7 @@ services:
       AI_ENDPOINT: ${AI_ENDPOINT:-https://api.openai.com/v1/chat/completions}
       HK_VECTOR_URL: jdbc:postgresql://vectors:5432/housekeeper_vectors
       HK_VECTOR_PASSWORD: ${HK_VECTOR_PASSWORD:?Use ./stack}
+      HK_VISION_BASES: ${HK_VISION_BASES:-}
       HK_MEMORY_BASES: ${HK_MEMORY_BASES:-}
       HK_FACT_URL: ${HK_FACT_URL:-http://host.docker.internal:11434/api/chat}
       HK_FACT_MODEL: ${HK_FACT_MODEL:-qwen3:4b}

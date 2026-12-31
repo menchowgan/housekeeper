@@ -505,6 +505,11 @@ class InventoryTest {
         assertEquals(1,request("POST","inventory/import",backup.toString(),200).path("skippedItems").asInt());
         var original=request("GET","floor-plans/furniture","",200).get(0);
         request("DELETE","rooms/"+original.path("roomId").asLong(),"",204);
+        String standalone="{\"items\":[{\"name\":\"Pen\",\"quantity\":1,\"furnitureId\":"+original.path("id").asLong()+"}]}";
+        var pen=request("POST","items/batch",standalone,201).get(0);
+        assertEquals(original.path("id"),pen.path("furnitureId"));
+        assertTrue(pen.path("roomId").isNull());
+        request("DELETE","items/"+pen.path("id").asLong(),"",204);
         var repaired=request("POST","floor-plans/import",drawing.toString(),200);
         assertEquals(1,repaired.path("repairedPlans").asInt());
         assertEquals(1,request("GET","floor-plans","",200).size());

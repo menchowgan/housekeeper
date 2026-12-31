@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PhotoStock from './PhotoStock.vue'
 import { manageHome, editStock } from '../stores/account'
 import { t } from '../i18n'
 
@@ -19,6 +20,7 @@ function edit(item: Item) {
     <div v-if="editStock" class="inventory-actions">
       <slot name="actions" />
       <InventoryTransfer v-if="exportable && manageHome" />
+      <PhotoStock :room="room" />
       <button
         class="primary"
         @click="

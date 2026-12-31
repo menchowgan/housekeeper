@@ -9,6 +9,7 @@ import { useSubmit } from '../composables/useSubmit'
 import AppIcon from './AppIcon.vue'
 import AppSelect from './AppSelect.vue'
 import ContextSettings from './ContextSettings.vue'
+import VisionSettings from './VisionSettings.vue'
 import TaskModelSettings from './TaskModelSettings.vue'
 import AppSwitch from './AppSwitch.vue'
 import ModelSettingsForm from './ModelSettingsForm.vue'
@@ -142,6 +143,7 @@ function navigate(event: KeyboardEvent) {
           :id="id + '-panel-tasks'"
           :aria-labelledby="id + '-tasks'"
         >
+          <VisionSettings v-if="tab === 'tasks'" />
           <TaskModelSettings @saved="$emit('saved')" />
         </div>
         <div

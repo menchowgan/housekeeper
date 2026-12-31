@@ -182,3 +182,41 @@ Both routes require a session and use the active household. Send the current `X-
 - `PUT /api/family/audit` accepts `{"enabled":true}` or `{"enabled":false}`. Only the household owner may change this setting. Success returns 204.
 - `GET /api/family/audit` returns `enabled`, `canConfigure`, `entries` and the optional cursor `next`. Owners and household managers can read it even when logging is off. Other household roles receive 403. Optional query parameters are `topic` (STOCK or ROOMS), `actor` (full username) and `before` (exclusive entry ID from the preceding page's next cursor). Results are newest ID first, up to 20 per page.
 - Each entry has an ID, actorId, username, time in epoch milliseconds, kind and previous/current snapshots. Creation has only current state and removal has only previous state. Snapshots include object ID and name, plus inventory quantity, expiry date and assigned room and furniture when applicable.
+
+### Account vision settings
+
+Members and administrators use `GET /api/assistant/settings/vision` for the effective route, host, ready flag, saved independent key presence, allowed bases and revision. The default is FOLLOW at revision 0. No raw key is returned. `PUT` to the same path requires mode, destination, model and revision. A stale revision returns 409. A successful save increments the revision. Re-read before retrying a lost response.
+
+| Mode | Destination | Model |
+| --- | --- | --- |
+| FOLLOW | Empty string | Empty string, resolves to active chat |
+| PROFILE | Existing provider ID | Catalog model, uses that provider’s saved key |
+| OPENAI | Approved base URL | Vision model accepting Chat Completions |
+| OLLAMA | Approved base URL | Local vision model accepting /api/chat |
+
+For explicit endpoints, optional `key` is accepted over HTTPS only. Blank preserves the encrypted key for the same endpoint and protocol. Set `clearKey` to true to remove it. Switching away from an explicit endpoint discards its independent key. The API never copies credentials between endpoints.
+
+`POST /api/assistant/settings/vision/models` accepts the same unsaved input for OPENAI and OLLAMA with an empty model string. The backend requests `/models` or `/api/tags` from the approved address using the matching independent key. Returns up to 500 unique names. No images or inventory are sent. No configuration is changed. Listing a model does not establish image support.
+
+`POST /api/assistant/settings/vision/test` accepts the same input without saving it. The test sends one generated color chart, compares three color names and returns elapsed `ms`. This shares the scan concurrency limit, may incur charges, and does not measure receipt accuracy. A failed test does not switch providers.
+
+### Photo and receipt intake
+
+Members and administrators with write access to the active household can call `POST /api/assistant/scan`. The JSON fields are `provider`, `model` and `revision` from `GET /api/assistant/settings/vision` (legacy clients may omit revision only before the first save), `mode` (RECEIPT or OBJECTS), `language` (zh-CN, en or fr) and `image` (JPEG Base64, no URI prefix, up to 2,800,000 characters, either edge at most 2048 pixels). The selected vision endpoint must accept OpenAI image_url data URLs or native Ollama messages with images. The server re-encodes the photo and sends it to that provider only. It does not persist the photo or send chat history, household locations or inventory.
+
+The response is an ordered array of at most 30 proposed items (name, positive integer quantity and optional expiresOn). No stock changes occur. Empty means no match. Retries can incur provider charges. Invalid image or input returns 400, changed model 409, reported overflow 413, missing key 422, busy or rate limited 429, upstream failure or malformed output 502. The endpoint performs no inventory SQL and makes one model call per scan, with two concurrent scans per instance.
+
+After review send the edited rows to `POST /api/items/batch` with roomId and/or furnitureId. Furniture within a room requires its matching roomId. Furniture outside any room can be used alone. An inaccessible location or a conflicting room rolls back the entire batch. Do not automatically repeat a write on a lost response. Check inventory first.
+
+### Temporary phone photo relay
+
+Use the same reachable site and signed-in account on both devices. The QR code points to `/items#photo=<ticket>` and is generated in the browser. Camera previews require HTTPS or localhost on desktop. Loopback addresses cannot be used to pair a phone.
+
+All routes below are POST under `/api/assistant/photo/`. The same AI membership and household write permissions as scanning are required. Each active account has at most one pending transfer, scoped to its current household. A new transfer replaces the previous one. Tickets expire after 180 seconds. Each application instance keeps up to eight transfers in memory, clears expired slots every 15 seconds, and loses them on restart. Both devices must reach the same instance.
+
+- `start` returns a JSON object with a random UUID in `ticket`. Capacity exhaustion returns 429.
+- `upload` takes `ticket` and `image` (JPEG Base64 without URI prefix, up to 2,800,000 characters), once. Returns 204.
+- `receive` takes `ticket`. Poll every two seconds. Returns an empty object while waiting, then an object with `image` and consumes the transfer. If that response is lost, start a new transfer.
+- `cancel` takes `ticket` and removes the transfer, returning 204. Unknown, expired, consumed, mismatched or reused tickets return 410.
+
+The relay never submits an image to a model or writes inventory. The receiving user explicitly starts recognition and confirms inventory separately.

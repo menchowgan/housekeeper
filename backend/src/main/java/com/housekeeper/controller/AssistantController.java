@@ -22,7 +22,61 @@ public class AssistantController {
     private final MemoryServices services;
     private final AssistantService assistant;
 
-    public AssistantController(CurrentAccount account, AssistantService assistant, ObjectMapper json, MemoryServices services, PluginEvents events) {
+    private final StockVision vision;
+    private final PhotoTransfer photos;
+
+    record Ticket(@NotNull java.util.UUID ticket) {}
+    record Upload(@NotNull java.util.UUID ticket,@NotBlank @Size(max=2800000) String image) {}
+
+    @PostMapping("/photo/start")
+    Ticket startPhoto() { return new Ticket(photos.start()); }
+
+    @PostMapping("/photo/upload")
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    void sendPhoto(@Valid @RequestBody Upload input) { photos.upload(input.ticket(),input.image()); }
+
+    @PostMapping("/photo/receive")
+    Map<String,String> receivePhoto(@Valid @RequestBody Ticket input) {
+        String image=photos.receive(input.ticket(),false);
+        return image==null ? Map.of() : Map.of("image",image);
+    }
+
+    @PostMapping("/photo/cancel")
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    void cancelPhoto(@Valid @RequestBody Ticket input) { photos.receive(input.ticket(),true); }
+
+
+    private final VisionSettings visionSettings;
+
+    @GetMapping("/settings/vision")
+    VisionSettings.View visionConfig() { return visionSettings.get(account.id()); }
+
+    @PutMapping("/settings/vision")
+    VisionSettings.View saveVision(@Valid @RequestBody VisionSettings.Input input) {
+        return visionSettings.save(account.id(),input);
+    }
+
+    @PostMapping("/settings/vision/models")
+    java.util.List<String> visionModels(@Valid @RequestBody VisionSettings.Input input) {
+        return visionSettings.models(account.id(),input);
+    }
+
+    @PostMapping("/settings/vision/test")
+    Map<String,Long> testVision(@Valid @RequestBody VisionSettings.Input input) {
+        return Map.of("ms",vision.probe(account.id(),input));
+    }
+
+    @PostMapping("/scan")
+    java.util.List<StockVision.Draft> scan(@RequestBody @Valid ScanInput input) {
+        if(account.home().role()==FamilyService.Role.GUEST)
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN);
+        return vision.recognize(account.id(),input);
+    }
+
+    public AssistantController(VisionSettings visionSettings, PhotoTransfer photos, StockVision vision, CurrentAccount account, AssistantService assistant, ObjectMapper json, MemoryServices services, PluginEvents events) {
+        this.visionSettings=visionSettings;
+        this.photos=photos;
+        this.vision = vision;
         this.events = events;
         this.services=services;
         this.json = json;

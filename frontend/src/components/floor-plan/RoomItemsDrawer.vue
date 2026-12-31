@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PhotoStock from '../PhotoStock.vue'
 import { editStock } from '../../stores/account'
 import { inject, ref, onMounted } from 'vue'
 import { account, canUseAI } from '../../stores/account'
@@ -123,13 +124,14 @@ function add() {
         <button @click="askHere(t('帮我检查需要补货的物品'))">{{ t('补货建议') }}</button>
       </div>
     </section>
-    <div class="row section">
+    <div class="row section stock-actions">
       <input
         class="full"
         v-model.trim="q"
         :placeholder="t('搜索物品…')"
         :aria-label="t('搜索物品')"
       />
+      <PhotoStock v-if="!moving" :room="location.roomId" :place="location.furnitureId" />
       <button v-if="editStock && !moving" class="primary" :disabled="busy" @click="add">
         <AppIcon name="plus" :size="16" />
         {{ t('添加物品') }}
@@ -154,6 +156,15 @@ function add() {
   </BaseDialog>
 </template>
 <style scoped>
+.stock-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.stock-actions input {
+  flex: 1 1 165px;
+  min-width: 0;
+}
 .ask-space {
   background: var(--tint);
   border-radius: 15px;

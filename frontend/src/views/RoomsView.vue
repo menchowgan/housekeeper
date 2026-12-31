@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PhotoStock from '../components/PhotoStock.vue'
 import { manageHome } from '../stores/account'
 import { ask, notify, validate } from '../composables/feedback'
 import { t, quantity } from '../i18n'
@@ -64,6 +65,7 @@ async function save(remove = false) {
         </button>
       </div>
       <h2>{{ room.name }}</h2>
+      <PhotoStock :room="room.id" />
       <p class="muted description">{{ room.description }}</p>
       <div class="between">
         <span>{{ quantity(roomTotal(i)) }}</span>

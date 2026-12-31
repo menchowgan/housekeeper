@@ -53,14 +53,14 @@ public class AssistantService {
         this.catalog = catalog;
     }
 
-    private Profile profile(Provider provider, ModelConfig c, List<Profile> profiles) {
+    Profile profile(Provider provider, ModelConfig c, List<Profile> profiles) {
         // Pre-upgrade credentials belong only to the original deployment endpoint.
         return profiles.stream().filter(p -> p.provider().equals(provider.id())).findFirst()
                 .orElseGet(() -> new Profile(provider.id(), catalog.defaultModel(provider),
                         provider.equals(catalog.original()) ? c.apiKey() : null, false));
     }
 
-    private Profile selected(ModelConfig c, List<Profile> profiles) {
+    Profile selected(ModelConfig c, List<Profile> profiles) {
         return profiles.stream().filter(Profile::selected).findFirst()
                 .orElseGet(() -> profile(catalog.original(), c, profiles));
     }
@@ -69,7 +69,7 @@ public class AssistantService {
         return provider.id() + "|" + provider.endpoint();
     }
 
-    private String readKey(long id, Provider provider, Profile p) {
+    String readKey(long id, Provider provider, Profile p) {
         String value = p.apiKey();
         if (value.startsWith("v2:")) return cipher.decrypt(id, scope(provider), value.substring(3));
         return cipher.decrypt(id, null, value);
@@ -498,6 +498,21 @@ public class AssistantService {
         if(provider.id().equals("qwen") && !model.equals("qwen-max")) payload.put("enable_thinking",false);
     }
 
+    String visionRequest(Provider provider,String model,String key,boolean ollama,String prompt,String jpeg) {
+        Map<String,Object> payload=new HashMap<>();
+        applyModel(payload,provider,model);
+        payload.put("stream",false);
+        String instruction="Analyze the attached image according to the system instructions.";
+        var user=ollama ? Map.of("role","user","content",instruction,
+                "images",List.of(jpeg.substring(jpeg.indexOf(',')+1)))
+            : Map.of("role","user","content",List.of(
+                Map.of("type","text","text",instruction),
+                Map.of("type","image_url","image_url",Map.of("url",jpeg))));
+        payload.put("messages",List.of(message("system",prompt),user));
+        var response=send(provider,key,json.writeValueAsString(payload),null);
+        return response.at(ollama?"/message/content":"/choices/0/message/content").asString("").strip();
+    }
+
     JsonNode extractFact(long owner,String service,String model,String prompt,String question) {
         var provider=catalog.require(service,model);
         var profile=profile(provider,configs.find(owner),configs.profiles(owner));
@@ -514,10 +529,20 @@ public class AssistantService {
     }
 
     private JsonNode send(Provider provider, String key, String body, java.util.function.Consumer<String> delta) {
-        var request = HttpRequest.newBuilder(provider.endpoint()).timeout(Duration.ofSeconds(45))
-                .header("Authorization", "Bearer " + key)
-                .header("Content-Type", "application/json")
+        var builder = HttpRequest.newBuilder(provider.endpoint()).timeout(Duration.ofSeconds(45));
+        if(key!=null) builder.header("Authorization", "Bearer " + key);
+        var request = builder.header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+        return execute(request,delta);
+    }
+
+    JsonNode listVisionModels(java.net.URI endpoint,String key) {
+        var builder=HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(10));
+        if(key!=null) builder.header("Authorization","Bearer "+key);
+        return execute(builder.GET().build(),null);
+    }
+
+    private JsonNode execute(HttpRequest request,java.util.function.Consumer<String> delta) {
         try {
             var response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
             try (var stream = response.body()) {
@@ -526,7 +551,7 @@ public class AssistantService {
                     public void run() {
                         try { stream.close(); } catch (IOException ignored) {}
                     }
-                }, 45000);
+                }, request.timeout().orElseThrow().toMillis());
                 try {
                     return readResponse(response, delta);
                 } finally {

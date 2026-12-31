@@ -11,6 +11,7 @@ export async function request<T = void>(
     signal: AbortSignal
     failure?: (stage: string, ms: number, status?: number) => void
   },
+  signal?: AbortSignal,
 ): Promise<T> {
   const initialRole = account.value?.role
   const headers = new Headers({ Accept: 'application/json' })
@@ -23,7 +24,7 @@ export async function request<T = void>(
   if (data && !(data instanceof FormData)) headers.set('Content-Type', 'application/json')
   const res = await fetch('/api' + path, {
     method,
-    signal: stream?.signal,
+    signal: stream?.signal ?? signal,
     headers,
     body: data instanceof FormData ? data : JSON.stringify(data),
     credentials: 'same-origin',
@@ -75,7 +76,23 @@ export async function request<T = void>(
       throw new Error(t('请检查当前密码和新密码'))
     if (path === '/assistant/chat' && res.status === 412)
       throw new Error(t('当前范围已失效，请解除范围或重新从平面图选择。'))
-    if (path === '/assistant/chat') {
+    if (path.startsWith('/assistant/photo/')) {
+      if (res.status === 410) throw new Error(t('二维码已失效或账号不匹配，请重新扫码'))
+      if (res.status === 429) throw new Error(t('请稍后重试'))
+    }
+    if (path.startsWith('/assistant/settings/vision')) {
+      if (res.status === 409) throw new Error(t('模型选择已变化，请刷新后重试'))
+      if (res.status === 400) throw new Error(t('请检查识别服务地址和模型名称'))
+      if (path.endsWith('/models') && [404,502].includes(res.status)) throw new Error(t('无法获取模型列表，请检查服务地址或手动填写模型'))
+      if (res.status === 502) throw new Error(t('图片识别测试失败，请检查模型能力、地址和密钥'))
+    }
+    if (path === '/assistant/scan') {
+      if (res.status === 413) throw new Error(t('一次最多 30 项，请分开拍摄'))
+      if (res.status === 400) throw new Error(t('请重新选择图片'))
+      if (res.status === 409) throw new Error(t('模型选择已变化，请刷新后重试'))
+      if (res.status === 502) throw new Error(t('识别失败，请检查图片清晰度和模型的图片输入能力'))
+    }
+    if (path === '/assistant/chat' || path === '/assistant/scan' || path.startsWith('/assistant/settings/vision/')) {
       if (res.status === 403) throw new Error(t('请核对服务商、密钥和模型权限'))
       if (res.status === 429) throw new Error(t('请检查服务商额度或稍后重试'))
       if (res.status === 404) throw new Error(t('该模型不可用，请选择其他模型'))
@@ -120,6 +137,8 @@ export async function request<T = void>(
       if (res.status === 409) throw new Error(t('家庭关系冲突，请检查成员和待处理邀请'))
       if (res.status === 404 && path.startsWith('/family/search')) throw new Error(t('未找到该用户名'))
     }
+    if (path === '/items/batch' && (res.status === 404 || res.status === 409))
+      throw new Error(t('存放位置已变化，请刷新后重新选择'))
     if (res.status === 409) throw new Error(t('分区名称已存在'))
     if (res.status === 404) throw new Error(t('记录不存在，请刷新'))
     if (res.status === 400) throw new Error(t('请检查填写内容'))
