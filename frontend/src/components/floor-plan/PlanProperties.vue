@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, useId } from 'vue'
+import FloorPattern from './FloorPattern.vue'
+import { finishes } from '../../api/floorPlan'
+const preview = useId()
 import { t } from '../../i18n'
 import { rooms, colors } from '../../stores/house'
 import { defaultCanvas, type Shape, type Plan } from '../../api/floorPlan'
@@ -107,6 +110,35 @@ async function upload() {
         />
       </div>
     </template>
+    <div
+      v-if="shape?.elementType === 'ROOM'"
+      class="finishes"
+      role="group"
+      :aria-label="t('地板材质')"
+    >
+      <span>{{ t('地板材质') }}</span>
+      <button
+        type="button"
+        :aria-pressed="!shape.floorMaterial"
+        @click="emit('patch', { floorMaterial: null })"
+      >
+        <svg viewBox="0 0 96 48"><rect width="96" height="48" :fill="shape.fillColor" /></svg>
+        {{ t('纯色') }}
+      </button>
+      <button
+        v-for="(label, key) in finishes"
+        :key="key"
+        type="button"
+        :aria-pressed="shape.floorMaterial === key"
+        @click="emit('patch', { floorMaterial: key })"
+      >
+        <svg viewBox="0 0 96 48" preserveAspectRatio="xMidYMid slice">
+          <defs><FloorPattern :id="preview + key" :material="key" :tint="shape.fillColor" /></defs>
+          <rect width="96" height="48" :fill="'url(#' + preview + key + ')'" />
+        </svg>
+        {{ t(label) }}
+      </button>
+    </div>
     <template v-if="!shape">
       <input
         ref="file"
@@ -127,6 +159,46 @@ async function upload() {
   </div>
 </template>
 <style scoped>
+.finishes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-basis: 100%;
+}
+.finishes button {
+  display: grid;
+  gap: 3px;
+  padding: 4px;
+  width: 92px;
+  height: auto;
+  font-size: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: inherit;
+}
+.finishes svg {
+  width: 100%;
+  height: 34px;
+  border-radius: 6px;
+}
+.finishes button[aria-pressed='true'] {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 1px var(--blue);
+  color: var(--blue);
+}
+@media (max-width: 760px) {
+  .finishes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .finishes span {
+    grid-column: 1/-1;
+  }
+  .finishes button {
+    width: 100%;
+  }
+}
 .properties,
 .swatches {
   display: flex;

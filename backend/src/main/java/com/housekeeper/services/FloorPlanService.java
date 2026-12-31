@@ -49,13 +49,13 @@ public class FloorPlanService {
         jdbc.query("""
                 SELECT e.floor_plan_id,e.room_id,e.element_type,e.x,e.y,e.width,e.height,e.fill_color,
                        e.border_color,e.label,e.points,CASE WHEN e.element_type='FURNITURE' THEN e.id END,
-                       e.furniture_style,e.quarter_turns
+                       e.furniture_style,e.quarter_turns,e.floor_material
                 FROM floor_plan_elements e JOIN floor_plans p ON p.id=e.floor_plan_id
                 WHERE p.owner_id=:owner AND p.id IN (:ids) ORDER BY e.floor_plan_id,e.z_index
                 """,Map.of("owner",account.familyId(),"ids",byId.keySet()),r->{
             byId.get(r.getLong(1)).elements.add(new FloorPlanElement(r.getObject(2,Long.class),r.getString(3),
                     r.getInt(4),r.getInt(5),r.getInt(6),r.getInt(7),r.getString(8),r.getString(9),
-                    r.getString(10),r.getString(11),r.getObject(12,Long.class),r.getString(13),r.getObject(14,Integer.class)));
+                    r.getString(10),r.getString(11),r.getObject(12,Long.class),r.getString(13),r.getObject(14,Integer.class),r.getString(15)));
         });
         return result;
     }
@@ -164,7 +164,7 @@ public class FloorPlanService {
             """+restrict+" ORDER BY p.id,e.z_index"+(requested!=null?" FOR UPDATE":""),params,
             (r,n)->new Part(r.getLong(1),r.getString(2),new FloorPlanElement(
                     r.getObject(3,Long.class),r.getString(4),r.getInt(5),r.getInt(6),r.getInt(7),r.getInt(8),
-                    null,null,r.getString(9),r.getString(10),r.getLong(11),null,null)));
+                    null,null,r.getString(9),r.getString(10),r.getLong(11),null,null,null)));
         Map<Long,List<FloorPlanElement>> groups=new LinkedHashMap<>();
         for (var row:rows) groups.computeIfAbsent(row.plan(),k->new ArrayList<>()).add(row.shape());
         var areas=new HashMap<Long,Map<Long,Area>>();
@@ -254,6 +254,7 @@ public class FloorPlanService {
         List<Area> occupied = new ArrayList<>();
         for (FloorPlanElement e : p.elements()) {
             boolean room = e.elementType().equals("ROOM");
+            if (!room && e.floorMaterial()!=null) throw new InvalidLayout();
             boolean perimeter = e.elementType().equals("WALL") && e.points() != null;
             if ((e.furnitureStyle()!=null || e.quarterTurns()!=null) && !"FURNITURE".equals(e.elementType()))
                 throw new InvalidLayout();

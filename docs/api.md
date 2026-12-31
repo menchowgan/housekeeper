@@ -220,3 +220,7 @@ All routes below are POST under `/api/assistant/photo/`. The same AI membership 
 - `cancel` takes `ticket` and removes the transfer, returning 204. Unknown, expired, consumed, mismatched or reused tickets return 410.
 
 The relay never submits an image to a model or writes inventory. The receiving user explicitly starts recognition and confirms inventory separately.
+
+### Room floor finishes
+
+Layout reads, saves and JSON transfers support optional `floorMaterial` on `ROOM` elements only. Values are `TILE`, `OAK`, `WALNUT`, `PARQUET` and `TERRAZZO`. Missing or null uses the original solid `fillColor`. Other values return 400.

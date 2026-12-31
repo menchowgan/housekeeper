@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS floor_plan_elements (
     element_type VARCHAR(20) NOT NULL,
     furniture_style VARCHAR(20),
     quarter_turns INT,
+    floor_material VARCHAR(16),
     x INT NOT NULL,
     y INT NOT NULL,
     width INT NOT NULL,

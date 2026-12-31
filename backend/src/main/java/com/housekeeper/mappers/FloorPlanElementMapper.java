@@ -8,7 +8,7 @@ import java.util.List;
 public interface FloorPlanElementMapper {
     @Select("""
         SELECT room_id, element_type, x, y, width, height, fill_color, border_color, label, points,
-               CASE WHEN element_type='FURNITURE' THEN id END AS furniture_id, furniture_style, quarter_turns
+               CASE WHEN element_type='FURNITURE' THEN id END AS furniture_id, furniture_style, quarter_turns, floor_material
         FROM floor_plan_elements WHERE floor_plan_id=#{id} ORDER BY z_index
         """)
     List<FloorPlanElement> list(long id);
@@ -54,12 +54,12 @@ public interface FloorPlanElementMapper {
     @Insert("""
         <script>
         INSERT INTO floor_plan_elements
-          (floor_plan_id,room_id,element_type,x,y,width,height,fill_color,border_color,label,points,z_index,furniture_style,quarter_turns)
+          (floor_plan_id,room_id,element_type,x,y,width,height,fill_color,border_color,label,points,z_index,furniture_style,quarter_turns,floor_material)
         VALUES
         <foreach collection="elements" item="placement" separator=",">
           (#{id},#{placement.shape.roomId},#{placement.shape.elementType},#{placement.shape.x},#{placement.shape.y},#{placement.shape.width},#{placement.shape.height},
            #{placement.shape.fillColor},#{placement.shape.borderColor},#{placement.shape.label},#{placement.shape.points},#{placement.z},
-           #{placement.shape.furnitureStyle},#{placement.shape.quarterTurns})
+           #{placement.shape.furnitureStyle},#{placement.shape.quarterTurns},#{placement.shape.floorMaterial})
         </foreach>
         </script>
         """)

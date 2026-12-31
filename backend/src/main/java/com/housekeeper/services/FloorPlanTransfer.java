@@ -23,14 +23,14 @@ public class FloorPlanTransfer {
         }
     }
     public record Piece(String room, String elementType, int x, int y, int width, int height,
-        String fillColor, String borderColor, String label, String points, String furnitureStyle, Integer quarterTurns) {
+        String fillColor, String borderColor, String label, String points, String furnitureStyle, Integer quarterTurns, String floorMaterial) {
         Piece withRoom(String name) {
-            return new Piece(name,elementType,x,y,width,height,fillColor,borderColor,label,points,furnitureStyle,quarterTurns);
+            return new Piece(name,elementType,x,y,width,height,fillColor,borderColor,label,points,furnitureStyle,quarterTurns,floorMaterial);
         }
         FloorPlanElement resolve(Map<String,Long> ids, Long furnitureId) {
             if (room != null && !ids.containsKey(room)) throw new FloorPlanService.InvalidLayout();
             return new FloorPlanElement(room == null ? null : ids.get(room),elementType,x,y,width,height,
-                fillColor,borderColor,label,points,furnitureId,furnitureStyle,quarterTurns);
+                fillColor,borderColor,label,points,furnitureId,furnitureStyle,quarterTurns,floorMaterial);
         }
     }
     public record Result(long planId,int addedPlans,int skippedPlans,int repairedPlans,int addedRooms,int reusedRooms) {}
@@ -53,7 +53,7 @@ public class FloorPlanTransfer {
     private Layout snapshot(FloorPlan p, Map<Long,RoomInput> locations) {
         var pieces=p.elements.stream().map(e -> new Piece(
             e.roomId()==null ? null : locations.get(e.roomId()).name(),e.elementType(),e.x(),e.y(),
-            e.width(),e.height(),e.fillColor(),e.borderColor(),e.label(),e.points(),e.furnitureStyle(),e.quarterTurns()
+            e.width(),e.height(),e.fillColor(),e.borderColor(),e.label(),e.points(),e.furnitureStyle(),e.quarterTurns(),e.floorMaterial()
         )).toList();
         return new Layout(p.name,p.description,p.isDefault,p.canvasWidth,p.canvasHeight,
             p.backgroundColor,p.backgroundImage,pieces);

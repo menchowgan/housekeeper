@@ -11,5 +11,6 @@ public record FloorPlanElement(
     @NotNull @Pattern(regexp="#[0-9a-fA-F]{6}") String borderColor,
     @Size(max=100) String label, @Size(max=2048) String points, @Positive Long furnitureId,
     @Pattern(regexp="SOFA|BED|DINING|DESK|CABINET|COFFEE|PLANT|LAMP") String furnitureStyle,
-    @Min(0) @Max(3) Integer quarterTurns
+    @Min(0) @Max(3) Integer quarterTurns,
+    @Pattern(regexp="TILE|OAK|WALNUT|PARQUET|TERRAZZO") String floorMaterial
 ) {}

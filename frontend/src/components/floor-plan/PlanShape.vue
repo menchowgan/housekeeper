@@ -1,12 +1,19 @@
 <script setup lang="ts">
 import FurnitureSymbol from './FurnitureSymbol.vue'
 import { furnitureStyles } from './furniture'
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
+import FloorPattern from './FloorPattern.vue'
+import { finishes } from '../../api/floorPlan'
 import { types, type Shape } from '../../api/floorPlan'
 import { vertices } from '../../composables/usePlanDrag'
 import { rooms, roomTotal, overview } from '../../stores/house'
 import { t, quantity } from '../../i18n'
 const props = defineProps<{ shape: Shape; highlight?: boolean; handles?: boolean }>()
+const patternId = useId()
+const finish = computed(() => {
+  const m = props.shape.floorMaterial
+  return props.shape.elementType === 'ROOM' && m && Object.hasOwn(finishes, m) ? m : null
+})
 const room = computed(() => rooms.value.findIndex((r) => r.id === props.shape.roomId))
 const count = computed(() => {
   const s = props.shape
@@ -128,15 +135,17 @@ const length = computed(() => (vertical.value ? props.shape.height : props.shape
       v-else
       :stroke="highlight ? '#3867eb' : shape.borderColor"
       :stroke-width="highlight ? 5 : 2.5"
-      :fill="shape.fillColor"
+      :fill="finish ? 'url(#' + patternId + ')' : shape.fillColor"
     >
+      <defs v-if="finish">
+        <FloorPattern :id="patternId" :material="finish" :tint="shape.fillColor" />
+      </defs>
       <polygon v-if="shape.points" :points="vertices(shape)" fill-rule="evenodd" />
       <rect
         v-else
         :width="shape.width"
         :height="shape.height"
         :rx="shape.elementType === 'FURNITURE' ? 12 : 2"
-        :fill="shape.fillColor"
       />
       <path
         v-if="shape.elementType === 'DOOR'"

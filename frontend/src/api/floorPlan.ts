@@ -14,7 +14,16 @@ export const types = {
 } as const
 export type Kind = keyof typeof types
 export type Tool = Kind | 'SELECT' | 'POLYGON' | 'PERIMETER'
+export const finishes = {
+  TILE: '瓷砖',
+  OAK: '浅橡木',
+  WALNUT: '胡桃木',
+  PARQUET: '拼花木地板',
+  TERRAZZO: '水磨石',
+} as const
+export type FloorMaterial = keyof typeof finishes
 export interface Shape {
+  floorMaterial?: FloorMaterial | null
   furnitureStyle?: import('../components/floor-plan/furniture').FurnitureStyle | null
   quarterTurns?: number | null
   furnitureId?: number | null

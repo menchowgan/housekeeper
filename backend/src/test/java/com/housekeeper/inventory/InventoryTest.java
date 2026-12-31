@@ -460,11 +460,12 @@ class InventoryTest {
         String path = "floor-plans/" + request("POST","floor-plans","{\"name\":\"Flat\"}",201).get("id").asLong();
         String layout = """
             {"version":1,"canvasWidth":800,"canvasHeight":600,"backgroundColor":"#abcdef","elements":[
-            {"elementType":"ROOM","roomId":%d,"x":0,"y":0,"width":300,"height":250,"fillColor":"#abcdef","borderColor":"#345678"},
+            {"elementType":"ROOM","floorMaterial":"OAK","roomId":%d,"x":0,"y":0,"width":300,"height":250,"fillColor":"#abcdef","borderColor":"#345678"},
             {"elementType":"ROOM","roomId":%d,"x":300,"y":0,"width":300,"height":250,"fillColor":"#abcdef","borderColor":"#345678"},
             {"elementType":"FURNITURE","furnitureStyle":"CABINET","quarterTurns":0,"label":"Cabinet","x":50,"y":30,"width":100,"height":100,"fillColor":"#abcdef","borderColor":"#345678"}]}
             """.formatted(kitchen,pantry);
         var plan = request("PUT",path+"/layout",layout,200);
+        assertEquals("OAK",plan.at("/elements/0/floorMaterial").asString());
         assertEquals("CABINET",plan.get("elements").get(2).get("furnitureStyle").asString());
         long key = plan.get("elements").get(2).get("furnitureId").asLong();
         assertEquals(kitchen,request("GET","floor-plans/furniture","",200).get(0).get("roomId").asLong());
@@ -487,6 +488,7 @@ class InventoryTest {
         assertEquals("Cabinet",backup.at("/items/0/furniture/name").asString());
         assertEquals(1,request("POST","inventory/import",backup.toString(),200).path("skippedItems").asInt());
         var drawing=request("GET","floor-plans/export","",200);
+        assertEquals("OAK",drawing.at("/plans/0/elements/0/floorMaterial").asString());
         assertEquals(drawing,request("GET","floor-plans/export?id="+plan.path("id").asLong(),"",200));
         request("POST","auth/register",login.replace("furniture-test","no-furniture"),201);
         var imported=request("POST","inventory/import",backup.toString(),200);
@@ -495,6 +497,7 @@ class InventoryTest {
         request("POST","auth/register",login.replace("furniture-test","with-plan"),201);
         request("GET","floor-plans/export?id="+plan.path("id").asLong(),"",404);
         request("POST","floor-plans/import",drawing.toString().replace("CABINET","INVALID"),400);
+        request("POST","floor-plans/import",drawing.toString().replace("OAK","INVALID"),400);
         assertEquals(0,request("GET","floor-plans","",200).size());
         assertEquals(0,request("GET","rooms","",200).size());
         assertEquals(1,request("POST","floor-plans/import",drawing.toString(),200).path("addedPlans").asInt());
@@ -549,7 +552,7 @@ class InventoryTest {
         String path = api+"/"+plan.get("id").asLong();
         String layout = """
             {"version":1,"canvasWidth":1200,"canvasHeight":800,"backgroundColor":"#abcdef",
-             "elements":[{"elementType":"ROOM","roomId":%d,"x":0,"y":0,"width":160,"height":140,
+             "elements":[{"elementType":"ROOM","floorMaterial":"OAK","roomId":%d,"x":0,"y":0,"width":160,"height":140,
              "fillColor":"#abcdef","borderColor":"#345678","points":"0,0 1000,0 0,1000"}]}
             """.formatted(room);
         String outline = "0,0 1000,0 1000,500 600,500 600,1000 0,1000";

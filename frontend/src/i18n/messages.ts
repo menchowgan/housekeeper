@@ -889,6 +889,13 @@ export const messages = {
     fr: 'Importer une image de fond',
   },
   未绑定: { en: 'Unlinked', fr: 'Sans lien' },
+  地板材质: { en:'Floor finish', fr:'Revêtement de sol' },
+  纯色: { en:'Solid', fr:'Uni' },
+  浅橡木: { en:'Light oak', fr:'Chêne clair' },
+  胡桃木: { en:'Walnut', fr:'Noyer' },
+  拼花木地板: { en:'Parquet', fr:'Parquet' },
+  水磨石: { en:'Terrazzo', fr:'Terrazzo' },
+  瓷砖: { en:'Tile', fr:'Carrelage' },
   绑定分区: { en: 'Link room', fr: 'Associer une pièce' },
   布局尚未保存: {
     en: 'Your layout has unsaved changes.',
