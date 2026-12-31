@@ -28,7 +28,7 @@ The default address is local to the host. For another device, see [NAS access](d
 
 - **Share one inventory.** Invite people in **Settings → Family sharing**. Everyone can see where things are stored. Household roles control who can change quantities or edit the layout.
 - **Find items on the floor plan.** Move furniture freely or snap it to the grid. The plan fits and centers itself when you finish editing. Select the kitchen to browse the room or the fridge to see just its contents.
-- **Check stock at a glance.** The overview shows total units, items due soon and overdue stock. Search by item or furniture name, then filter by room and expiry. Lists show 30 records per page. **Select this page** limits bulk deletion to the current page.
+- **Check stock at a glance.** The overview shows total units, items due soon and overdue stock. Search by item or furniture name, then filter by room and expiry. Choose 5, 15 (default) or 20 records per inventory page. **Select this page** limits bulk deletion to the current page.
 - **Ask about a location.** With inventory access and **Spatial tools** enabled, select the fridge and ask “What expires here this week?” You can also preview a marked location from a chat reply.
 - **Review AI changes.** Say “Use three strawberries from the fridge.” Check the proposed change from eight to five before confirming. You can also change expiry dates, add a reminder or review a batch of purchases.
 - **Choose what the assistant can use.** Configure inventory access, model assignments, prompt presets, summaries and optional memory retrieval. Review or delete saved memories.

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import AppSelect from '../components/AppSelect.vue'
-import { t, summary } from '../i18n'
+import { t, summary, perPage } from '../i18n'
 
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { rooms } from '../stores/house'
 import { useStockPage } from '../composables/useStockPage'
@@ -23,6 +23,8 @@ function queryFilter(key: string) {
 }
 const room = queryFilter('room'),
   status = queryFilter('status')
+const pageSize = ref(5)
+const sizes = computed(() => [5, 15, 20].map((value) => ({ value, label: perPage(value) })))
 const expiry = computed(() => route.name === 'expiry')
 const {
   rows: filtered,
@@ -41,7 +43,7 @@ const {
   params.set('status', status.value || (expiry.value ? 'due' : 'all'))
   params.set('expiry', String(expiry.value))
   return params.toString()
-})
+}, pageSize)
 </script>
 <template>
   <InventoryPage
@@ -72,6 +74,7 @@ const {
               { value: 'late', label: t('已过期') },
             ]"
           />
+          <AppSelect v-model="pageSize" :label="t('每页条数')" :options="sizes" />
           <button class="link" @click="router.replace(route.path)">{{ t('重置') }}</button>
         </div>
         <p v-if="busy" class="muted">{{ t('加载中') }}</p>

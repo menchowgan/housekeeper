@@ -1,4 +1,5 @@
 export const messages = {
+  每页条数: { en: 'Items per page', fr: 'Éléments par page' },
   上一页: { en: 'Previous', fr: 'Précédent' },
   下一页: { en: 'Next', fr: 'Suivant' },
   全选本页: { en: 'Select this page', fr: 'Sélectionner cette page' },

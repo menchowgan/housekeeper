@@ -28,6 +28,9 @@ export function t(key: Message) {
 function pick(zh: string, en: string, fr: string) {
   return { 'zh-CN': zh, en, fr }[locale.value]
 }
+export function perPage(n: number) {
+  return pick('每页 ' + n + ' 条', n + ' per page', n + ' par page')
+}
 export function quantity(n: number) {
   return pick(n + ' 件', n + (n === 1 ? ' item' : ' items'), n + (n > 1 ? ' objets' : ' objet'))
 }
