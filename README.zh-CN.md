@@ -2,9 +2,9 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [Français](README.fr.md)
 
-![Vue 3](https://img.shields.io/badge/Vue-3-42b883) ![Spring Boot Java 21](https://img.shields.io/badge/Spring_Boot-Java_21-568d36) ![MySQL 8.4](https://img.shields.io/badge/MySQL-8.4-287ca1) ![PostgreSQL pgvector](https://img.shields.io/badge/PostgreSQL-pgvector-4169a1) ![Docker Compose](https://img.shields.io/badge/Docker-Compose-167dd1) ![License MIT](https://img.shields.io/badge/License-MIT-51647b)
+![Vue 3](https://img.shields.io/badge/Vue-3-42b883) ![Spring Boot Java 21](https://img.shields.io/badge/Spring_Boot-Java_21-568d36) ![MySQL 8.4](https://img.shields.io/badge/MySQL-8.4-287ca1) ![PostgreSQL pgvector](https://img.shields.io/badge/PostgreSQL-pgvector-4169a1) ![Redis 7](https://img.shields.io/badge/Redis-7-DC382D) ![Docker Compose](https://img.shields.io/badge/Docker-Compose-167dd1) ![License MIT](https://img.shields.io/badge/License-MIT-51647b)
 
-备用电池放在哪个抽屉？冰箱里什么该先吃？拾居把物品和家里的房间、家具关联起来，让你在平面图上找东西，也能直接开口问。可以部署在自己的电脑或 NAS 上，手动管理库存无需配置 AI。
+备用电池放在哪个抽屉？冰箱里什么该先吃？拾居把物品和家里的房间、家具关联起来，让你在平面图上找东西，也能直接开口问。可以部署在自己的电脑或 NAS 上，手动管理库存无需配置 AI。家人可以用各自的账号共同管理库存、分区和户型。
 
 [中文使用指南](docs/guide.zh-CN.md) · [English user guide](docs/guide.en.md) · [Guide en français](docs/guide.fr.md)
 
@@ -26,12 +26,40 @@ cd housekeeper
 
 ## 主要功能
 
-- **看图找物品。** 可以用已有户型图作底图，画出房间并绑定分区。点厨房查看全部物品，点冰箱只看冰箱里的库存。
-- **管理数量与日期。** 按位置、到期状态筛选，分批记录不同保质期的食品。自定义提醒按北京时间在网页内提示，关闭网页后不会推送。
+- **和家人共用一份清单。** 在 **设置 → 家庭共享** 邀请家人。每个人都能查看物品放在哪里，能否修改库存或编辑户型由家庭角色决定。
+- **在平面图上找东西。** 拖动家具自由摆放，也可以开启网格吸附。结束编辑后，户型会等比例缩放并居中。点厨房看整个分区，点冰箱只看里面的物品。
+- **快速查库存。** 家庭概览显示物品总量、临期和过期数量。按物品名或家具名搜索，再按分区和日期筛选。清单每页 30 条，批量删除时“全选本页”只选中当前页。
+- **从家具直接问 AI。** 开启库存访问和「空间工具集」后，可以点冰箱问“这里什么快过期了？”，也可以在聊天里查看 AI 标出的位置。
 - **先确认，再修改。** 说“冰箱里的草莓减掉三个”，核对卡片上的 8 → 5 再确认。也能修改到期日、添加提醒或逐项检查批量入库清单。
 - **管理 AI 可用的信息。** 按需设置库存访问、模型分工、提示词预设、上下文总结与记忆召回。已保存的记忆可以查看、编辑或删除。
 
+自定义提醒按北京时间在网页内提示，关闭网页后不会推送。
+
 要连续对话，先配置 **设置 → 模型设置**，再开启 **插件管理 → 连续语音对话**。通过 HTTPS 或 localhost 访问并允许麦克风权限。浏览器可能联网处理语音，启用的 AI 功能会把所需内容发送给所选服务商。
+
+## 家庭共享
+
+1. 家人先在同一套拾居服务上各自注册账号。
+2. 家庭所有者或管理员打开 **设置 → 家庭共享**，输入对方的完整用户名，点击 **查找用户**，选择权限并发送邀请。
+3. 对方从右上角账号菜单进入 **收到的邀请**，在 7 天内点击 **加入家庭**。接受后才开始共享，发送方可在接受前撤销邀请。
+
+| 家庭角色 | 可以做什么 |
+| --- | --- |
+| 只读访客 | 查看物品、分区、家具和平面图 |
+| 普通成员 | 另可添加、修改和删除物品，调整库存 |
+| 家庭管理员 | 另可管理分区、平面图、导入导出、普通成员和访客 |
+| 家庭所有者 | 拥有全部家庭权限，可修改家庭名称、任免管理员 |
+
+**加入和退出。** 每个账号同时只属于一个家庭。加入后，个人库存和布局会暂时隐藏，不会自动合并。退出或被移除后会恢复个人数据，在共享期间添加的物品留在原家庭。已打开的其他标签页会同步刷新。其他设备上正在显示的共享平面图每 15 秒复核一次权限。
+
+**AI 与隐私。** 家庭角色不会授予 AI 使用资格。系统会员和管理员可用自己的模型查询共享库存，AI 提交的修改同样受家庭权限限制。聊天记录、长期记忆、自定义提醒、密钥和插件设置各自独立。退出后，自己的历史对话仍会保留。
+
+<details>
+<summary>查看家庭共享设置截图（演示账号）</summary>
+
+![家庭共享设置与成员权限](docs/screenshots/family-zh-CN.png)
+
+</details>
 
 ## 界面预览
 
@@ -68,11 +96,13 @@ cd housekeeper
 flowchart LR
   UI["Vue 3 · TypeScript"] --> API["Spring Boot"]
   UI --> Voice["浏览器语音接口"]
-  API --> MySQL["MySQL"]
-  API --> Redis["Redis"]
+  API --> MySQL["MySQL · 家庭库存与成员关系"]
+  API --> Redis["Redis · 邀请到期队列"]
   API --> Vector["PostgreSQL · pgvector"]
   API --> Models["对话、记忆提取与向量化"]
 ```
+
+升级已有实例前请先[备份数据](docs/backup.md)。默认启动时系统会为已有账号建立个人家庭，保留原有库存及平面图。邀请到期立即失效，Redis 调度清理任务，后台每分钟检查并补删遗漏记录。详见[家庭共享接口与清理机制](docs/api.md#single-household-sharing)。
 
 ## 文档导航
 
