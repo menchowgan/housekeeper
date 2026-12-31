@@ -1,0 +1,38 @@
+.extension {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  min-width: 0;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.extension .app-switch {
+  width: 100%;
+  justify-content: space-between;
+  flex-direction: row-reverse;
+  text-align: left;
+  font-weight: 650;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.extension p {
+  margin-top: 6px;
+}
+.log-actions {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.log-actions button {
+  padding-inline: 0;
+}
+.log {
+  overflow: auto;
+  max-height: 320px;
+}
+@container (max-width:680px) {
+  .extension {
+    padding: 12px;
+  }
+}

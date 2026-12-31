@@ -1,4 +1,5 @@
 export const messages = {
+  审计记录: { en: 'Audit history', fr: 'Historique des opérations' },
   个人插件: { en: 'Personal plugins', fr: 'Extensions personnelles' },
   "仅家庭所有者可开关。开启后记录全家库存和分区变更，关闭后保留历史。": {"en": "Only the owner can turn logging on or off. Records item and room changes for everyone in the household. History is kept when disabled.", "fr": "Seul le propriétaire peut activer le suivi des objets et pièces du foyer. L’historique reste disponible après désactivation."},
   "暂无匹配的审计记录": {"en": "No matching entries", "fr": "Aucune entrée correspondante"},

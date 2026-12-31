@@ -198,8 +198,8 @@ function clear(id: string) {
       </div>
     </template>
     <template v-if="filter !== '浏览器'">
-      <FamilyAudit v-if="manageHome" />
       <p class="muted">{{ t('服务端设置随账号同步。工具按需调用，事件插件按订阅运行。') }}</p>
+      <FamilyAudit v-if="manageHome" />
       <section v-for="p in server" :key="p.id" class="extension">
         <AppSwitch
           :label="title(p)"
@@ -304,6 +304,7 @@ function clear(id: string) {
     </template>
   </div>
 </template>
+<style scoped src="./plugin-card.css"></style>
 <style scoped>
 .permissions {
   display: flex;
@@ -372,33 +373,12 @@ button[aria-pressed='true'] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
-.extension {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  min-width: 0;
-  padding: 16px;
-  overflow-wrap: anywhere;
-}
-.extension .app-switch {
-  width: 100%;
-  justify-content: space-between;
-  flex-direction: row-reverse;
-  text-align: left;
-  font-weight: 650;
-  border: 0;
-  padding: 0;
-  background: transparent;
-}
 .plugin-center p,
 .plugin-center small,
 time {
   color: var(--muted);
   font-size: 13px;
   line-height: 1.6;
-}
-.extension p {
-  margin-top: 6px;
 }
 .topics-title {
   margin: 18px 0 10px;
@@ -416,18 +396,6 @@ time {
 .topics b {
   font-size: 22px;
 }
-.log-actions {
-  margin-top: 12px;
-  border-top: 1px solid var(--line);
-  padding-top: 8px;
-}
-.log-actions button {
-  padding-inline: 0;
-}
-.log {
-  overflow: auto;
-  max-height: 320px;
-}
 .run {
   padding: 10px 0;
   border-bottom: 1px solid var(--line);
@@ -444,9 +412,6 @@ time {
   }
   .topics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .extension {
-    padding: 12px;
   }
   .filters-row {
     gap: 5px;

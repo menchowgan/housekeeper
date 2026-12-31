@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { request } from '../api/client'
 import { useSubmit } from '../composables/useSubmit'
-import { t } from '../i18n'
+import { locale, t } from '../i18n'
 import AppSelect from './AppSelect.vue'
 import AppSwitch from './AppSwitch.vue'
 
@@ -45,6 +45,9 @@ const page = ref<Page>(),
   appliedActor = ref(''),
   topic = ref(''),
   cursors = ref<number[]>([])
+const expanded = ref(false)
+const log = ref<HTMLElement>()
+onMounted(() => load())
 const path = '/family/audit'
 function load(stack: number[] = [], enabled?: boolean) {
   return run(async () => {
@@ -58,6 +61,7 @@ function load(stack: number[] = [], enabled?: boolean) {
       page.value = await request<Page>(path + '?' + params)
       appliedActor.value = username
       cursors.value = stack
+      log.value?.scrollTo(0, 0)
     } catch (e) {
       page.value = undefined
       throw e
@@ -79,119 +83,173 @@ function describe(s: State) {
 }
 </script>
 <template>
-  <details class="audit" @toggle="($event.target as HTMLDetailsElement).open && load()">
-    <summary>
-      {{ t('家庭操作审计') }}
-      <small>{{ t('家庭插件') }}</small>
-    </summary>
-    <p>{{ t('仅家庭所有者可开关。开启后记录全家库存和分区变更，关闭后保留历史。') }}</p>
-    <p v-if="error" role="alert" class="danger">
-      {{ error }}
-      <button @click="load()">{{ t('刷新') }}</button>
-    </p>
-    <template v-if="page">
+  <div class="audit">
+    <section class="extension" :aria-busy="busy">
       <AppSwitch
-        v-if="page.canConfigure"
-        :model-value="page.enabled"
-        :disabled="busy"
-        :label="t('记录家庭操作')"
+        :model-value="page?.enabled ?? false"
+        :disabled="busy || !page?.canConfigure"
+        :label="t('家庭操作审计')"
         @update:model-value="load([], $event)"
       />
-      <strong v-else>{{ page.enabled ? t('已启用') : t('审计未开启') }}</strong>
-      <form @submit.prevent="load()">
-        <AppSelect
-          :model-value="topic"
-          :disabled="busy"
-          :label="t('家庭操作审计')"
-          :options="[
-            { value: '', label: t('全部操作') },
-            { value: 'STOCK', label: t('库存操作') },
-            { value: 'ROOMS', label: t('分区操作') },
-          ]"
-          @update:model-value="changeTopic"
-        />
-        <input
-          v-model="actor"
-          :disabled="busy"
-          :placeholder="t('输入完整用户名')"
-          :aria-label="t('用户名')"
-          maxlength="64"
-        />
-        <button :disabled="busy">{{ t('筛选并刷新') }}</button>
-      </form>
-      <article v-for="e in page.entries" :key="e.id">
-        <header>
-          <strong>{{ e.username }} · {{ t(actions[e.kind]) }}</strong>
-          <small>{{ new Date(e.time).toLocaleString() }}</small>
-        </header>
-        <span v-if="e.previous">{{ describe(e.previous) }}</span>
-        <b v-if="e.previous && e.current">→</b>
-        <span v-if="e.current">{{ describe(e.current) }}</span>
-      </article>
-      <p v-if="!page.entries.length && !busy">{{ t('暂无匹配的审计记录') }}</p>
-      <footer v-if="actor.trim() === appliedActor && (cursors.length || page.next)">
-        <button :disabled="busy || !cursors.length" @click="load(cursors.slice(0, -1))">
-          {{ t('上一页') }}
-        </button>
-        <button :disabled="busy || !page.next" @click="page.next && load([...cursors, page.next])">
-          {{ t('下一页') }}
-        </button>
-      </footer>
-    </template>
-  </details>
+      <small>{{ t('服务端') }} · {{ t('家庭插件') }}</small>
+      <p>{{ t('仅家庭所有者可开关。开启后记录全家库存和分区变更，关闭后保留历史。') }}</p>
+      <p v-if="error" role="alert" class="danger">
+        {{ error }}
+        <button type="button" class="link" @click="load()">{{ t('刷新') }}</button>
+      </p>
+      <template v-if="page">
+        <div class="log-actions">
+          <button
+            type="button"
+            class="link"
+            :aria-expanded="expanded"
+            @click="expanded = !expanded"
+          >
+            {{ t('审计记录') }} {{ expanded ? '▴' : '▾' }}
+          </button>
+        </div>
+        <template v-if="expanded">
+          <form @submit.prevent="load()">
+            <AppSelect
+              :model-value="topic"
+              :disabled="busy"
+              :label="t('家庭操作审计')"
+              :options="[
+                { value: '', label: t('全部操作') },
+                { value: 'STOCK', label: t('库存操作') },
+                { value: 'ROOMS', label: t('分区操作') },
+              ]"
+              @update:model-value="changeTopic"
+            />
+            <input
+              v-model="actor"
+              :disabled="busy"
+              :placeholder="t('输入完整用户名')"
+              :aria-label="t('用户名')"
+              maxlength="64"
+            />
+            <button :disabled="busy">{{ t('筛选并刷新') }}</button>
+          </form>
+
+          <div ref="log" class="log">
+            <article v-for="e in page.entries" :key="e.id">
+              <div class="row">
+                <strong>{{ e.username }}</strong>
+                <span class="kind">{{ t(actions[e.kind]) }}</span>
+                <time>{{ new Date(e.time).toLocaleString(locale) }}</time>
+              </div>
+              <div class="change">
+                <span v-if="e.previous" :class="{ old: e.current }">
+                  {{ describe(e.previous) }}
+                </span>
+                <span v-if="e.current">
+                  <b v-if="e.previous">→</b>
+                  {{ describe(e.current) }}
+                </span>
+              </div>
+            </article>
+            <p v-if="!page.entries.length && !busy" class="empty">{{ t('暂无匹配的审计记录') }}</p>
+          </div>
+          <footer v-if="actor.trim() === appliedActor && (cursors.length || page.next)">
+            <button :disabled="busy || !cursors.length" @click="load(cursors.slice(0, -1))">
+              {{ t('上一页') }}
+            </button>
+            <button
+              :disabled="busy || !page.next"
+              @click="page.next && load([...cursors, page.next])"
+            >
+              {{ t('下一页') }}
+            </button>
+          </footer>
+        </template>
+      </template>
+    </section>
+  </div>
 </template>
+<style scoped src="./plugin-card.css"></style>
 <style scoped>
 .audit {
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 16px;
-  overflow-wrap: anywhere;
+  container-type: inline-size;
   min-width: 0;
 }
-summary {
-  cursor: pointer;
-  font-weight: 650;
-}
+p:not(.danger),
 small,
-p {
+time,
+.old {
   color: var(--muted);
-  font-weight: 400;
 }
-summary small {
-  color: var(--blue);
+p,
+small,
+time {
+  font-size: 13px;
+  line-height: 1.6;
+}
+form {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(150px, 2fr) auto;
+  gap: 8px;
+  align-items: center;
+  margin: 4px 0 10px;
+}
+form > * {
+  min-width: 0;
+}
+form button {
   background: var(--tint);
-  border-radius: 12px;
-  padding: 3px 9px;
-  margin-left: 6px;
+  color: var(--blue);
 }
-form,
-header,
+article {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.row,
+.change,
 footer {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  margin: 12px 0;
 }
-form > * {
-  flex: 1 1 125px;
-  min-width: 0;
+.kind {
+  background: var(--tint);
+  color: var(--blue);
+  border-radius: 7px;
+  padding: 2px 7px;
+  font-size: 12px;
 }
-article {
-  padding: 12px 0;
-  border-top: 1px solid var(--line);
-  line-height: 1.6;
-  font-size: 14px;
+time {
+  margin-left: auto;
 }
-header {
-  justify-content: space-between;
-  margin: 0 0 4px;
+.change {
+  margin-top: 5px;
+  gap: 2px 8px;
 }
 b {
-  padding: 0 6px;
   color: var(--blue);
+}
+.empty {
+  text-align: center;
+  padding: 14px 0;
 }
 footer {
   justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+@container (max-width:520px) {
+  form {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  form > :first-child {
+    grid-column: 1/-1;
+  }
+  time {
+    width: 100%;
+  }
+  .row {
+    row-gap: 3px;
+  }
 }
 </style>
