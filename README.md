@@ -8,7 +8,7 @@ Where did you put the spare batteries? What needs eating today? Housekeeper link
 
 [中文使用指南](docs/guide.zh-CN.md) · [English user guide](docs/guide.en.md) · [Guide en français](docs/guide.fr.md)
 
-![Overview](docs/screenshots/overview-en.png)
+![Home overview with inventory totals, a furnished floor plan and expiry alerts](docs/screenshots/overview-en.png)
 
 ## Quick start
 
@@ -70,7 +70,7 @@ Screenshots use sample inventory and simulated conversations. Open an image to i
 
 ### Floor plan
 
-![Floor plan](docs/screenshots/plan.png)
+![Floor plan with tile, wood and terrazzo finishes](docs/screenshots/plan.png)
 
 ### AI assistant
 

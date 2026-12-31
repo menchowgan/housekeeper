@@ -8,7 +8,7 @@ Où sont les piles de rechange ? Que faut-il manger aujourd’hui ? Housekeeper 
 
 [中文使用指南](docs/guide.zh-CN.md) · [English user guide](docs/guide.en.md) · [Guide en français](docs/guide.fr.md)
 
-![Vue d’ensemble](docs/screenshots/overview-fr.png)
+![Vue d’ensemble avec les stocks, le plan meublé et les alertes de péremption](docs/screenshots/overview-fr.png)
 
 ## Démarrage rapide
 
@@ -70,7 +70,7 @@ Les captures du site utilisent un inventaire fictif et des conversations simulé
 
 ### Plan du logement
 
-![Plan du logement](docs/screenshots/plan.png)
+![Plan du logement avec carrelage, parquet et terrazzo](docs/screenshots/plan.png)
 
 ### Assistant IA
 

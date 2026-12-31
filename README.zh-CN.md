@@ -8,7 +8,7 @@
 
 [中文使用指南](docs/guide.zh-CN.md) · [English user guide](docs/guide.en.md) · [Guide en français](docs/guide.fr.md)
 
-![家庭概览](docs/screenshots/overview-zh-CN.png)
+![家庭概览中的库存统计、家具布局和到期提醒](docs/screenshots/overview-zh-CN.png)
 
 ## 快速启动
 
@@ -70,7 +70,7 @@ cd housekeeper
 
 ### 房屋平面图
 
-![房屋平面图](docs/screenshots/plan.png)
+![铺设瓷砖、木地板和水磨石的房屋平面图](docs/screenshots/plan.png)
 
 ### AI 助手
 
