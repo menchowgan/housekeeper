@@ -1,12 +1,14 @@
-# Housekeeper · Inventaire du foyer et assistant IA
+# Housekeeper · Votre inventaire sur le plan de votre logement
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [Français](README.fr.md)
 
-![Vue 3](https://img.shields.io/badge/Vue-3-42b883) ![Spring Boot Java 21](https://img.shields.io/badge/Spring_Boot-Java_21-568d36) ![MySQL 8.4](https://img.shields.io/badge/MySQL-8.4-287ca1) ![PostgreSQL pgvector](https://img.shields.io/badge/PostgreSQL-pgvector-4169a1) ![Redis 7](https://img.shields.io/badge/Redis-7-DC382D) ![Docker Compose](https://img.shields.io/badge/Docker-Compose-167dd1) ![License MIT](https://img.shields.io/badge/License-MIT-51647b)
+![Docker Compose](https://img.shields.io/badge/Docker-Compose-167dd1) ![License MIT](https://img.shields.io/badge/License-MIT-51647b)
 
-Où sont les piles de rechange ? Que faut-il manger aujourd’hui ? Housekeeper relie chaque objet aux pièces et aux meubles de votre logement. Hébergez le site sur votre ordinateur ou votre NAS et activez l’assistant vocal si vous le souhaitez. Chaque personne du foyer peut utiliser son propre compte pour gérer le même inventaire et les mêmes plans.
+**Dans quel tiroir sont les piles ? Que faut-il manger en premier ?** Cliquez sur un meuble du plan pour voir son contenu ou consultez les dates de péremption sur le tableau de bord.
 
-[中文使用指南](docs/guide.zh-CN.md) · [English user guide](docs/guide.en.md) · [Guide en français](docs/guide.fr.md)
+Installez Housekeeper sur votre ordinateur ou votre NAS avec Docker. Chaque personne du foyer dispose de son propre compte pour gérer le même inventaire. Le plan, la recherche et le suivi des dates fonctionnent sans clé IA.
+
+[Démarrage rapide](#démarrage-rapide) · [Installation sur NAS](docs/deployment.md) · [Guide](docs/guide.fr.md) · [Compiler pour Mac](desktop/README.md) · [Signaler un problème](https://github.com/menchowgan/housekeeper/issues)
 
 ![Vue d’ensemble avec les stocks, le plan meublé et les alertes de péremption](docs/screenshots/overview-fr.png)
 
@@ -24,14 +26,17 @@ Ouvrez [Housekeeper](http://127.0.0.1:35173) sur la machine hôte. Choisissez **
 
 Par défaut, seul l’hôte peut accéder au site. Pour un autre appareil, consultez le [guide NAS](docs/deployment.md). Vérifiez les services avec `./stack prod ps` et arrêtez-les avec `./stack prod down` en conservant les volumes.
 
-## Fonctionnalités
+## Du ticket de caisse au plan du logement
 
-- **Partager un inventaire.** Invitez vos proches dans **Réglages → Partage familial**. Tout le monde peut retrouver un objet. Le rôle dans le foyer détermine qui peut modifier le stock ou les plans.
-- **Retrouver un objet sur le plan.** Déplacez les meubles librement ou alignez-les sur la grille. Le plan se recentre et s’adapte au cadre en fin de modification. Sélectionnez la cuisine pour voir toute la pièce ou le réfrigérateur pour consulter son contenu.
-- **Suivre le stock.** La vue d’ensemble affiche les quantités totales, les produits bientôt périmés et ceux déjà périmés. Recherchez un objet ou un meuble, puis filtrez par pièce et par date. L’inventaire affiche 5, 15 (par défaut) ou 20 lignes par page. Pour une suppression groupée, **Sélectionner cette page** se limite à la page affichée.
-- **Interroger l’IA depuis le plan.** Activez l’accès au stock et les **Outils de localisation**, puis sélectionnez le réfrigérateur et demandez « Quels produits périment cette semaine ? ». Vous pouvez aussi afficher un emplacement sur le plan depuis une réponse de l’IA.
-- **Vérifier avant de valider.** Dites « Retire trois fraises du réfrigérateur ». Vérifiez le passage de huit à cinq avant de confirmer. Vous pouvez aussi modifier une date, créer un rappel ou vérifier plusieurs achats à la fois.
-- **Choisir les informations accessibles à l’IA.** Réglez l’accès au stock, les modèles, les consignes, les résumés et la mémoire. Vous pouvez consulter, modifier et supprimer les souvenirs enregistrés.
+| Au quotidien | Dans Housekeeper |
+| --- | --- |
+| 🛒 Ranger les courses | Photographiez le ticket ou les articles. Vérifiez la liste, placez le lait au réfrigérateur et le café au placard, puis validez le tout. |
+| 🏠 Retrouver ses affaires | Dessinez les pièces, placez les meubles et choisissez du carrelage ou du parquet. Cliquez sur une pièce ou un meuble pour voir son contenu. |
+| 🍓 Préparer le dîner | Consultez les dates de péremption. Activez l’accès au stock et les outils de localisation, puis cliquez sur le réfrigérateur pour demander à l’IA quels aliments utiliser en premier. |
+| 🎙️ Modifier le stock à la voix | Dites « Retire trois fraises du réfrigérateur ». Vérifiez le passage de **8 à 5** avant de confirmer. |
+| 👥 Ranger à plusieurs | Invitez vos proches. Si deux personnes modifient la même fiche, la seconde peut garder son brouillon ou recharger la dernière version. |
+
+**L’IA est facultative.** Elle nécessite un compte membre ou administrateur. La reconnaissance de photos exige aussi le droit de modifier le stock du foyer et un modèle de vision configurable séparément du modèle de conversation.
 
 Les rappels personnalisés utilisent l’heure de Pékin et ne s’affichent que si le site est ouvert.
 
@@ -97,9 +102,9 @@ flowchart LR
   UI["Vue 3 · TypeScript"] --> API["Spring Boot"]
   UI --> Voice["API vocales du navigateur"]
   API --> MySQL["MySQL · Inventaire et membres"]
-  API --> Redis["Redis · Expiration des invitations"]
+  API --> Redis["Redis · Expiration des invitations et cache des plans"]
   API --> Vector["PostgreSQL · pgvector"]
-  API --> Models["Conversation, extraction et vectorisation"]
+  API --> Models["Conversation, vision, extraction et vectorisation"]
 ```
 
 [Sauvegardez vos données](docs/backup.md) avant la mise à niveau. Par défaut, chaque compte existant reçoit un foyer personnel et conserve ses objets et ses plans. Les invitations deviennent invalides dès leur échéance. Redis programme leur suppression et une vérification en base toutes les minutes rattrape les éventuels oublis. Consultez la [documentation du partage et du nettoyage](docs/api.md#single-household-sharing).
@@ -123,12 +128,13 @@ Guides techniques en anglais
 
 Pistes envisagées pour de futures versions.
 
-- [ ] Import de photos et de tickets de caisse
 - [ ] Listes de courses et alertes de stock faible
 - [ ] Notifications programmées hors du navigateur
 - [ ] Recettes selon les ingrédients disponibles
 - [ ] Intégration de MCP et de Home Assistant
 
 ## Contributions et licence
+
+Housekeeper vous a aidé à retrouver un objet ? Une ⭐ fait toujours plaisir. [Racontez votre expérience](https://github.com/menchowgan/housekeeper/issues/new), du premier tiroir inventorié aux difficultés rencontrées sur votre NAS.
 
 Consultez le [guide de contribution](CONTRIBUTING.md) pour installer et tester le projet. Le logiciel est distribué sous [licence MIT](LICENSE).

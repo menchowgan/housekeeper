@@ -1,12 +1,14 @@
-# Housekeeper · Home inventory and AI assistant
+# Housekeeper · A self-hosted inventory on your floor plan
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [Français](README.fr.md)
 
-![Vue 3](https://img.shields.io/badge/Vue-3-42b883) ![Spring Boot Java 21](https://img.shields.io/badge/Spring_Boot-Java_21-568d36) ![MySQL 8.4](https://img.shields.io/badge/MySQL-8.4-287ca1) ![PostgreSQL pgvector](https://img.shields.io/badge/PostgreSQL-pgvector-4169a1) ![Redis 7](https://img.shields.io/badge/Redis-7-DC382D) ![Docker Compose](https://img.shields.io/badge/Docker-Compose-167dd1) ![License MIT](https://img.shields.io/badge/License-MIT-51647b)
+![Docker Compose](https://img.shields.io/badge/Docker-Compose-167dd1) ![License MIT](https://img.shields.io/badge/License-MIT-51647b)
 
-Where did you put the spare batteries? What needs eating today? Housekeeper links your inventory to rooms and furniture on a floor plan. Run it on your own computer or NAS, with optional AI and voice controls. Everyone in your household can use a separate account to manage the same inventory and floor plans.
+**Which drawer holds the spare batteries? What should you eat first?** Click a cabinet on your floor plan to see what’s inside, or check the dashboard for food nearing its expiry date.
 
-[中文使用指南](docs/guide.zh-CN.md) · [English user guide](docs/guide.en.md) · [Guide en français](docs/guide.fr.md)
+Run Housekeeper on your computer or NAS with Docker. Everyone at home can use a separate account to share one inventory. Mapping rooms, finding items and tracking expiry dates work without an AI key.
+
+[Quick start](#quick-start) · [NAS setup](docs/deployment.md) · [User guide](docs/guide.en.md) · [Build for Mac](desktop/README.md) · [Issues](https://github.com/menchowgan/housekeeper/issues)
 
 ![Home overview with inventory totals, a furnished floor plan and expiry alerts](docs/screenshots/overview-en.png)
 
@@ -24,14 +26,17 @@ Open [Housekeeper](http://127.0.0.1:35173) on the host. Choose **Register**, cre
 
 The default address is local to the host. For another device, see [NAS access](docs/deployment.md). Use `./stack prod ps` to check health and `./stack prod down` to stop while retaining volumes.
 
-## What you can do
+## From a grocery receipt to a room on the map
 
-- **Share one inventory.** Invite people in **Settings → Family sharing**. Everyone can see where things are stored. Household roles control who can change quantities or edit the layout.
-- **Find items on the floor plan.** Move furniture freely or snap it to the grid. The plan fits and centers itself when you finish editing. Select the kitchen to browse the room or the fridge to see just its contents.
-- **Check stock at a glance.** The overview shows total units, items due soon and overdue stock. Search by item or furniture name, then filter by room and expiry. Choose 5, 15 (default) or 20 records per inventory page. **Select this page** limits bulk deletion to the current page.
-- **Ask about a location.** With inventory access and **Spatial tools** enabled, select the fridge and ask “What expires here this week?” You can also preview a marked location from a chat reply.
-- **Review AI changes.** Say “Use three strawberries from the fridge.” Check the proposed change from eight to five before confirming. You can also change expiry dates, add a reminder or review a batch of purchases.
-- **Choose what the assistant can use.** Configure inventory access, model assignments, prompt presets, summaries and optional memory retrieval. Review or delete saved memories.
+| When you want to… | Try this |
+| --- | --- |
+| 🛒 Put groceries away | Photograph a receipt or the items. Review the suggestions, assign milk to the fridge and coffee to the cupboard, then confirm the batch. |
+| 🏠 Help someone find things | Draw rooms, place furniture and pick finishes like tile or oak. Click a room for its inventory or a cabinet for just its contents. |
+| 🍓 Decide what to cook | Check expiry dates on the dashboard. With inventory access and Spatial tools enabled, click the fridge and ask the assistant what to use first. |
+| 🎙️ Update stock by voice | Say “Use three strawberries from the fridge.” Review **8 → 5** on the confirmation card before applying the change. |
+| 👥 Organize together | Invite your household. If two people edit the same item, the second person can keep their draft or reload the latest record. |
+
+**AI is optional.** AI features require a member or administrator account. Scanning also requires household write access and a vision model, which you can configure separately from chat.
 
 Custom reminders use Beijing time and appear only while the site is open.
 
@@ -97,9 +102,9 @@ flowchart LR
   UI["Vue 3 · TypeScript"] --> API["Spring Boot"]
   UI --> Voice["Browser speech API"]
   API --> MySQL["MySQL · Inventory and membership"]
-  API --> Redis["Redis · Invitation expiry queue"]
+  API --> Redis["Redis · Invitation expiry and floor plan cache"]
   API --> Vector["PostgreSQL · pgvector"]
-  API --> Models["Chat / extraction / embeddings"]
+  API --> Models["Chat / vision / extraction / embeddings"]
 ```
 
 [Back up your data](docs/backup.md) before upgrading. With default initialization, existing accounts get a personal household and keep their inventory and floor plans. Invitations become invalid at their deadline. Redis schedules deletion and a database sweep runs every minute to catch missed records. See [sharing and cleanup details](docs/api.md#single-household-sharing).
@@ -123,12 +128,13 @@ Technical guides in English
 
 Ideas for future releases, subject to change.
 
-- [ ] Receipt and photo import
 - [ ] Shopping lists and low-stock alerts
 - [ ] Scheduled notifications outside the browser
 - [ ] Recipes based on available ingredients
 - [ ] MCP and Home Assistant integration
 
 ## Contributing and license
+
+If Housekeeper helped you find something, consider giving it a ⭐. [Tell us what you tried](https://github.com/menchowgan/housekeeper/issues/new), from the first drawer you mapped to a snag deploying on your NAS.
 
 See [Contributing](CONTRIBUTING.md) for local setup and tests. Released under the [MIT License](LICENSE).
