@@ -80,6 +80,14 @@ Inventory and expiry lists use `GET /api/items/page?page=1&size=15` with a choic
 
 Requests use JSON. Rooms and items share the required field `name`, with optional `description` and `imageUrl`. Items also accept a positive integer `quantity` (default 1), `expiresOn`, and `roomId`. PUT performs a full replacement; omitting the room or expiration date clears the corresponding field. An item can belong to at most one room. Deleting a room removes only the association and keeps the items.
 
+### Concurrent inventory updates
+
+Item responses include a positive `version`. PUT /api/items/{id} requires that version in the JSON body. Missing or stale versions return 409. Reload before editing again. Single DELETE accepts a version query parameter. POST /api/items/{id}/adjust accepts a version with its previous-state fields. A confirmed zero deletes the row.
+
+POST /api/items/{id}/delta accepts a signed change such as `{"delta":-3}` and requires a UUID `Idempotency-Key` header. Success returns 204. Zero changes and results outside 1 through 2147483647 return 409. Use adjust for confirmed removal.
+
+POST /api/items, /api/items/batch and /api/items/{id}/adjust also accept this header. Requests without a key do not get deduplication. Reuse the same UUID and payload for retries of one intent. Within a household and actor, replays return the recorded result. A different action or payload under that key returns 409. Records are eligible for hourly cleanup after seven days. Do not retry old actions after that window. The application creates inventory_operations through schema.sql and upgrades existing items to version 1. Back up before migration and deploy the client and API together.
+
 Example item creation request (omit roomId to leave the item unassigned)
 
 ```json
@@ -224,3 +232,7 @@ The relay never submits an image to a model or writes inventory. The receiving u
 ### Room floor finishes
 
 Layout reads, saves and JSON transfers support optional `floorMaterial` on `ROOM` elements only. Values are `TILE`, `OAK`, `WALNUT`, `PARQUET` and `TERRAZZO`. Missing or null uses the original solid `fillColor`. Other values return 400.
+
+### Floor plan read cache
+
+GET /api/floor-plans/default and GET /api/floor-plans/{id} share a Redis entry per household, plan, version and default flag. Each read checks the current household and plan in SQL first. Saving a layout, editing metadata or deleting a bound room changes the version. An editor holding an older version must reload after a conflict. Deleted plans are immediately unreachable. Superseded keys expire after 15 minutes. Responses above 512 KiB skip caching. Redis outages bypass caching for 30 seconds. Set HK_PLAN_CACHE=false in the backend environment to disable. Use a separate Redis database per deployment and clear the plan cache before restoring an older database snapshot.

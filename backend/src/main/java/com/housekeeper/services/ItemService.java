@@ -74,9 +74,24 @@ public class ItemService {
         return saved;
     }
 
+    private void lockVersion(long id,Long expected) {
+        long version=required(mapper.lockItem(account.familyId(),id));
+        if (expected!=null && version!=expected)
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"Stock changed");
+    }
+
+    public void increment(long id,int delta) {
+        lockVersion(id,null);
+        var finish=events.beforeChange(ITEM_UPDATED,List.of(id));
+        if (delta==0 || mapper.increment(account.familyId(),id,delta)!=1)
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"Invalid quantity");
+        finish.run();
+        events.emit(ITEM_UPDATED,1);
+    }
+
     public void adjust(long id, com.housekeeper.dto.StockAdjustment input) {
+        lockVersion(id,input.version());
         var finish=events.beforeChange(ITEM_UPDATED, List.of(id));
-        required(mapper.lockItem(account.familyId(),id));
         var current=item(id);
         if (!current.name().equals(input.name()) || current.quantity()!=input.previousQuantity()
                 || !java.util.Objects.equals(current.expiresOn(),input.previousExpiry())
@@ -95,8 +110,10 @@ public class ItemService {
     }
 
     public Item updateItem(long id, ItemInput input) {
+        lockVersion(id,input.version());
+        if (input.version()==null)
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"Version required");
         var finish=events.beforeChange(ITEM_UPDATED, List.of(id));
-        required(mapper.lockItem(account.familyId(), id));
         mapper.updateItem(account.familyId(), id, input);
         mapper.releaseItem(id);
         locate(id, input);
@@ -124,6 +141,11 @@ public class ItemService {
         events.emit(ITEM_REMOVED, ids.size());
     }
 
+    public void deleteChecked(long id,Long version) {
+        lockVersion(id,version);
+        deleteItem(id);
+    }
+
     public void deleteItem(long id) {
         var finish=events.beforeChange(ITEM_REMOVED, List.of(id));
         if (mapper.deleteItem(account.familyId(), id) == 0) throw new ResourceNotFoundException();
@@ -137,8 +159,9 @@ public class ItemService {
     }
 
     public Assignment assign(long id, long roomId) {
+        lockVersion(id,null);
         var finish=events.beforeChange(ITEM_MOVED, List.of(id));
-        required(mapper.lockItem(account.familyId(), id));
+        mapper.bump(account.familyId(),id);
         if (!java.util.Objects.equals(item(id).roomId(), roomId)) mapper.releaseItem(id);
         Assignment result = setRoom(id, roomId);
         finish.run();
@@ -154,8 +177,9 @@ public class ItemService {
     }
 
     public void unassign(long id) {
+        lockVersion(id,null);
         var finish=events.beforeChange(ITEM_MOVED, List.of(id));
-        required(mapper.lockItem(account.familyId(), id));
+        mapper.bump(account.familyId(),id);
         mapper.releaseItem(id);
         if (mapper.unassign(id) == 0) throw new ResourceNotFoundException();
         finish.run();

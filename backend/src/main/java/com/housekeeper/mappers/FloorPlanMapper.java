@@ -8,6 +8,16 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface FloorPlanMapper {
+    @Select("""
+        <script>
+        SELECT id,version,COALESCE(default_flag,0) AS is_default FROM floor_plans
+        WHERE owner_id=#{owner}
+        <choose><when test="id != null">AND id=#{id}</when>
+        <otherwise>AND default_flag=1</otherwise></choose>
+        </script>
+        """)
+    FloorPlan stamp(@Param("owner") long owner,@Param("id") Long id);
+
     String FIELDS = "id, name, description, canvas_width, canvas_height, background_color, "
         + "COALESCE(default_flag,0) AS is_default, version";
 

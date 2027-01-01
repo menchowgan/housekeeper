@@ -10,7 +10,7 @@ import org.apache.ibatis.annotations.*;
 public interface ItemMapper {
     String FIELDS = """
         SELECT i.id, i.name, i.description, i.image_url, i.quantity, i.expires_on,
-               r.room_id, f.furniture_id, e.label AS furniture_name, i.created_at, i.updated_at
+               r.room_id, f.furniture_id, e.label AS furniture_name, i.created_at, i.updated_at, i.version
         """;
     String ITEM_FROM = """
         FROM items i LEFT JOIN room_items r ON i.id = r.item_id
@@ -134,10 +134,25 @@ public interface ItemMapper {
     @Insert("INSERT INTO furniture_items(item_id, furniture_id) VALUES(#{item}, #{furniture})")
     void storeIn(@Param("item") long item, @Param("furniture") long furniture);
 
+    @Update("UPDATE items SET version=version+1 WHERE owner_id=#{owner} AND id=#{id}")
+    void bump(@Param("owner") long owner,@Param("id") long id);
+
+    @Update("UPDATE items SET quantity=quantity+#{delta},version=version+1 WHERE owner_id=#{owner} AND id=#{id} AND quantity+#{delta} BETWEEN 1 AND 2147483647")
+    int increment(@Param("owner") long owner,@Param("id") long id,@Param("delta") long delta);
+
     @Delete("DELETE FROM furniture_items WHERE item_id=#{id}")
     void releaseItem(long id);
 
     String FURNITURE_IDS = "<foreach collection='ids' item='key' open='(' separator=',' close=')'>#{key}</foreach>";
+
+    @Update("<script>UPDATE items SET version=version+1 WHERE owner_id=#{owner} AND id IN (SELECT item_id FROM furniture_items WHERE furniture_id IN "+FURNITURE_IDS+")</script>")
+    void bumpFurniture(@Param("owner") long owner,@Param("ids") java.util.Set<Long> ids);
+
+    @Update("<script>UPDATE items SET version=version+1 WHERE owner_id=#{owner} AND id IN (SELECT item_id FROM room_items WHERE room_id IN "+FURNITURE_IDS+")</script>")
+    void bumpRooms(@Param("owner") long owner,@Param("ids") java.util.Set<Long> ids);
+
+    @Update("UPDATE items SET version=version+1 WHERE owner_id=#{owner} AND id IN (SELECT f.item_id FROM furniture_items f JOIN floor_plan_elements e ON e.id=f.furniture_id WHERE e.floor_plan_id=#{plan})")
+    void bumpPlan(@Param("owner") long owner,@Param("plan") long plan);
 
     @Delete("<script>DELETE FROM furniture_items WHERE furniture_id IN "+FURNITURE_IDS+"</script>")
     void emptyFurniture(@Param("ids") java.util.Set<Long> ids);
@@ -160,7 +175,7 @@ public interface ItemMapper {
     @Select(ITEM + " WHERE i.owner_id=#{owner} AND i.id=#{id}")
     Item item(@Param("owner") long owner, @Param("id") long id);
 
-    @Select("SELECT id FROM items WHERE owner_id=#{owner} AND id=#{id} FOR UPDATE")
+    @Select("SELECT version FROM items WHERE owner_id=#{owner} AND id=#{id} FOR UPDATE")
     Long lockItem(@Param("owner") long owner, @Param("id") long id);
 
     @Insert("""
@@ -171,7 +186,7 @@ public interface ItemMapper {
     void createItem(@Param("owner") long owner, @Param("i") ItemInput item, @Param("key") GeneratedKey key);
 
     @Update("""
-        UPDATE items SET name=#{i.name}, description=#{i.description}, image_url=#{i.imageUrl},
+        UPDATE items SET version=version+1, name=#{i.name}, description=#{i.description}, image_url=#{i.imageUrl},
             quantity=#{i.quantity}, expires_on=#{i.expiresOn} WHERE owner_id=#{owner} AND id=#{id}
         """)
     int updateItem(@Param("owner") long owner, @Param("id") long id, @Param("i") ItemInput item);

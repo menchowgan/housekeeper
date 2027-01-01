@@ -15,6 +15,6 @@ class InventoryToolsTest {
     }
 
     private Map<Long,InventoryTools.Row> stock(int quantity) {
-        return Map.of(1L,new InventoryTools.Row(1L,"草莓",quantity,1L,"厨房",2L,"冰箱",null,null));
+        return Map.of(1L,new InventoryTools.Row(1L,"草莓",quantity,1L,"厨房",2L,"冰箱",null,null,1));
     }
 }

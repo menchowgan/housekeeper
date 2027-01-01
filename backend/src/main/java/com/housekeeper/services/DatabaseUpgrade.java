@@ -23,6 +23,8 @@ public class DatabaseUpgrade {
 
     @PostConstruct
     void upgrade() {
+        if (!hasColumn("items","version"))
+            db.execute("ALTER TABLE items ADD COLUMN version BIGINT NOT NULL DEFAULT 1");
         db.update("INSERT INTO families(id) SELECT u.id FROM users u LEFT JOIN families f ON f.id=u.id WHERE f.id IS NULL");
         db.update("""
             INSERT INTO family_members(user_id,family_id,permission)

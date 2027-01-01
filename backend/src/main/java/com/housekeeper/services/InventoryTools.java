@@ -47,8 +47,10 @@ public class InventoryTools {
     record Query(String query, String keyword, String room, String furniture, Long id, Integer days, Integer offset) {}
     record Change(String action, Long id, String name, Integer quantity, LocalDate expiresOn, Long roomId, Long furnitureId, List<StockEntry> items, Integer delta, LocalDateTime remindAt) {}
     record Row(long id, String name, int quantity, Long roomId, String room, Long furnitureId,
-               String furniture, LocalDate expiresOn, Long daysRemaining) {}
-    record Proposal(Change change, Row before) {}
+               String furniture, LocalDate expiresOn, Long daysRemaining,long version) {}
+    record Proposal(Change change, Row before, String operationId) {
+        Proposal(Change change,Row before) { this(change,before,java.util.UUID.randomUUID().toString()); }
+    }
 
     private boolean matches(String value, String filter) {
         return filter == null || filter.isBlank() || value != null &&
@@ -132,12 +134,12 @@ public class InventoryTools {
         if ("stats".equals(q.query()))
             return db.queryForObject("SELECT COUNT(*),COALESCE(SUM(i.quantity),0)"+from,
                     (rs,n)->Map.of("records",rs.getLong(1),"quantity",rs.getLong(2)),args.toArray());
-        return page("SELECT i.id,i.name,i.quantity,r.id,r.name,fi.furniture_id,e.label,i.expires_on",
+        return page("SELECT i.id,i.name,i.quantity,r.id,r.name,fi.furniture_id,e.label,i.expires_on,i.version",
                 from,args,offset,(rs,n)->{
             LocalDate expiry=rs.getObject(8,LocalDate.class);
             var row=new Row(rs.getLong(1),rs.getString(2),rs.getInt(3),rs.getObject(4,Long.class),
                     rs.getString(5),rs.getObject(6,Long.class),rs.getString(7),expiry,
-                    expiry==null?null:expiry.toEpochDay()-today.toEpochDay());
+                    expiry==null?null:expiry.toEpochDay()-today.toEpochDay(),rs.getLong(9));
             seen.put(row.id(),row);
             return row;
         });

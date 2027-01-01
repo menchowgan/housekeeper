@@ -13,6 +13,8 @@ const props = defineProps<{ item: Item }>()
 const emit = defineEmits<{ close: [] }>()
 import DetailsFields from './DetailsFields.vue'
 import { useSubmit } from '../composables/useSubmit'
+import { operationId, request } from '../api/client'
+const key = operationId()
 const draft = reactive({ ...props.item })
 const { busy, error, run } = useSubmit()
 const places = computed(() => [
@@ -34,9 +36,15 @@ function chooseRoom(id: number | null) {
   if (parent != null && parent !== id) draft.furnitureId = null
   draft.roomId = id
 }
+function reloadItem() {
+  run(async () => {
+    const latest = await request<Item>('/items/' + draft.id)
+    Object.assign(draft, latest)
+  })
+}
 function submit() {
   run(async () => {
-    await saveItem(draft)
+    await saveItem(draft, key)
     notify(t('物品已保存'))
     emit('close')
   })
@@ -44,7 +52,7 @@ function submit() {
 async function remove() {
   if (await ask(t('删除物品'), props.item.name + ' · ' + t('确认删除该物品？')))
     run(async () => {
-      await deleteItem(draft.id)
+      await deleteItem(draft.id, draft.version)
       notify(t('物品已删除'))
       emit('close')
     })
@@ -94,6 +102,14 @@ async function remove() {
       </div>
       <DetailsFields v-model:description="draft.description" v-model:image-url="draft.imageUrl" />
       <p class="danger" role="alert">{{ error }}</p>
+      <button
+        v-if="draft.id >= 0 && error === t('库存已变化，请重新查询')"
+        type="button"
+        :disabled="busy"
+        @click="reloadItem"
+      >
+        {{ t('放弃修改并加载最新数据') }}
+      </button>
       <button :disabled="busy" v-if="draft.id >= 0" type="button" class="danger" @click="remove">
         {{ t('删除物品') }}
       </button>

@@ -336,6 +336,10 @@ export const messages = {
     en: 'Item, location and expiry data are shared on demand. Confirm changes before sending another message or they will be cancelled.',
     fr: 'Objets, lieux et dates sont partagés sur demande. Confirmez les changements avant le prochain message ou ils seront annulés.',
   },
+  '放弃修改并加载最新数据': {
+    en: 'Discard edits and load latest data',
+    fr: 'Annuler les modifications et recharger les données',
+  },
   '库存已变化，请重新查询': {
     en: 'Inventory changed. Ask again.',
     fr: 'Stock modifié. Relancez la demande.',

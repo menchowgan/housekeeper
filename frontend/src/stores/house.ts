@@ -1,6 +1,6 @@
 import { notify } from '../composables/feedback'
 import { ref, computed } from 'vue'
-import { request } from '../api/client'
+import { request, stockPost } from '../api/client'
 import { t } from '../i18n'
 export interface Room {
   id: number
@@ -16,6 +16,7 @@ export interface Furniture {
   roomId: number | null
 }
 export interface Item extends Room {
+  version?: number
   furnitureId: number | null
   furnitureName?: string | null
   roomId: number | null
@@ -109,18 +110,21 @@ export async function deleteRoom(id: number) {
   for (const f of furniture.value) if (f.roomId === id) f.roomId = null
   await refreshStock()
 }
-export async function saveItem(item: Item) {
-  await save('/items', item, {
+export async function saveItem(item: Item, key?: string) {
+  const body = {
+    version: item.version,
     ...fields(item),
     quantity: item.quantity,
     roomId: item.roomId,
     furnitureId: item.furnitureId,
     expiresOn: item.expiresOn || null,
-  })
+  }
+  if (item.id < 0 && key) await stockPost('/items', body, key)
+  else await save('/items', item, body)
   await refreshStock()
 }
-export async function deleteItem(id: number) {
-  await request('/items/' + id, 'DELETE')
+export async function deleteItem(id: number, version?: number) {
+  await request('/items/' + id + (version ? '?version=' + version : ''), 'DELETE')
   await refreshStock()
 }
 

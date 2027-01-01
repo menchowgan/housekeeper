@@ -364,6 +364,46 @@ class InventoryTest {
         assertEquals(plan,request("GET","floor-plans/default","",200).get("id").asLong());
     }
 
+    private java.util.concurrent.CompletableFuture<Integer> sendStock(String path,String method,String body,String key) {
+        var builder=HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/"+path))
+                .header("Content-Type","application/json");
+        if (key!=null) builder.header("Idempotency-Key",key);
+        return client.sendAsync(builder.method(method,HttpRequest.BodyPublishers.ofString(body)).build(),
+                HttpResponse.BodyHandlers.ofString()).thenApply(HttpResponse::statusCode);
+    }
+
+    @Test void concurrentInventory() throws Exception {
+        request("POST","auth/register","{\"username\":\"concurrent-stock\",\"password\":\"test-pass\"}",201);
+        String key=java.util.UUID.randomUUID().toString();
+        String body="{\"name\":\"Milk\",\"quantity\":10}";
+        var first=sendStock("items","POST",body,key);
+        var retry=sendStock("items","POST",body,key);
+        assertEquals(201,first.join());
+        assertEquals(201,retry.join());
+        assertEquals(409,sendStock("items","POST",body.replace("10","11"),key).join());
+        var items=request("GET","items","",200);
+        assertEquals(1,items.size());
+        String path="items/"+items.get(0).path("id").asLong();
+        String edit="{\"version\":1,\"name\":\"Milk\",\"quantity\":10}";
+        var a=sendStock(path,"PUT",edit,null);
+        var b=sendStock(path,"PUT",edit.replace("Milk","Tea"),null);
+        assertEquals(java.util.List.of(200,409),java.util.stream.Stream.of(a.join(),b.join()).sorted().toList());
+        request("PUT",path,body,409);
+        String delta=path+"/delta";
+        String k=java.util.UUID.randomUUID().toString();
+        var x=sendStock(delta,"POST","{\"delta\":-3}",k);
+        var y=sendStock(delta,"POST","{\"delta\":-2}",java.util.UUID.randomUUID().toString());
+        assertEquals(204,x.join());
+        assertEquals(204,y.join());
+        assertEquals(204,sendStock(delta,"POST","{\"delta\":-3}",k).join());
+        assertEquals(409,sendStock(delta,"POST","{\"delta\":-6}",java.util.UUID.randomUUID().toString()).join());
+        var current=request("GET",path,"",200);
+        assertEquals(5,current.path("quantity").asInt());
+        assertEquals(4,current.path("version").asInt());
+        request("DELETE",path+"?version=1","",409);
+        request("DELETE",path+"?version=4","",204);
+    }
+
     @Test void assignments() throws Exception {
         long room = request("POST", "rooms", "{\"name\":\"厨房\"}", 201).get("id").asLong();
         String roomPath = "rooms/" + room;
@@ -381,7 +421,7 @@ class InventoryTest {
         assertEquals(other, request("GET", path + "/room", "", 200).get("roomId").asLong());
         request("DELETE", path + "/room", "", 204);
         request("GET", path + "/room", "", 404);
-        request("PUT", path, "{\"name\":\"牛奶\",\"roomId\":" + room + "}", 200);
+        request("PUT", path, "{\"version\":4,\"name\":\"牛奶\",\"roomId\":" + room + "}", 200);
         assertEquals(1, request("GET", "items?roomId=" + room, "", 200).size());
         request("DELETE", roomPath, "", 204);
         assertTrue(request("GET", path, "", 200).get("roomId").isNull());
@@ -402,7 +442,7 @@ class InventoryTest {
                 "{\"name\":\"苹果\",\"roomId\":" + room + ",\"expiresOn\":\"" + end + "\"}", 201);
             String path = "items/" + item.get("id").asLong();
             assertEquals(n, request("GET", "items", "", 200).get(0).get("remainingDays").asInt());
-            request("PUT", path, "{\"name\":\"错误\",\"roomId\":9999}", 404);
+            request("PUT", path, "{\"version\":1,\"name\":\"错误\",\"roomId\":9999}", 404);
             assertEquals("苹果", request("GET", path, "", 200).get("name").asString());
             request("DELETE", path, "", 204);
             request("GET", path + "/room", "", 404);
@@ -450,6 +490,27 @@ class InventoryTest {
         assertEquals(2,request("POST",restore,onlyRooms.toString(),200).path("reusedRooms").asInt());
         request("POST","auth/login",from,200);
         assertEquals(all,request("GET",export,"",200));
+    }
+
+    @Test void planCacheReads() throws Exception {
+        request("POST","auth/register","{\"username\":\"plan-cache\",\"password\":\"test-pass\"}",201);
+        long id=request("POST","rooms","{\"name\":\"Hall\"}",201).get("id").asLong();
+        String path="floor-plans/"+request("POST","floor-plans","{\"name\":\"Home\"}",201).get("id").asLong();
+        request("GET",path,"",200);
+        String layout="""
+            {"version":1,"canvasWidth":800,"canvasHeight":600,"backgroundColor":"#abcdef","elements":[
+            {"elementType":"ROOM","floorMaterial":"OAK","roomId":%d,"x":0,"y":0,"width":300,"height":250,"fillColor":"#abcdef","borderColor":"#345678"}]}
+            """.formatted(id);
+        var saved=request("PUT",path+"/layout",layout,200);
+        assertEquals(saved,request("GET","floor-plans/default","",200));
+        assertEquals(saved,request("GET",path,"",200));
+        request("POST","rooms/batch-delete","{\"ids\":["+id+"]}",204);
+        var unbound=request("GET",path,"",200);
+        assertTrue(unbound.at("/elements/0/roomId").isNull());
+        assertEquals(3,unbound.path("version").asInt());
+        request("DELETE",path+"?version=3","",204);
+        request("GET",path,"",404);
+        request("GET","floor-plans/default","",204);
     }
 
     @Test void furnitureInventory() throws Exception {
@@ -535,7 +596,7 @@ class InventoryTest {
         var stored = request("GET",item,"",200);
         assertEquals("Shelf",stored.get("furnitureName").asString());
         assertEquals(pantry,stored.get("roomId").asLong());
-        request("PUT",item,body.replace("Tea","Coffee"),200);
+        request("PUT",item,body.replace("Tea","Coffee").replace("{","{\"version\":"+request("GET",item,"",200).path("version").asLong()+",").strip(),200);
         request("DELETE",path+"?version=3","",204);
         var kept = request("GET",item,"",200);
         assertTrue(kept.get("furnitureId").isNull());
@@ -621,7 +682,7 @@ class InventoryTest {
         request("PUT",audit,on,403);
         String item="{\"name\":\"Milk\",\"quantity\":2,\"roomId\":"+room+"}";
         long id=request("POST","items",item,201).path("id").asLong();
-        request("PUT","items/"+id,item.replace(":2,",":5,"),200);
+        request("PUT","items/"+id,item.replace(":2,",":5,\"version\":1,"),200);
         request("POST","items/batch-delete","{\"ids\":["+id+",9999999]}",404);
         request("POST","items/batch-delete","{\"ids\":["+id+"]}",204);
         request("POST","auth/login",host,200);

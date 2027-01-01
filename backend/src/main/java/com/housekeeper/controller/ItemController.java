@@ -9,6 +9,8 @@ import com.housekeeper.model.Item;
 import com.housekeeper.model.Assignment;
 import com.housekeeper.services.StockQueries;
 import com.housekeeper.services.ItemService;
+import com.housekeeper.services.InventoryOperations;
+import java.util.UUID;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
@@ -23,7 +25,9 @@ public class ItemController {
 
     private final StockQueries queries;
 
-    public ItemController(ItemService service, StockQueries queries) {
+    private final InventoryOperations operations;
+    public ItemController(ItemService service, StockQueries queries, InventoryOperations operations) {
+        this.operations=operations;
         this.queries=queries;
         this.service = service;
     }
@@ -56,14 +60,18 @@ public class ItemController {
 
     @PostMapping("/items")
     @ResponseStatus(HttpStatus.CREATED)
-    public Item createItem(@Valid @RequestBody ItemInput input) { return service.createItem(input); }
+    public Object createItem(@Valid @RequestBody ItemInput input,
+            @RequestHeader(value="Idempotency-Key",required=false) UUID key) {
+        return operations.once(key,"add",input,()->service.createItem(input));
+    }
 
     public record Batch(@NotNull @Size(min=1, max=30) List<@NotNull @Valid StockEntry> items) {}
 
     @PostMapping("/items/batch")
     @ResponseStatus(HttpStatus.CREATED)
-    public List<Item> createBatch(@Valid @RequestBody Batch input) {
-        return service.createBatch(input.items());
+    public Object createBatch(@Valid @RequestBody Batch input,
+            @RequestHeader(value="Idempotency-Key",required=false) UUID key) {
+        return operations.once(key,"batch",input,()->service.createBatch(input.items()));
     }
 
     @PutMapping("/items/{id}")
@@ -73,8 +81,18 @@ public class ItemController {
 
     @PostMapping("/items/{id}/adjust")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void adjust(@PathVariable long id,@Valid @RequestBody com.housekeeper.dto.StockAdjustment input) {
-        service.adjust(id,input);
+    public void adjust(@PathVariable long id,@Valid @RequestBody com.housekeeper.dto.StockAdjustment input,
+            @RequestHeader(value="Idempotency-Key",required=false) UUID key) {
+        operations.once(key,"adjust/"+id,input,()->{service.adjust(id,input);return true;});
+    }
+
+    public record Delta(int delta) {}
+
+    @PostMapping("/items/{id}/delta")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void increment(@PathVariable long id,@RequestBody Delta input,
+            @RequestHeader("Idempotency-Key") UUID key) {
+        operations.once(key,"delta/"+id,input,()->{service.increment(id,input.delta());return true;});
     }
 
     @PostMapping("/items/batch-delete")
@@ -83,7 +101,9 @@ public class ItemController {
 
     @DeleteMapping("/items/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteItem(@PathVariable long id) { service.deleteItem(id); }
+    public void deleteItem(@PathVariable long id,@RequestParam(required=false) @Positive Long version) {
+        service.deleteChecked(id,version);
+    }
 
     @GetMapping("/items/{id}/room")
     public Assignment assignment(@PathVariable long id) { return service.assignment(id); }

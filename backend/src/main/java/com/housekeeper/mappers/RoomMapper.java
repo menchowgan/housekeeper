@@ -7,6 +7,16 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface RoomMapper {
+    // ON DELETE SET NULL changes the layout without going through the layout editor.
+    @Update("""
+        <script>
+        UPDATE floor_plans SET version=version+1 WHERE owner_id=#{owner}
+        AND id IN (SELECT floor_plan_id FROM floor_plan_elements WHERE room_id IN
+          <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>)
+        </script>
+        """)
+    void bumpBoundPlans(@Param("owner") long owner,@Param("ids") java.util.Set<Long> ids);
+
     String ROOM = "SELECT id, name, description, image_url, created_at, updated_at FROM rooms";
 
     @Select(ROOM + " WHERE owner_id=#{owner} ORDER BY id DESC")

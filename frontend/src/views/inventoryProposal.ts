@@ -8,15 +8,16 @@ import {
   saveItem,
   type Item,
 } from '../stores/house'
-import { request } from '../api/client'
+import { request, stockPost, operationId } from '../api/client'
 import { refreshReminders } from '../stores/reminders'
 import { notify } from '../composables/feedback'
 import { inventory } from '../stores/assistantPreferences'
 import { t } from '../i18n'
 
-type Stock = Pick<Item, 'id' | 'name' | 'quantity' | 'expiresOn' | 'roomId' | 'furnitureId'>
+type Stock = Pick<Item, 'version' | 'id' | 'name' | 'quantity' | 'expiresOn' | 'roomId' | 'furnitureId'>
 export type Entry = Partial<Omit<Stock, 'id'>>
 export interface Proposal {
+  operationId?: string
   before: Stock | null
   change: Partial<Stock> & {
     items?: Entry[]
@@ -39,10 +40,10 @@ function describe(item: Stock) {
     .join(' · ')
 }
 
-function prepare({ before, change }: Proposal, current?: Item) {
+function prepare({ before, change, operationId: key }: Proposal, current?: Item) {
   const keys: (keyof Stock)[] = ['id', 'name', 'quantity', 'expiresOn', 'roomId', 'furnitureId']
   const stale = () => new Error(t('库存已变化，请重新查询'))
-  if (before && (!current || keys.some((k) => (current[k] ?? null) !== (before[k] ?? null))))
+  if (before && (!current || (before.version != null && before.version !== current.version) || keys.some((k) => (current[k] ?? null) !== (before[k] ?? null))))
     throw stale()
   if (
     current &&
@@ -84,7 +85,8 @@ function prepare({ before, change }: Proposal, current?: Item) {
     return {
       text: lines.join('\n'),
       apply: async () => {
-        await request('/items/' + current.id + '/adjust', 'POST', {
+        await stockPost('/items/' + current.id + '/adjust', {
+          version: current.version,
           name: current.name,
           previousQuantity: current.quantity,
           previousExpiry: current.expiresOn,
@@ -92,13 +94,13 @@ function prepare({ before, change }: Proposal, current?: Item) {
           furnitureId: current.furnitureId,
           quantity,
           expiresOn,
-        })
+        }, key!)
         await load().catch(() => notify(t('库存已更新，请刷新列表。'), true))
       },
     }
   }
   if (change.action === 'delete' && current)
-    return { text: t('删除物品') + ' · ' + describe(current), apply: () => deleteItem(current.id) }
+    return { text: t('删除物品') + ' · ' + describe(current), apply: () => deleteItem(current.id, current.version) }
 
   const next: Item = current
     ? { ...current }
@@ -136,14 +138,14 @@ function prepare({ before, change }: Proposal, current?: Item) {
   const text = current
     ? t('编辑物品') + ' · ' + describe(current) + '\n→ ' + describe(next)
     : t('添加物品') + ' · ' + describe(next)
-  return { text, apply: () => saveItem(next) }
+  return { text, apply: () => saveItem(next, key) }
 }
 
 export function additions(proposal: Proposal): Entry[] {
   return proposal.change.items ?? [proposal.change]
 }
 
-export async function confirmStock(entries: Entry[]) {
+export async function confirmStock(entries: Entry[], key: string) {
   if (
     !entries.length ||
     entries.length > 30 ||
@@ -163,12 +165,13 @@ export async function confirmStock(entries: Entry[]) {
   await load()
   if (!inventory.value || preview().some((text, i) => text !== expected[i]))
     throw new Error(t('库存已变化，请重新查询'))
-  const saved = await request<Item[]>('/items/batch', 'POST', { items: entries })
+  const saved = await stockPost<Item[]>('/items/batch', { items: entries }, key)
   await refreshStock()
   return saved.map((item) => '- ' + describe(item)).join('\n')
 }
 
 export async function review(proposal: Proposal, confirmedText?: string) {
+  proposal.operationId ??= operationId()
   const change = proposal.change
   if (change.action === 'remind') {
     const text =

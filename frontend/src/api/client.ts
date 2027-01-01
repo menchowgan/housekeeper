@@ -1,6 +1,20 @@
 import { account, reloadHousehold, familyId, familyRole, pendingInvites, type FamilyRole } from '../stores/account'
 import { t } from '../i18n'
 
+// crypto.randomUUID is unavailable on plain HTTP LAN origins.
+export function operationId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 15) | 64
+  bytes[8] = (bytes[8] & 63) | 128
+  return Array.from(bytes, (b, i) =>
+    ([4, 6, 8, 10].includes(i) ? '-' : '') + b.toString(16).padStart(2, '0'),
+  ).join('')
+}
+
+export function stockPost<T = void>(path: string, data: object, key: string, owner?: number) {
+  return request<T>(path, 'POST', data, owner, undefined, undefined, key)
+}
+
 export async function request<T = void>(
   path: string,
   method = 'GET',
@@ -12,9 +26,11 @@ export async function request<T = void>(
     failure?: (stage: string, ms: number, status?: number) => void
   },
   signal?: AbortSignal,
+  operation?: string,
 ): Promise<T> {
   const initialRole = account.value?.role
   const headers = new Headers({ Accept: 'application/json' })
+  if (operation) headers.set('Idempotency-Key', operation)
   if (stream) {
     headers.set('Accept', 'application/x-ndjson, application/json')
     headers.set('X-Chat-Stream', 'true')
@@ -108,7 +124,7 @@ export async function request<T = void>(
       (path.startsWith('/assistant/prompts') || path.startsWith('/assistant/presets'))
     )
       throw new Error(t('提示词或服务商已变更，请复制草稿后刷新。'))
-    if (res.status === 409 && path.endsWith('/adjust')) throw new Error(t('库存已变化，请重新查询'))
+    if (res.status === 409 && path.startsWith('/items') && path !== '/items/batch') throw new Error(t('库存已变化，请重新查询'))
     if (res.status === 409 && path === '/assistant/chat')
       throw new Error(t('模型选择已变化，请刷新后重试'))
     if (res.status === 409 && path.startsWith('/plugins/')) throw new Error(t('插件设置已变更，请刷新后重试。'))

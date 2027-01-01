@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS items (
     name VARCHAR(100) NOT NULL,
     description VARCHAR(2000),
     image_url VARCHAR(2048),
+    version BIGINT NOT NULL DEFAULT 1,
     quantity INT NOT NULL DEFAULT 1 CHECK (quantity > 0),
     expires_on DATE,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -381,4 +382,15 @@ CREATE TABLE IF NOT EXISTS assistant_vision (
     model VARCHAR(128) NOT NULL,
     secret VARCHAR(2048),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS inventory_operations (
+    family_id BIGINT NOT NULL,
+    actor_id BIGINT NOT NULL,
+    operation_id VARCHAR(36) NOT NULL,
+    fingerprint CHAR(64) NOT NULL,
+    result_json MEDIUMTEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    PRIMARY KEY (family_id,actor_id,operation_id),
+    INDEX idx_operation_age (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

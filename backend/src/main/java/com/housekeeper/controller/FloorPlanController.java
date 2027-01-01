@@ -4,6 +4,7 @@ import com.housekeeper.dto.*;
 import com.housekeeper.model.FloorPlan;
 import com.housekeeper.model.Furniture;
 import com.housekeeper.services.FloorPlanService;
+import com.housekeeper.services.FloorPlanCache;
 import com.housekeeper.services.FloorPlanTransfer;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -18,8 +19,10 @@ public class FloorPlanController {
     private final FloorPlanService service;
 
     private final FloorPlanTransfer transfer;
+    private final FloorPlanCache cache;
 
-    public FloorPlanController(FloorPlanService service, FloorPlanTransfer transfer) {
+    public FloorPlanController(FloorPlanService service, FloorPlanTransfer transfer, FloorPlanCache cache) {
+        this.cache = cache;
         this.service = service;
         this.transfer = transfer;
     }
@@ -42,12 +45,12 @@ public class FloorPlanController {
 
     @GetMapping("/default")
     public ResponseEntity<FloorPlan> current() {
-        FloorPlan plan = service.current();
+        FloorPlan plan = cache.read(null);
         return plan == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(plan);
     }
 
     @GetMapping("/{id}")
-    public FloorPlan get(@PathVariable long id) { return service.get(id); }
+    public FloorPlan get(@PathVariable long id) { return cache.read(id); }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)

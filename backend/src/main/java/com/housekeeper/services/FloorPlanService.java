@@ -101,6 +101,7 @@ public class FloorPlanService {
     public void delete(long id, int version) {
         List<Long> ids = plans.lockIds(account.familyId());
         var finish=events.beforeRelocation(FamilyPlugin.Location.PLAN,List.of(id));
+        items.bumpPlan(account.familyId(),id);
         check(id, plans.delete(account.familyId(), id, version));
         finish.run();
         if (plans.defaultId(account.familyId()) == null) {
@@ -234,6 +235,7 @@ public class FloorPlanService {
         affected.addAll(moved);
         affected.addAll(emptied);
         var finish=events.beforeRelocation(FamilyPlugin.Location.FURNITURE,affected);
+        if(!affected.isEmpty()) items.bumpFurniture(account.familyId(),affected);
         if(!changed.isEmpty()) elements.updateFurniture(id,changed);
         if(!emptied.isEmpty()) items.emptyFurniture(emptied);
         if(!moved.isEmpty()) items.clearFurnitureRoom(moved);

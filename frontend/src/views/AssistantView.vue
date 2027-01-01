@@ -111,7 +111,7 @@ function resolveProposal(turn: Turn, confirm: boolean, stock?: Entry[]) {
     stopPlugins(true)
     if (confirm && turn.proposal.change.action === 'add') {
       if (!stock) return
-      turn.answer = (await confirmStock(stock)) + '\n' + t('已入库')
+      turn.answer = (await confirmStock(stock, turn.proposal.operationId!)) + '\n' + t('已入库')
     } else {
       if (confirm) await review(turn.proposal, turn.answer)
       turn.answer +=

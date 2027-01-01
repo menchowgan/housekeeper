@@ -74,7 +74,10 @@ async function run(task: () => Promise<void>) {
     if (token === generation) busy.value = false
   }
 }
+import { operationId, stockPost } from '../api/client'
+let batchKey = ''
 function start() {
+  batchKey = operationId()
   home = familyId.value
   owner = account.value?.id
   open.value = true
@@ -152,7 +155,7 @@ function confirm() {
         expiresOn: r.expiresOn,
         ...location(r.target),
       }))
-      await request('/items/batch', 'POST', { items }, owner)
+      await stockPost('/items/batch', { items }, batchKey, owner)
     } finally {
       saving.value = false
     }

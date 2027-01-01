@@ -17,8 +17,10 @@ public class RoomService {
     private final PluginEvents events;
     private final CurrentAccount account;
     private final RoomMapper mapper;
+    private final com.housekeeper.mappers.ItemMapper items;
 
-    public RoomService(CurrentAccount account, RoomMapper mapper, PluginEvents events) {
+    public RoomService(CurrentAccount account, RoomMapper mapper, PluginEvents events, com.housekeeper.mappers.ItemMapper items) {
+        this.items=items;
         this.events = events;
         this.account = account;
         this.mapper = mapper;
@@ -56,6 +58,8 @@ public class RoomService {
     public void deleteMany(java.util.Set<Long> ids) {
         var finish=events.beforeChange(ROOM_REMOVED, ids);
         // Roll back the whole batch if any record is missing or belongs to another account.
+        mapper.bumpBoundPlans(account.familyId(), ids);
+        items.bumpRooms(account.familyId(),ids);
         if (mapper.deleteMany(account.familyId(), ids) != ids.size()) throw new ResourceNotFoundException();
         finish.run();
         events.emit(ROOM_REMOVED, ids.size());
@@ -63,6 +67,8 @@ public class RoomService {
 
     public void deleteRoom(long id) {
         var finish=events.beforeChange(ROOM_REMOVED, List.of(id));
+        mapper.bumpBoundPlans(account.familyId(), java.util.Set.of(id));
+        items.bumpRooms(account.familyId(),java.util.Set.of(id));
         if (mapper.deleteRoom(account.familyId(), id) == 0) throw new ResourceNotFoundException();
         finish.run();
         events.emit(ROOM_REMOVED, 1);
