@@ -31,7 +31,14 @@ public class PluginEvents {
         this.account = account;
     }
 
+    public void locationsChanged() {
+        publisher.publishEvent(new StockStream.Change(account.familyId(),true));
+    }
+
     public void emit(PluginEvent.Kind kind, int count) {
+        if (count>0 && kind.topic==PluginEvent.Topic.STOCK)
+            publisher.publishEvent(new StockStream.Change(account.familyId(),false));
+        if (count>0 && kind.topic==PluginEvent.Topic.ROOMS) locationsChanged();
         if (count <= 0 || !account.memberOrAdmin()) return;
         try {
             publisher.publishEvent(new PluginEvent(account.id(), kind, count));

@@ -23,6 +23,10 @@ public class DatabaseUpgrade {
 
     @PostConstruct
     void upgrade() {
+        if (!hasColumn("families","stock_revision"))
+            db.execute("ALTER TABLE families ADD COLUMN stock_revision BIGINT NOT NULL DEFAULT 0");
+        if (!hasColumn("families","location_revision"))
+            db.execute("ALTER TABLE families ADD COLUMN location_revision BIGINT NOT NULL DEFAULT 0");
         if (!hasColumn("items","version"))
             db.execute("ALTER TABLE items ADD COLUMN version BIGINT NOT NULL DEFAULT 1");
         db.update("INSERT INTO families(id) SELECT u.id FROM users u LEFT JOIN families f ON f.id=u.id WHERE f.id IS NULL");

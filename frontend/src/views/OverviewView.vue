@@ -3,20 +3,23 @@ import { t, locale } from '../i18n'
 
 import { plans, type Plan } from '../api/floorPlan'
 import { notify } from '../composables/feedback'
-import { computed, ref, onMounted } from 'vue'
-import { overview, due, rooms, colors } from '../stores/house'
+import { computed, ref, watch } from 'vue'
+import { locationRevision, overview, due, rooms, colors } from '../stores/house'
 import InventoryPage from '../components/InventoryPage.vue'
 import ItemList from '../components/ItemList.vue'
 import FloorPlan from '../components/FloorPlan.vue'
 import AppIcon from '../components/AppIcon.vue'
 const layout = ref<Plan>()
-onMounted(async () => {
+watch(locationRevision, async (_, __, cleanup) => {
+  let active = true
+  cleanup(() => { active = false })
   try {
-    layout.value = await plans.current()
+    const plan = await plans.current()
+    if (active) layout.value = plan
   } catch (e) {
     notify((e as Error).message, true)
   }
-})
+}, { immediate: true })
 const date = computed(() =>
   new Date().toLocaleDateString(locale.value, {
     year: 'numeric',

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useStockStream } from './composables/useStockStream'
 import { account, resetSession, configure, settings } from './stores/session'
 import { request } from './api/client'
 import { notify } from './composables/feedback'
@@ -86,6 +87,7 @@ watch(
   },
   { immediate: true },
 )
+useStockStream()
 const router = useRouter(),
   route = useRoute()
 const transfer = ref('')

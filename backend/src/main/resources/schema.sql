@@ -323,6 +323,8 @@ CREATE TABLE IF NOT EXISTS user_profiles (
 
 -- Family IDs are immutable home keys, compatible with existing inventory owner_id.
 CREATE TABLE IF NOT EXISTS families (
+    stock_revision BIGINT NOT NULL DEFAULT 0,
+    location_revision BIGINT NOT NULL DEFAULT 0,
     id BIGINT PRIMARY KEY,
     name VARCHAR(48) NOT NULL DEFAULT '我的家',
     FOREIGN KEY (id) REFERENCES users(id) ON DELETE CASCADE

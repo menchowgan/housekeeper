@@ -7,7 +7,7 @@ import { ask, notify } from '../composables/feedback'
 import { geometryError } from '../composables/usePlanDrag'
 import { usePlanHistory } from '../composables/usePlanHistory'
 import { useSubmit } from '../composables/useSubmit'
-import { rooms, load } from '../stores/house'
+import { rooms, load, locationRevision } from '../stores/house'
 import { t } from '../i18n'
 import AppSelect from '../components/AppSelect.vue'
 import BaseDialog from '../components/BaseDialog.vue'
@@ -98,6 +98,9 @@ watch(current, (plan) => {
     })
 })
 onMounted(() => run(reload))
+watch(locationRevision, () => {
+  if (!draft.value && !busy.value && !form.value) void run(reload)
+})
 function select(id: number) {
   run(async () => {
     current.value = await plans.get(id)

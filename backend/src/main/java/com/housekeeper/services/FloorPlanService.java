@@ -88,6 +88,7 @@ public class FloorPlanService {
         GeneratedKey key = new GeneratedKey();
         plans.create(account.familyId(), input, key);
         if (first || Boolean.TRUE.equals(input.isDefault())) setDefault(key.id);
+        events.locationsChanged();
         return get(key.id);
     }
 
@@ -95,6 +96,7 @@ public class FloorPlanService {
         plans.lockIds(account.familyId());
         check(id, plans.update(account.familyId(), id, input));
         if (Boolean.TRUE.equals(input.isDefault())) setDefault(id);
+        events.locationsChanged();
         return get(id);
     }
 
@@ -104,6 +106,7 @@ public class FloorPlanService {
         items.bumpPlan(account.familyId(),id);
         check(id, plans.delete(account.familyId(), id, version));
         finish.run();
+        events.locationsChanged();
         if (plans.defaultId(account.familyId()) == null) {
             ids.stream().filter(other -> other != id).findFirst().ifPresent(other -> plans.makeDefault(account.familyId(), other));
         }
@@ -113,6 +116,7 @@ public class FloorPlanService {
         check(id, plans.save(account.familyId(), id, p));
         validate(p);
         replaceElements(id, p.elements());
+        events.locationsChanged();
         return get(id);
     }
 

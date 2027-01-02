@@ -236,3 +236,14 @@ Layout reads, saves and JSON transfers support optional `floorMaterial` on `ROOM
 ### Floor plan read cache
 
 GET /api/floor-plans/default and GET /api/floor-plans/{id} share a Redis entry per household, plan, version and default flag. Each read checks the current household and plan in SQL first. Saving a layout, editing metadata or deleting a bound room changes the version. An editor holding an older version must reload after a conflict. Deleted plans are immediately unreachable. Superseded keys expire after 15 minutes. Responses above 512 KiB skip caching. Redis outages bypass caching for 30 seconds. Set HK_PLAN_CACHE=false in the backend environment to disable. Use a separate Redis database per deployment and clear the plan cache before restoring an older database snapshot.
+
+### Live household inventory
+
+Open `GET /api/items/events` with a signed-in session and Accept `text/event-stream`. The server resolves household membership from the session. No household ID is accepted. Events carry no personal or inventory data.
+
+- `locations` starts every subscription. Reload rooms, furniture, inventory and visible layouts. It also signals changes to rooms and floor plans.
+- `stock` invalidates the overview and active inventory queries.
+- `heartbeat` keeps idle connections open approximately every 15 seconds.
+- `reset` closes an invalid subscription. Clear household state and reauthenticate before reconnecting.
+
+Streams rotate after 15 minutes. Reconnect by opening a new stream and loading a fresh snapshot. Intermediate notifications can merge. Inventory and location revision counters on families advance in the mutation transaction. Every 1.2 seconds each node checks committed revisions, membership and password versions in batches of up to 256 active connections. No subscribers means no polling. Proxies should respect X-Accel-Buffering: no and allow idle intervals longer than the heartbeat. Web clients close hidden tabs' streams and reconnect on visibility.

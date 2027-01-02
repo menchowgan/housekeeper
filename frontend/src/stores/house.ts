@@ -48,6 +48,7 @@ const empty = (): Overview => ({
   due: [],
 })
 export const overview = ref<Overview>(empty())
+export const locationRevision = ref(0)
 export const stockRevision = ref(0)
 export const due = computed(() => overview.value.due)
 export const days = (item: Item) => item.remainingDays ?? Infinity
@@ -59,13 +60,14 @@ export function clearOverview() {
   version++
   overview.value = empty()
 }
-export async function refreshStock() {
+export async function refreshStock(remote = false) {
   const token = ++version
   stockRevision.value++
   try {
     const data = await request<Overview>('/items/overview')
     if (token === version) overview.value = data
-  } catch {
+  } catch (error) {
+    if (remote) throw error
     if (token === version) notify(t('库存已更新，请刷新列表。'), true)
   }
 }

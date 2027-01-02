@@ -26,10 +26,20 @@ public class ItemController {
     private final StockQueries queries;
 
     private final InventoryOperations operations;
-    public ItemController(ItemService service, StockQueries queries, InventoryOperations operations) {
+    private final com.housekeeper.services.StockStream stream;
+    public ItemController(ItemService service, StockQueries queries, InventoryOperations operations,
+                          com.housekeeper.services.StockStream stream) {
+        this.stream=stream;
         this.operations=operations;
         this.queries=queries;
         this.service = service;
+    }
+
+    @GetMapping(value="/items/events",produces="text/event-stream")
+    public org.springframework.web.servlet.mvc.method.annotation.SseEmitter events(
+            jakarta.servlet.http.HttpSession session,jakarta.servlet.http.HttpServletResponse response) {
+        response.setHeader("X-Accel-Buffering","no");
+        return stream.subscribe(session);
     }
 
     @GetMapping("/items/overview")

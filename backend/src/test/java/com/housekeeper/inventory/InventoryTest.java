@@ -372,6 +372,39 @@ class InventoryTest {
                 HttpResponse.BodyHandlers.ofString()).thenApply(HttpResponse::statusCode);
     }
 
+    @Test void sharedStockStream() throws Exception {
+        String guest="{\"username\":\"stream-guest\",\"password\":\"test-pass\"}";
+        long member=request("POST","auth/register",guest,201).path("id").asLong();
+        request("POST","auth/register","{\"username\":\"stream-owner\",\"password\":\"test-pass\"}",201);
+        request("POST","family/invitations","{\"username\":\"stream-guest\",\"role\":\"GUEST\"}",204);
+        String invite=request("GET","family","",200).path("sent").get(0).path("id").asString();
+        String base="http://localhost:"+port+"/api/";
+        var reader=HttpClient.newBuilder().cookieHandler(new java.net.CookieManager(null,java.net.CookiePolicy.ACCEPT_ALL)).build();
+        var stream=HttpRequest.newBuilder(URI.create(base+"items/events")).header("Accept","text/event-stream").build();
+        assertEquals(401,reader.send(stream,HttpResponse.BodyHandlers.discarding()).statusCode());
+        var login=HttpRequest.newBuilder(URI.create(base+"auth/login")).header("Content-Type","application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(guest)).build();
+        assertEquals(200,reader.send(login,HttpResponse.BodyHandlers.discarding()).statusCode());
+        var accept=HttpRequest.newBuilder(URI.create(base+"family/invitations/"+invite+"/accept"))
+                .POST(HttpRequest.BodyPublishers.noBody()).build();
+        assertEquals(204,reader.send(accept,HttpResponse.BodyHandlers.discarding()).statusCode());
+        var response=reader.sendAsync(stream,HttpResponse.BodyHandlers.ofLines()).get(10,java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals(200,response.statusCode());
+        try(var lines=response.body()) {
+            var events=lines.filter(l->l.startsWith("event:")).iterator();
+            java.util.function.Supplier<String> next=()->java.util.concurrent.CompletableFuture.supplyAsync(events::next)
+                    .orTimeout(8,java.util.concurrent.TimeUnit.SECONDS).join();
+            assertEquals("event:locations",next.get());
+            request("POST","items","{\"name\":\"Milk\"}",201);
+            assertEquals("event:stock",next.get());
+            request("POST","rooms","{\"name\":\"Hall\"}",201);
+            assertEquals("event:locations",next.get());
+            request("DELETE","family/members/"+member,"",204);
+            request("POST","items","{\"name\":\"Tea\"}",201);
+            assertEquals("event:reset",next.get());
+        }
+    }
+
     @Test void concurrentInventory() throws Exception {
         request("POST","auth/register","{\"username\":\"concurrent-stock\",\"password\":\"test-pass\"}",201);
         String key=java.util.UUID.randomUUID().toString();
