@@ -39,11 +39,19 @@ public class PluginRegistry {
         independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         for (ServerPlugin p:plugins) {
             if (p.options().size()>32 || p.options().keySet().stream().anyMatch(key->!key.matches("[a-zA-Z][a-zA-Z0-9]{0,47}"))
-                    || !p.id().matches("[a-z][a-z0-9-]{0,47}") || (p.topics().isEmpty() && !(p instanceof ServerPlugin.Tool))
-                    || p.permissions().isEmpty() || (!(p instanceof Tool) && !p.permissions().contains(Permission.EVENT_COUNTS))
+                    || !p.id().matches("[a-z][a-z0-9-]{0,47}") || (p.topics().isEmpty() && !(p instanceof OnDemand))
+                    || p.permissions().isEmpty() || (!(p instanceof OnDemand) && !p.permissions().contains(Permission.EVENT_COUNTS))
                     || registered.putIfAbsent(p.id(),p)!=null)
                 throw new IllegalStateException("Invalid or duplicate plugin: "+p.id());
         }
+    }
+
+    ServerPlugin.InventoryPrompt matchingPrompt(long owner,String question) {
+        for (var plugin:registered.values()) {
+            if (plugin instanceof InventoryPrompt p && p.matches(question) && load(owner).get(p.id()).enabled())
+                return p;
+        }
+        return null;
     }
 
     private ServerPlugin plugin(String id) {
@@ -141,7 +149,7 @@ public class PluginRegistry {
     public void configure(long owner,String id,boolean enabled,Set<Topic> topics,Set<Permission> grants,
                           Map<String,JsonNode> options,Long revision) {
         var p=plugin(id);
-        if (!p.topics().containsAll(topics) || (topics.isEmpty() && !(p instanceof Tool)))
+        if (!p.topics().containsAll(topics) || (topics.isEmpty() && !(p instanceof OnDemand)))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         // Serialize first-time setup too, when there is no settings row yet.
         if(db.queryForList("""

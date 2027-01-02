@@ -74,6 +74,7 @@ function refresh() {
 }
 onMounted(refresh)
 function title(p: ServerPlugin) {
+  if (p.id === 'recipes') return t('AI 菜品推荐')
   return p.id === 'activity' ? t('家庭动态') : p.id === 'space' ? t('空间工具集') : p.name
 }
 const consent = ref<{ name: string; permissions: string[]; allow: () => void }>()
@@ -216,9 +217,12 @@ function clear(id: string) {
                 ? t(
                     '允许访问库存时，AI 可查询物品位置、分区、家具和临期分布，并在平面图上定位。只读，不修改布局。',
                   )
-                : p.description
+                : p.id === 'recipes'
+                  ? t('开启库存访问后，根据冰箱分区或家具里的食材推荐下一餐，优先使用临期食材，不修改库存。')
+                  : p.description
           }}
         </p>
+        <small v-if="p.id === 'recipes'" class="muted">{{ t('试试问 AI「根据冰箱库存推荐菜谱」') }}</small>
         <small v-if="p.id === 'space'" class="muted">{{ t('试试问 AI「牛奶在哪里？」') }}</small>
         <div v-if="p.permissions?.length" class="permissions">
           <div>

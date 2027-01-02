@@ -715,6 +715,42 @@ class AssistantTest {
         assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM assistant_turns WHERE session_id=?",Integer.class,id));
     }
 
+    @Test void recipePlugin() throws Exception {
+        long owner=registerMember(first.replace("alice","cooktest")).path("id").asLong();
+        call("PUT","assistant/settings",config,200);
+        String on="{\"enabled\":true,\"topics\":[],\"grants\":[\"INVENTORY_READ\"]}";
+        call("PUT","plugins/recipes","{\"enabled\":true,\"topics\":[]}",400);
+        call("PUT","plugins/recipes",on,204);
+        long room=call("POST","rooms","{\"name\":\"冰箱冷藏室\"}",201).path("id").asLong();
+        call("POST","items","{\"name\":\"FreshEgg\",\"roomId\":"+room+"}",201);
+        call("POST","items","{\"name\":\"OldEgg\",\"roomId\":"+room+",\"expiresOn\":\"2000-01-01\"}",201);
+        call("POST","items","{\"name\":\"OtherShelf\"}",201);
+        db.update("INSERT INTO floor_plans(owner_id,name) VALUES(?,'Home')",owner);
+        db.update("""
+            INSERT INTO floor_plan_elements(floor_plan_id,element_type,label,x,y,width,height,fill_color,border_color,z_index)
+            SELECT id,'FURNITURE','Fridge',0,0,120,90,'#ffffff','#eeeeee',1 FROM floor_plans WHERE owner_id=?
+            """,owner);
+        db.update("INSERT INTO items(owner_id,name) VALUES(?,'FreshCarrot')",owner);
+        db.update("""
+            INSERT INTO furniture_items(item_id,furniture_id)
+            SELECT i.id,e.id FROM items i JOIN floor_plans p ON p.owner_id=i.owner_id
+            JOIN floor_plan_elements e ON e.floor_plan_id=p.id WHERE i.owner_id=? AND i.name='FreshCarrot'
+            """,owner);
+        for(String q:java.util.List.of("帮我推荐菜谱","请根据冰箱库存推荐菜谱，想吃清淡的")) {
+            call("POST","assistant/chat",chat.replace("牛奶在哪",q),200);
+            String data=sent.get().path("messages").toString();
+            assertTrue(data.contains("FreshEgg") && data.contains("FreshCarrot"));
+            assertFalse(data.contains("OldEgg") || data.contains("OtherShelf"));
+            assertFalse(sent.get().has("tools"));
+        }
+        String ask=chat.replace("牛奶在哪","帮我推荐菜谱");
+        call("POST","assistant/chat",ask.replace("true","false"),200);
+        assertFalse(sent.get().toString().contains("FreshEgg"));
+        call("PUT","plugins/recipes",on.replace("true","false"),204);
+        call("POST","assistant/chat",ask,200);
+        assertFalse(sent.get().toString().contains("FreshEgg"));
+    }
+
     @Test void spacePlugin() throws Exception {
         long owner=registerMember(first.replace("alice","spatial")).path("id").asLong();
         call("PUT","assistant/settings",config,200);

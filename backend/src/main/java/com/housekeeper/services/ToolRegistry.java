@@ -76,6 +76,14 @@ public class ToolRegistry {
                 .map(Binding::definition).toList();
     }
 
+    ServerPlugin.InventoryPrompt.Context inventoryPrompt(long actor,com.housekeeper.dto.ChatInput input) {
+        if (!Boolean.TRUE.equals(input.inventory())) return null;
+        var plugin=plugins.matchingPrompt(actor,input.question());
+        if (plugin==null) return null;
+        if (input.scope()!=null) scopePrompt(actor,input.scope(),definitions(actor,true));
+        return plugin.prompt(inventoryKey(actor),input.scope(),json);
+    }
+
     String instructions(List<Object> definitions) {
         var result=new StringBuilder();
         for(var plugin:extensions) {

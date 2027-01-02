@@ -1241,6 +1241,13 @@ export const messages = {
   默认临期天数: { en: 'Default expiry window (days)', fr: 'Délai par défaut (jours)' },
   每次查询的地图结果上限: { en: 'Map results per query', fr: 'Résultats sur le plan par requête' },
   '插件设置已变更，请刷新后重试。': { en: 'Plugin settings changed. Refresh and try again.', fr: 'Les réglages ont changé. Actualisez et réessayez.' },
+  'AI 菜品推荐': { en: 'AI meal suggestions', fr: 'Suggestions de repas par IA' },
+  帮我推荐菜谱: { en: 'Suggest a meal from my fridge', fr: 'Propose un repas avec mon frigo' },
+  '开启库存访问后，根据冰箱分区或家具里的食材推荐下一餐，优先使用临期食材，不修改库存。': {
+    en: 'With inventory access on, suggest a meal from fridge rooms and furniture. Prioritize food due soon. No inventory changes.',
+    fr: 'Avec accès au stock, suggère un repas à partir du réfrigérateur en privilégiant les dates proches. Le stock reste inchangé.',
+  },
+  '试试问 AI「根据冰箱库存推荐菜谱」': { en: 'Try “Suggest a meal from my fridge”', fr: 'Essayez « Propose un repas avec mon frigo »' },
   空间工具集: { en: 'Spatial tools', fr: 'Outils de localisation' },
   '允许访问库存时，AI 可查询物品位置、分区、家具和临期分布，并在平面图上定位。只读，不修改布局。': {
     en: 'With inventory access, AI can locate items, rooms, furniture and expiring stock on floor plans. Read-only.',

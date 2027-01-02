@@ -155,7 +155,7 @@ public class AssistantService {
         var audit=new ChatAudit(json,input);
         var tokens=new TokenBudget(active.model(),config.maxContext(),tools.definitions(id,inventory),policy,json);
         // Empty history and no summary: never call the chat service or persist a conversation.
-        messages(id,provider,config,input,audit,null,null,null,tokens,active.model());
+        messages(id,provider,config,input,audit,null,null,null,tokens,active.model(),null);
         return audit.testResult();
     }
 
@@ -267,21 +267,23 @@ public class AssistantService {
         return audit.testResult();
     }
 
-    private Context messages(long id, String provider, ModelConfig c, ChatInput input, ChatAudit audit, String summaryModel, Provider endpoint, String key, TokenBudget tokens,String model) {
+    private Context messages(long id, String provider, ModelConfig c, ChatInput input, ChatAudit audit, String summaryModel, Provider endpoint, String key, TokenBudget tokens,String model,ServerPlugin.InventoryPrompt.Context inventoryPrompt) {
         var preset=library.resolve(id,provider,input.sessionId());
         boolean inventory=Boolean.TRUE.equals(input.inventory());
         var runtime=new PromptEngine.Input(id,provider,input.sessionId(),model,input.question(),
                 inventory,Boolean.TRUE.equals(input.memory()),Boolean.TRUE.equals(input.regenerate()));
         var rendered=engine.render(preset,runtime,"chat",audit==null?null:tokens);
-        String prompt=systemPrompt(rendered.text(),inventory,tokens);
-        prompt+=tools.scopePrompt(id,input.scope(),tokens.definitions);
+        String prompt=inventoryPrompt==null
+                ? systemPrompt(rendered.text(),inventory,tokens)+tools.scopePrompt(id,input.scope(),tokens.definitions)
+                : rendered.text()+"\n"+inventoryPrompt.instructions();
         if(audit!=null) {
             audit.put("preset",preset.name());
             audit.put("promptParts",rendered.parts());
         }
         var messages = new LinkedList<Map<String,String>>();
-        messages.add(message("user", input.question()));
-        int budget=tokens.available()-tokens.message(prompt)-tokens.message(input.question());
+        String question=inventoryPrompt==null ? input.question() : input.question()+"\n"+inventoryPrompt.data();
+        messages.add(message("user", question));
+        int budget=tokens.available()-tokens.message(prompt)-tokens.message(question);
         if (budget < 0) throw new ContextOverflow();
         ChatMemory.Recall recall = null;
         int memoryBytes=0, used=0;
@@ -418,12 +420,13 @@ public class AssistantService {
         var routes=tasks.get(id,active.provider());
         String summaryModel=routes.summaryOr(active.model());
         catalog.require(active.provider(),summaryModel);
-        var tokens=new TokenBudget(active.model(),c.maxContext(),tools.definitions(id,Boolean.TRUE.equals(input.inventory())),policy(id,active.provider()),json);
-        var context = messages(id,active.provider(),c,input,audit,summaryModel,provider,key,tokens,active.model());
+        var inventoryPrompt=tools.inventoryPrompt(id,input);
+        boolean enabled=Boolean.TRUE.equals(input.inventory()) && inventoryPrompt==null;
+        var tokens=new TokenBudget(active.model(),c.maxContext(),tools.definitions(id,enabled),policy(id,active.provider()),json);
+        var context = messages(id,active.provider(),c,input,audit,summaryModel,provider,key,tokens,active.model(),inventoryPrompt);
         var conversation = new ArrayList<Object>(context.messages());
         int kept=context.historyCount();
         payload.put("messages", conversation);
-        boolean enabled = Boolean.TRUE.equals(input.inventory());
         if (enabled) payload.put("tools", tokens.definitions);
         var locations=new LinkedHashSet<Object>();
 

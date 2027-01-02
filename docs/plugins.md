@@ -76,3 +76,11 @@ Open **Settings → Family sharing → Household audit log**. The same panel is 
 Logging starts when enabled. Disabling pauses collection and retains history. Leaving the household does not remove an actor's entries. There is no automatic retention limit. Include both family_audit and family_audit_enabled in database backups.
 
 Spring registers FamilyAuditPlugin as a FamilyPlugin. PluginEvents dispatches household callbacks inside the inventory transaction, including writes by ordinary members. Invoke added after assigning generated IDs, or obtain a completion callback before a change and run it after the write. Rollback also reverts the audit rows. Imports log created objects only. Deleting a room or changing a furniture assignment can also produce movement entries. The plugin writes one row per affected object in groups of up to 200. Descriptions, images and chat text are excluded. A change solely to excluded fields can show identical snapshots. The personal plugin queue does not receive these snapshots.
+
+## AI meal suggestions
+
+Enable **Settings → Plugins → AI meal suggestions** and grant inventory read access. Turn on inventory access for the assistant. In a new unscoped chat, click **Suggest a meal from my fridge** to send immediately. Chinese prompts containing “根据冰箱库存推荐菜谱” or “帮我推荐菜谱” also trigger the plugin.
+
+The server checks the active household and any selected location, then reads up to 30 positive-quantity records from fridge or freezer rooms and furniture in one query. Names should include a recognizable term such as 冰箱, 冷藏, 冷冻, Fridge or Frigo. Expired records are skipped using the Shanghai date. Earlier expiry dates come first. Records with no date come last. Check freshness yourself.
+
+The selected chat model receives names, quantities and expiry dates as untrusted data. The plugin asks for one meal, steps, preparation time and any missing extras. It exposes no stock mutation tools for that turn. The plugin is off by default.

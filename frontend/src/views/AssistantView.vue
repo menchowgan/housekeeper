@@ -541,6 +541,26 @@ function cancelPending() {
 }
 watch(inventory, cancelPending)
 
+const recipesEnabled = ref(false)
+watch([inventory, configuring], async ([allowed, editing], _, cleanup) => {
+  recipesEnabled.value = false
+  if (!allowed || editing) return
+  let active = true
+  cleanup(() => { active = false })
+  try {
+    const plugins = await request<{ id: string; enabled: boolean }[]>('/plugins')
+    if (active) recipesEnabled.value = plugins.some(p => p.id === 'recipes' && p.enabled)
+  } catch {
+    // Optional suggestions must not block normal chat.
+  }
+}, { immediate: true })
+
+function suggestMeal() {
+  if (!inventory.value || !recipesEnabled.value || draft.value.trim() || busy.value || dictating.value || inCall.value) return
+  draft.value = t('帮我推荐菜谱')
+  void send()
+}
+
 async function send(replace = false) {
   const last = turns.value[turns.value.length - 1]
   if (replace && (!last || last.proposal || draft.value.trim())) return
@@ -822,6 +842,11 @@ async function send(replace = false) {
             </button>
             <div v-else class="quick">
               <button
+                v-if="recipesEnabled && inventory && !scope"
+                :disabled="inCall || busy || dictating || !!draft.trim()"
+                @click="suggestMeal"
+              >{{ t('帮我推荐菜谱') }}</button>
+              <button
                 v-for="label in scope && inventory ? [t('这里有哪些物品？'), t('未来七天有哪些物品到期？'), t('帮我检查需要补货的物品')] : inventory
                   ? [t('未来七天有哪些物品到期？'), t('帮我检查需要补货的物品')]
                   : [t('帮我制定一周清洁计划'), t('厨房收纳有哪些技巧？')]"
@@ -875,28 +900,39 @@ async function send(replace = false) {
                 <template v-for="plugin in activePlugins" :key="plugin.id">
                   <button
                     v-if="plugin.action && plugin.onAction"
+                    :class="{ 'reply-icon': plugin.id === 'speech' }"
+                    :aria-label="t(plugin.action(index))"
                     :disabled="inCall || generating || dictating"
                     @click="plugin.onAction(turn.answer, index)"
                   >
-                    {{ t(plugin.action(index)) }}
+                    <AppIcon v-if="plugin.id === 'speech'" :name="plugin.action(index) === '停止朗读' ? 'stop' : 'speaker'" :size="18" />
+                    <template v-else>{{ t(plugin.action(index)) }}</template>
                   </button>
                 </template>
                 <template v-if="turn.proposal?.change.action !== 'add'">
-                  <button @click="copyReply(turn)">
-                    {{ copied === turn ? t('已复制') : t('复制回复') }}
+                  <button
+                    class="reply-icon"
+                    :aria-label="copied === turn ? t('已复制') : t('复制回复')"
+                    @click="copyReply(turn)"
+                  >
+                    <AppIcon :name="copied === turn ? 'check' : 'copy'" :size="18" />
                   </button>
                   <template v-if="index === turns.length - 1 && !turn.proposal">
                     <button
                       :disabled="inCall || busy || dictating || !!draft.trim()"
+                      class="reply-icon"
+                      :aria-label="t('编辑后追问')"
                       @click="fill(turn.question)"
                     >
-                      {{ t('编辑后追问') }}
+                      <AppIcon name="edit" :size="18" />
                     </button>
                     <button
                       :disabled="inCall || busy || dictating || !!draft.trim()"
+                      class="reply-icon"
+                      :aria-label="t('重新生成')"
                       @click="send(true)"
                     >
-                      {{ t('重新生成') }}
+                      <AppIcon name="reload" :size="18" />
                     </button>
                   </template>
                 </template>
@@ -1407,6 +1443,51 @@ async function send(replace = false) {
   background: var(--tint);
   color: var(--blue);
   border-radius: 16px;
+}
+.reply-actions button.reply-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 10px;
+  overflow: visible;
+}
+.reply-icon:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+.reply-icon::after {
+  content: attr(aria-label);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 9px;
+  border-radius: 7px;
+  color: white;
+  background: #25334b;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity .14s;
+}
+.reply-icon:first-child::after {
+  left: 0;
+  transform: none;
+}
+.reply-icon:focus-visible::after {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .reply-icon:hover::after { opacity: 1; }
+}
+@media (pointer: coarse) {
+  .reply-actions button.reply-icon { width: 44px; height: 44px; }
 }
 .jump {
   position: absolute;

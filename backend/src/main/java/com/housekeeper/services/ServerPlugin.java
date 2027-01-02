@@ -22,15 +22,24 @@ public interface ServerPlugin {
     default void onConfigure(long owner,State previous,State next) {}
 
     // Request-driven tools do not subscribe to asynchronous events.
-    interface Tool extends ServerPlugin {
+    interface OnDemand extends ServerPlugin {
         @Override Set<Permission> permissions();
+        default Set<PluginEvent.Topic> topics() { return Set.of(); }
+        default void handle(PluginEvent event) { throw new UnsupportedOperationException(); }
+    }
+
+    interface InventoryPrompt extends OnDemand {
+        boolean matches(String question);
+        record Context(String instructions,String data) {}
+        Context prompt(long family, com.housekeeper.dto.ChatInput.Scope scope, tools.jackson.databind.ObjectMapper json);
+    }
+
+    interface Tool extends OnDemand {
         java.util.List<Object> definitions();
         ToolRegistry.Result execute(String name,String arguments,ToolRegistry.Context context);
         default String instructions() { return ""; }
         default boolean handlesScope() { return false; }
         default String scopePrompt(long owner,com.housekeeper.dto.ChatInput.Scope scope,tools.jackson.databind.ObjectMapper json) { return null; }
-        default Set<PluginEvent.Topic> topics() { return Set.of(); }
-        default void handle(PluginEvent event) { throw new UnsupportedOperationException(); }
     }
     String id();
     String version();
