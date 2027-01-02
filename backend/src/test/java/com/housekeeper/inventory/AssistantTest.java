@@ -228,7 +228,7 @@ class AssistantTest {
     }
 
     private static final String first = """
-        {"username":"alice","password":"test-pass","role":"ADMIN"}
+        {"username":"alice","password":"Test-pass1","role":"ADMIN"}
         """;
     private static final String config = """
         {"key":"test-secret","context":2048,"rounds":1,"temperature":0.4}
@@ -807,7 +807,7 @@ class AssistantTest {
         assertNotEquals("test-secret",db.queryForObject("SELECT api_key FROM user_ai_profiles WHERE user_id=?",String.class,user.get("id").asLong()));
         call("POST","auth/logout","{}",204);
         call("GET","auth/me","",401);
-        call("POST","auth/login",first.replace("test-pass","wrong-password"),401);
+        call("POST","auth/login",first.replace("Test-pass1","wrong-password"),401);
         registerMember(first.replace("alice","bob"));
         assertFalse(call("GET","assistant/settings","",200).get("hasKey").asBoolean());
         call("POST","auth/login",first,200);

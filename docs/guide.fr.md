@@ -14,7 +14,7 @@ Ouvrez Paramètres → Profil ou sélectionnez votre photo. Choisissez une image
 
 ## Premiers pas
 
-Ouvrez l’adresse fournie par votre administrateur. Connectez-vous ou choisissez **Inscription**. Chaque compte possède son propre inventaire, ses plans et ses réglages IA. La barre supérieure permet de changer de langue et de thème. La **Vue d’ensemble** présente le stock, les derniers ajouts et les échéances. Vous pouvez gérer votre inventaire sans configurer l’IA.
+Ouvrez l’adresse fournie par votre administrateur. Connectez-vous ou choisissez **Inscription**. Les identifiants sont uniques et ne distinguent pas la casse. Un nouveau mot de passe doit contenir 8 à 128 caractères, dont une majuscule, une minuscule, un chiffre et un caractère spécial. Chaque compte possède son propre inventaire, ses plans et ses réglages IA. La barre supérieure permet de changer de langue et de thème. La **Vue d’ensemble** présente le stock, les derniers ajouts et les échéances. Vous pouvez gérer votre inventaire sans configurer l’IA.
 
 ### Ranger deux briques de lait au réfrigérateur
 

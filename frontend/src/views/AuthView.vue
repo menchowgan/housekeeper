@@ -5,6 +5,8 @@ import { pages } from '../router'
 import { settingsPath, settingsTabs } from '../router/settings'
 import { useRouter, useRoute } from 'vue-router'
 import { authenticate } from '../stores/session'
+import { request } from '../api/client'
+import { passwordHint, strongPassword } from '../composables/password'
 import { useSubmit } from '../composables/useSubmit'
 import { t } from '../i18n'
 
@@ -16,6 +18,18 @@ const username = ref(''),
 const { busy, error, run } = useSubmit()
 const changing = ref(false)
 const changed = ref(false)
+const usernameStatus = ref('')
+async function checkUsername() {
+  usernameStatus.value = ''
+  if (!registering.value) return true
+  const name = username.value.trim()
+  if (!name) return false
+  const result = await request<{ available: boolean }>(
+    '/auth/username?username=' + encodeURIComponent(name),
+  )
+  usernameStatus.value = result.available ? t('用户名可用') : t('用户名已被使用')
+  return result.available
+}
 function passwordChanged(name: string) {
   username.value = name
   changing.value = false
@@ -24,6 +38,8 @@ function passwordChanged(name: string) {
 }
 async function submit() {
   changed.value = false
+  if (registering.value && !strongPassword(password.value)) throw new Error(t(passwordHint))
+  if (registering.value && !(await checkUsername())) throw new Error(t('用户名已被使用'))
   await authenticate(registering.value, username.value.trim(), password.value)
   password.value = ''
   const next = route.query.next
@@ -43,8 +59,16 @@ async function submit() {
     <form @submit.prevent="run(submit)">
       <label>
         {{ t('用户名') }}
-        <input v-model="username" required maxlength="64" autocomplete="username" />
+        <input
+          v-model="username"
+          required
+          maxlength="64"
+          autocomplete="username"
+          @blur="registering && checkUsername().catch(() => {})"
+          @input="usernameStatus = ''"
+        />
       </label>
+      <p v-if="registering && usernameStatus" class="muted" role="status">{{ usernameStatus }}</p>
       <label>
         {{ t('密码') }}
         <input
@@ -53,10 +77,11 @@ async function submit() {
           required
           :minlength="registering ? 8 : 1"
           maxlength="128"
-          :placeholder="registering ? t('8 至 128 个字符') : t('密码')"
+          :placeholder="registering ? t(passwordHint) : t('密码')"
           :autocomplete="registering ? 'new-password' : 'current-password'"
         />
       </label>
+      <p v-if="registering" class="muted">{{ t(passwordHint) }}</p>
       <p role="alert" v-if="error">{{ error }}</p>
       <button class="primary" :disabled="busy || !username.trim()">
         {{ busy ? t('加载中') : registering ? t('注册') : t('登录') }}

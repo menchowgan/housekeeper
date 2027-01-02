@@ -14,7 +14,7 @@ Open Settings → Profile or select your picture in the header. Pick a JPG, PNG 
 
 ## Getting started
 
-Open the address supplied by your administrator. Sign in or choose **Register**. Each account has its own inventory, floor plans and AI settings. Use the top bar to change the language or theme. **Overview** shows stock totals, recent additions and expiry alerts. You can manage inventory without configuring AI.
+Open the address supplied by your administrator. Sign in or choose **Register**. Usernames are unique and case-insensitive. A new password must be 8 to 128 characters and include an uppercase letter, a lowercase letter, a number and a special character. Each account has its own inventory, floor plans and AI settings. Use the top bar to change the language or theme. **Overview** shows stock totals, recent additions and expiry alerts. You can manage inventory without configuring AI.
 
 ### Put two cartons of milk in the fridge
 

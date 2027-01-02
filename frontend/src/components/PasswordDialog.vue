@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { request } from '../api/client'
+import { passwordHint, strongPassword } from '../composables/password'
 import { useSubmit } from '../composables/useSubmit'
 import { t } from '../i18n'
 import { account } from '../stores/account'
@@ -18,7 +19,7 @@ const confirmation = ref('')
 const { busy, error, run } = useSubmit()
 
 async function submit() {
-  if (!newPassword.value.trim()) throw new Error(t('请检查填写内容'))
+  if (!strongPassword(newPassword.value)) throw new Error(t(passwordHint))
   if (newPassword.value !== confirmation.value) throw new Error(t('两次输入的新密码不一致'))
   if (recovering) {
     await request('/auth/recover', 'PUT', {
@@ -70,10 +71,11 @@ async function submit() {
           required
           minlength="8"
           maxlength="128"
-          :placeholder="t('8 至 128 个字符')"
+          :placeholder="t(passwordHint)"
           :disabled="busy"
         />
       </label>
+      <p class="muted">{{ t(passwordHint) }}</p>
       <label>
         {{ t('确认新密码') }}
         <input

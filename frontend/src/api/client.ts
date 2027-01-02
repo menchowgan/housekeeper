@@ -90,6 +90,8 @@ export async function request<T = void>(
       throw new Error(t('用户名或找回码有误，或找回码已失效'))
     if (res.status === 400 && path === '/auth/password')
       throw new Error(t('请检查当前密码和新密码'))
+    if (res.status === 400 && path === '/auth/register')
+      throw new Error(t('密码须为 8 至 128 个字符，并包含大写字母、小写字母、数字和特殊字符'))
     if (path === '/assistant/chat' && res.status === 412)
       throw new Error(t('当前范围已失效，请解除范围或重新从平面图选择。'))
     if (path.startsWith('/assistant/photo/')) {

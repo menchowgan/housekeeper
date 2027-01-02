@@ -1,5 +1,6 @@
 package com.housekeeper.services;
 
+import com.housekeeper.dto.PasswordPolicy;
 import com.housekeeper.dto.UserInput;
 import com.housekeeper.mappers.GeneratedKey;
 import com.housekeeper.mappers.UserMapper;
@@ -28,6 +29,12 @@ public class UserService {
         return user != null && passwords.matches(password, users.hash(user.id())) ? user : null;
     }
 
+    public boolean available(String name) {
+        String username = name == null ? "" : name.strip();
+        return !username.isEmpty() && username.length() <= 64
+                && !"admin".equalsIgnoreCase(username) && users.taken(username) == 0;
+    }
+
     private String digest(String code) {
         try {
             return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
@@ -51,16 +58,20 @@ public class UserService {
     }
 
     public void recover(String name, String code, String password) {
+        requireStrong(password);
         String hash = passwords.encode(password);
         if (users.recover(name.strip(), digest(code), System.currentTimeMillis(), hash) != 1)
             throw new InvalidPassword();
     }
+
+    public static class UsernameTaken extends RuntimeException {}
 
     public static class InvalidPassword extends RuntimeException {}
 
     @Transactional
     public void changePassword(long id, String current, String replacement) {
         String hash = users.hash(id);
+        requireStrong(replacement);
         if (hash == null || current.equals(replacement) || !passwords.matches(current, hash)
                 || users.changePassword(id, hash, passwords.encode(replacement)) != 1)
             throw new InvalidPassword();
@@ -83,6 +94,8 @@ public class UserService {
 
     @Transactional
     public User create(UserInput input) {
+        requireStrong(input.password());
+        if (users.taken(input.username()) > 0) throw new UsernameTaken();
         var key = new GeneratedKey();
         users.insert(input, passwords.encode(input.password()), key);
         users.createRole(key.id);
@@ -94,6 +107,8 @@ public class UserService {
 
     @Transactional
     public User update(long id, UserInput input) {
+        if (input.password() != null) requireStrong(input.password());
+        if (users.takenByOther(input.username(), id) > 0) throw new UsernameTaken();
         users.update(id, input, input.password() == null ? null : passwords.encode(input.password()));
         if (input.role() != null) users.setRole(id, input.role());
         return find(id);
@@ -109,6 +124,10 @@ public class UserService {
     }
 
     public static class ProtectedAccount extends RuntimeException {}
+
+    private static void requireStrong(String password) {
+        if (!PasswordPolicy.accepts(password)) throw new InvalidPassword();
+    }
 
     @Transactional
     public void delete(long id) {

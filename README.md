@@ -45,7 +45,7 @@ For hands-free chat, configure **Settings → Model settings**, then enable **Pl
 ## Family sharing
 
 1. Each person registers an account on the same Housekeeper instance.
-2. An owner or household manager opens **Settings → Family sharing**, enters the exact username, selects **Find user**, chooses a role and sends the invitation.
+2. An owner or household manager opens **Settings → Family sharing**, enters the username, selects **Find user**, chooses a role and sends the invitation. Matching ignores letter case.
 3. The recipient opens **Received invitations** from the account menu and selects **Join household** within seven days. Sharing starts on acceptance. The sender can revoke a pending invitation.
 
 | Household role | Permissions |

@@ -21,7 +21,7 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
     "HK_VECTOR_URL=",
     "spring.datasource.url=jdbc:h2:mem:inventory;MODE=MySQL;DB_CLOSE_DELAY=-1",
-    "HK_INITIAL_ADMIN_PASSWORD=admin", "USER_ADMIN_TOKEN=test-admin", "spring.sql.init.mode=always"
+    "HK_INITIAL_ADMIN_PASSWORD=Admin#123", "USER_ADMIN_TOKEN=test-admin", "spring.sql.init.mode=always"
 })
 @Import(InventoryTest.PluginFixtures.class)
 class InventoryTest {
@@ -66,7 +66,7 @@ class InventoryTest {
         return json.readTree(response.body());
     }
 
-    private static final String admin = "{\"username\":\"admin\",\"password\":\"admin\"}";
+    private static final String admin = "{\"username\":\"admin\",\"password\":\"Admin#123\"}";
 
     @BeforeEach void signIn(TestInfo info) throws Exception {
         if (!info.getTestMethod().orElseThrow().getName().equals("isolation"))
@@ -76,7 +76,7 @@ class InventoryTest {
     @org.springframework.beans.factory.annotation.Autowired com.housekeeper.services.UserService users;
 
     @Test void personalProfile() throws Exception {
-        String login="{\"username\":\"profile-owner\",\"password\":\"test-pass\"}";
+        String login="{\"username\":\"profile-owner\",\"password\":\"Test-pass1\"}";
         long owner=request("POST","auth/register",login,201).path("id").asLong();
         var initial=request("GET","profile","",200);
         assertEquals(0,initial.path("version").asLong());
@@ -124,7 +124,7 @@ class InventoryTest {
         // Simulate the previous schema in the isolated test database.
         db.execute("ALTER TABLE user_profiles MODIFY COLUMN avatar MEDIUMTEXT");
         long owner=request("POST","auth/register","""
-                {"username":"legacy-avatar","password":"test-pass"}
+                {"username":"legacy-avatar","password":"Test-pass1"}
                 """,201).path("id").asLong();
         var bytes=new java.io.ByteArrayOutputStream();
         javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(16,16,1),"jpeg",bytes);
@@ -147,7 +147,7 @@ class InventoryTest {
 
     @Test void roleChangesApplyToLiveSession() throws Exception {
         var user=request("POST","auth/register","""
-            {"username":"role-matrix","password":"test-pass","role":"ADMIN"}
+            {"username":"role-matrix","password":"Test-pass1","role":"ADMIN"}
             """,201);
         long id=user.path("id").asLong();
         assertEquals("USER",user.path("role").asString());
@@ -182,7 +182,7 @@ class InventoryTest {
     }
 
     @Test void adjustmentsAndReminders() throws Exception {
-        String login="{\"username\":\"adjust-test\",\"password\":\"test-pass\"}";
+        String login="{\"username\":\"adjust-test\",\"password\":\"Test-pass1\"}";
         users.assignRole(0,request("POST","auth/register",login,201).path("id").asLong(),"MEMBER");
         long id=request("POST","items","{\"name\":\"草莓\",\"quantity\":8}",201).path("id").asLong();
         String body="{\"name\":\"草莓\",\"previousQuantity\":8,\"quantity\":5,\"expiresOn\":\"2030-01-10\"}";
@@ -218,7 +218,7 @@ class InventoryTest {
     }
 
     @Test void pluginEvents() throws Exception {
-        String login="{\"username\":\"plugin-test\",\"password\":\"test-pass\"}";
+        String login="{\"username\":\"plugin-test\",\"password\":\"Test-pass1\"}";
         long owner=request("POST","auth/register",login,201).path("id").asLong();
         users.assignRole(0,owner,"MEMBER");
         String plugin="plugins/activity", logs=plugin+"/runs";
@@ -271,7 +271,7 @@ class InventoryTest {
     }
 
     @Test void batchDelete() throws Exception {
-        String login = "{\"username\":\"batch-owner\",\"password\":\"test-pass\"}";
+        String login = "{\"username\":\"batch-owner\",\"password\":\"Test-pass1\"}";
         request("POST","auth/register",login,201);
         long other = request("POST","rooms","{\"name\":\"Other\"}",201).get("id").asLong();
         request("POST","auth/register",login.replace("batch-owner","batch-target"),201);
@@ -291,19 +291,30 @@ class InventoryTest {
     }
 
     @Test void passwordChange() throws Exception {
-        String login = "{\"username\":\"password-test\",\"password\":\"old-password\"}";
-        String change = "{\"currentPassword\":\"old-password\",\"newPassword\":\"new-password\"}";
+        String login = "{\"username\":\"password-test\",\"password\":\"Old-pass1\"}";
+        String change = "{\"currentPassword\":\"Old-pass1\",\"newPassword\":\"New-pass1\"}";
         String path = "auth/password";
         request("POST","auth/logout","{}",204);
         request("PUT",path,change,401);
+        request("POST","auth/register","{\"username\":\"weak-user\",\"password\":\"test-pass\"}",400);
+        request("POST","auth/register","{\"username\":\"weak-user\",\"password\":\"Test-pass\"}",400);
+        request("POST","auth/register","{\"username\":\"weak-user\",\"password\":\"TEST-PASS1\"}",400);
+        request("POST","auth/register","{\"username\":\"weak-user\",\"password\":\"test-pass1\"}",400);
         request("POST","auth/register",login,201);
-        request("PUT",path,change.replace("old-password","wrong"),400);
-        request("PUT",path,change.replace("new-password","old-password"),400);
-        request("PUT",path,change.replace("new-password","short"),400);
+        assertEquals(true, request("GET","auth/username?username=unused-name","",200).path("available").asBoolean());
+        assertEquals(false, request("GET","auth/username?username=password-test","",200).path("available").asBoolean());
+        assertEquals(false, request("GET","auth/username?username=Password-Test","",200).path("available").asBoolean());
+        assertEquals(false, request("GET","auth/username?username=admin","",200).path("available").asBoolean());
+        request("GET","auth/username?username=","",400);
+        request("POST","auth/register","{\"username\":\"Password-Test\",\"password\":\"Old-pass1\"}",409);
+        request("PUT",path,change.replace("Old-pass1","wrong"),400);
+        request("PUT",path,change.replace("New-pass1","Old-pass1"),400);
+        request("PUT",path,change.replace("New-pass1","short"),400);
+        request("PUT",path,change.replace("New-pass1","new-password"),400);
         request("PUT",path,change,204);
         request("GET","auth/me","",401);
         request("POST","auth/login",login,401);
-        var user = request("POST","auth/login",login.replace("old-password","new-password"),200);
+        var user = request("POST","auth/login",login.replace("Old-pass1","New-pass1"),200);
         assertFalse(user.toString().contains("passwordVersion"));
         String issue = "auth/recovery-code/" + user.get("id").asLong();
         request("POST","auth/recovery-code/1","{}",403);
@@ -312,20 +323,23 @@ class InventoryTest {
         String code = request("POST",issue,"{}",200).get("code").asText();
         request("POST","auth/logout","{}",204);
         String body = """
-            {"username":"password-test","code":"%s","newPassword":"final-password"}
+            {"username":"password-test","code":"%s","newPassword":"Final-pass1"}
             """.formatted(code);
         request("PUT","auth/recover",body.replace(code,first),400);
         request("PUT","auth/recover",body.replace("password-test","admin"),400);
+        request("PUT","auth/recover",body.replace("Final-pass1","final-password"),400);
         request("PUT","auth/recover",body,204);
         request("PUT","auth/recover",body,400);
-        request("POST","auth/login",login.replace("old-password","new-password"),401);
-        request("POST","auth/login",login.replace("old-password","final-password"),200);
+        request("POST","auth/login",login.replace("Old-pass1","New-pass1"),401);
+        request("POST","auth/login",login.replace("Old-pass1","Final-pass1"),200);
+        request("POST","auth/login",login.replace("password-test","Password-Test").replace("Old-pass1","Final-pass1"),200);
+        request("POST","auth/login",admin.replace("\"admin\"","\"Admin\""),200);
     }
 
     @Test void isolation() throws Exception {
         for (String path : new String[]{"rooms","items","floor-plans","admin/users","admin/performance","profile"})
             request("GET",path,"",401);
-        String login = "{\"username\":\"private-user\",\"password\":\"test-pass\"}";
+        String login = "{\"username\":\"private-user\",\"password\":\"Test-pass1\"}";
         long uid = request("POST","auth/register",login,201).get("id").asLong();
         String rolePath = "admin/users/"+uid+"/role";
         String member = "{\"role\":\"MEMBER\"}";
@@ -373,9 +387,9 @@ class InventoryTest {
     }
 
     @Test void sharedStockStream() throws Exception {
-        String guest="{\"username\":\"stream-guest\",\"password\":\"test-pass\"}";
+        String guest="{\"username\":\"stream-guest\",\"password\":\"Test-pass1\"}";
         long member=request("POST","auth/register",guest,201).path("id").asLong();
-        request("POST","auth/register","{\"username\":\"stream-owner\",\"password\":\"test-pass\"}",201);
+        request("POST","auth/register","{\"username\":\"stream-owner\",\"password\":\"Test-pass1\"}",201);
         request("POST","family/invitations","{\"username\":\"stream-guest\",\"role\":\"GUEST\"}",204);
         String invite=request("GET","family","",200).path("sent").get(0).path("id").asString();
         String base="http://localhost:"+port+"/api/";
@@ -406,7 +420,7 @@ class InventoryTest {
     }
 
     @Test void concurrentInventory() throws Exception {
-        request("POST","auth/register","{\"username\":\"concurrent-stock\",\"password\":\"test-pass\"}",201);
+        request("POST","auth/register","{\"username\":\"concurrent-stock\",\"password\":\"Test-pass1\"}",201);
         String key=java.util.UUID.randomUUID().toString();
         String body="{\"name\":\"Milk\",\"quantity\":10}";
         var first=sendStock("items","POST",body,key);
@@ -484,7 +498,7 @@ class InventoryTest {
     }
 
     @Test void inventoryTransfer() throws Exception {
-        String from="{\"username\":\"transfer-source\",\"password\":\"transfer-pass\"}";
+        String from="{\"username\":\"transfer-source\",\"password\":\"Transfer-pass1\"}";
         String to=from.replace("source","target");
         request("POST","auth/register",from,201);
         long kitchen=request("POST","rooms","""
@@ -526,7 +540,7 @@ class InventoryTest {
     }
 
     @Test void planCacheReads() throws Exception {
-        request("POST","auth/register","{\"username\":\"plan-cache\",\"password\":\"test-pass\"}",201);
+        request("POST","auth/register","{\"username\":\"plan-cache\",\"password\":\"Test-pass1\"}",201);
         long id=request("POST","rooms","{\"name\":\"Hall\"}",201).get("id").asLong();
         String path="floor-plans/"+request("POST","floor-plans","{\"name\":\"Home\"}",201).get("id").asLong();
         request("GET",path,"",200);
@@ -547,7 +561,7 @@ class InventoryTest {
     }
 
     @Test void furnitureInventory() throws Exception {
-        String login = "{\"username\":\"furniture-test\",\"password\":\"test-pass\"}";
+        String login = "{\"username\":\"furniture-test\",\"password\":\"Test-pass1\"}";
         request("POST","auth/register",login,201);
         long kitchen = request("POST","rooms","{\"name\":\"Kitchen\"}",201).get("id").asLong();
         long pantry = request("POST","rooms","{\"name\":\"Pantry\"}",201).get("id").asLong();
@@ -678,7 +692,7 @@ class InventoryTest {
         var anonymous = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/users")).build();
         assertEquals(403, client.send(anonymous, HttpResponse.BodyHandlers.discarding()).statusCode());
         request("POST", "users", "{\"username\":\"amy\"}", 400);
-        String body = "{\"username\":\"amy\",\"password\":\"test-pass\"}";
+        String body = "{\"username\":\"amy\",\"password\":\"Test-pass1\"}";
         var user = request("POST", "users", body, 201);
         long id = user.get("id").asLong();
         String path = "users/" + id;
@@ -686,7 +700,7 @@ class InventoryTest {
         assertFalse(user.toString().contains("password"));
         String query = "SELECT password_hash FROM users WHERE id=?";
         String hash = db.queryForObject(query, String.class, id);
-        assertNotEquals("test-pass", hash);
+        assertNotEquals("Test-pass1", hash);
         assertEquals(8192, db.queryForObject("SELECT max_context FROM user_configs WHERE user_id=?", Integer.class, id));
         request("POST", "users", body, 409);
         assertTrue(request("GET", "users", "", 200).size() >= 2);
@@ -698,7 +712,7 @@ class InventoryTest {
         assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM user_configs WHERE user_id=?", Integer.class, id));
     }
     @Test void auditFollowsHouseholdAndCommitsWithStock() throws Exception {
-        String host="{\"username\":\"audit-host\",\"password\":\"test-pass\"}";
+        String host="{\"username\":\"audit-host\",\"password\":\"Test-pass1\"}";
         String member=host.replace("audit-host","audit-member");
         long person=request("POST","auth/register",member,201).path("id").asLong();
         request("POST","auth/register",host,201);
@@ -744,7 +758,7 @@ class InventoryTest {
     }
 
     @Test void singleFamilyPermissions() throws Exception {
-        String host="{\"username\":\"family-host\",\"password\":\"test-pass\"}";
+        String host="{\"username\":\"family-host\",\"password\":\"Test-pass1\"}";
         String guest=host.replace("family-host","family-guest");
         long person=request("POST","auth/register",guest,201).path("id").asLong();
         long personal=request("POST","rooms","{\"name\":\"Private\"}",201).path("id").asLong();
@@ -756,6 +770,7 @@ class InventoryTest {
         String body="{\"username\":\"family-guest\",\"role\":\"GUEST\"}";
         request("GET","family/search?username=family-g","",404);
         assertEquals(person,request("GET","family/search?username=family-guest","",200).path("id").asLong());
+        assertEquals(person,request("GET","family/search?username=Family-Guest","",200).path("id").asLong());
         request("POST",path,body.replace("family-guest","family-host"),409);
         request("POST",path,body,204);
         request("POST",path,body,409);
@@ -786,7 +801,7 @@ class InventoryTest {
         request("GET","rooms/"+personal,"",200);
     }
     @Test void pagedFamilyStock() throws Exception {
-        request("POST","auth/register","{\"username\":\"pages-demo\",\"password\":\"test-pass\"}",201);
+        request("POST","auth/register","{\"username\":\"pages-demo\",\"password\":\"Test-pass1\"}",201);
         var today=LocalDate.now(ZoneId.of("Asia/Shanghai"));
         long room=request("POST","rooms","{\"name\":\"Kitchen\"}",201).path("id").asLong();
         request("POST","items","""
@@ -818,8 +833,8 @@ class InventoryTest {
 
     @org.springframework.beans.factory.annotation.Autowired com.housekeeper.services.InvitationExpiry expiry;
     @Test void expiredInvitationsAreRemovedEvenWithoutRedis() throws Exception {
-        request("POST","auth/register","{\"username\":\"expire-a\",\"password\":\"test-pass\"}",201);
-        request("POST","auth/register","{\"username\":\"expire-b\",\"password\":\"test-pass\"}",201);
+        request("POST","auth/register","{\"username\":\"expire-a\",\"password\":\"Test-pass1\"}",201);
+        request("POST","auth/register","{\"username\":\"expire-b\",\"password\":\"Test-pass1\"}",201);
         String body="{\"username\":\"expire-a\",\"role\":\"GUEST\"}";
         request("POST","family/invitations",body,204);
         String previous=request("GET","family","",200).at("/sent/0/id").asString();

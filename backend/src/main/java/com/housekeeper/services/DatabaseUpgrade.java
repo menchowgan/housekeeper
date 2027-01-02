@@ -54,6 +54,11 @@ public class DatabaseUpgrade {
             db.execute("ALTER TABLE users ADD COLUMN recovery_until BIGINT");
         if (!hasColumn("users", "password_version"))
             db.execute("ALTER TABLE users ADD COLUMN password_version BIGINT NOT NULL DEFAULT 0");
+        if (mysql()) {
+            if (!hasColumn("users", "username_key"))
+                db.execute("ALTER TABLE users ADD COLUMN username_key VARCHAR(64) GENERATED ALWAYS AS (LOWER(username)) STORED");
+            ensureUniqueIndex("users", "uq_users_username_key", "username_key");
+        }
         if (!password.isBlank() && db.queryForObject(
                 "SELECT COUNT(*) FROM users WHERE LOWER(username)='admin'", Integer.class) == 0) {
             users.create(new UserInput("admin", "ACTIVE", "ADMIN", password));
@@ -97,9 +102,26 @@ public class DatabaseUpgrade {
         if(!exists) db.execute("CREATE INDEX "+name+" ON "+source+"("+columns+")");
     }
 
+    private void ensureUniqueIndex(String source,String name,String columns) {
+        boolean exists=db.execute((org.springframework.jdbc.core.ConnectionCallback<Boolean>) connection->{
+            var metadata=connection.getMetaData();
+            String table=metadata.storesUpperCaseIdentifiers()?source.toUpperCase(java.util.Locale.ROOT):source;
+            try(var indexes=metadata.getIndexInfo(connection.getCatalog(),null,table,false,true)) {
+                while(indexes.next()) if(name.equalsIgnoreCase(indexes.getString("INDEX_NAME"))) return true;
+            }
+            return false;
+        });
+        if(!exists) db.execute("CREATE UNIQUE INDEX "+name+" ON "+source+"("+columns+")");
+    }
+
     private void upgradeTable(String table, String indexes) {
         if (!hasColumn(table, "owner_id"))
             db.execute("ALTER TABLE " + table + " ADD COLUMN owner_id BIGINT, " + indexes);
+    }
+
+    private boolean mysql() {
+        return Boolean.TRUE.equals(db.execute((org.springframework.jdbc.core.ConnectionCallback<Boolean>) connection ->
+                connection.getMetaData().getDatabaseProductName().toLowerCase(java.util.Locale.ROOT).contains("mysql")));
     }
 
     private boolean hasColumn(String table, String column) {

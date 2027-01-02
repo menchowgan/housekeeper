@@ -20,8 +20,16 @@ public class ApiExceptionHandler {
     ProblemDetail protectedAccount() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Protected account");
     }
+
+    @ExceptionHandler(com.housekeeper.services.UserService.UsernameTaken.class)
+    ProblemDetail usernameTaken() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Username taken");
+    }
     // Avoid logging rejected passwords or API keys in validation exceptions.
-    @ExceptionHandler({MethodArgumentNotValidException.class, com.housekeeper.services.ModelCatalog.InvalidModel.class})
+    @ExceptionHandler({MethodArgumentNotValidException.class,
+            org.springframework.web.method.annotation.HandlerMethodValidationException.class,
+            jakarta.validation.ConstraintViolationException.class,
+            com.housekeeper.services.ModelCatalog.InvalidModel.class})
     ProblemDetail invalidInput() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid input");
     }

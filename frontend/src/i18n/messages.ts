@@ -301,6 +301,7 @@ export const messages = {
     fr: 'Gérez les rôles. Les données du foyer restent privées.',
   },
   用户名已被使用: { en: 'Username taken', fr: 'Identifiant déjà utilisé' },
+  用户名可用: { en: 'Username available', fr: 'Identifiant disponible' },
   '请先在模型设置中填写 API Key': {
     en: 'Add your API key in model settings first',
     fr: 'Ajoutez votre clé API dans les réglages IA',
@@ -314,6 +315,10 @@ export const messages = {
     fr: 'Vérifiez la clé, le quota et le service IA',
   },
   '8 至 128 个字符': { en: '8 to 128 characters', fr: '8 à 128 caractères' },
+  '密码须为 8 至 128 个字符，并包含大写字母、小写字母、数字和特殊字符': {
+    en: 'Use 8 to 128 characters, including an uppercase letter, a lowercase letter, a number and a special character',
+    fr: 'Utilisez 8 à 128 caractères, dont une majuscule, une minuscule, un chiffre et un caractère spécial',
+  },
   已保存设置: { en: 'Settings saved', fr: 'Réglages enregistrés' },
   '已配置，留空保留原密钥': {
     en: 'Configured. Leave blank to keep it',

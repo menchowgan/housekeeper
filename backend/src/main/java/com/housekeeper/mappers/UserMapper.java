@@ -47,8 +47,14 @@ public interface UserMapper {
     @Select(SELECT + " WHERE u.id=#{id}")
     User find(long id);
 
-    @Select(SELECT + " WHERE username=#{name} AND status='ACTIVE'")
+    @Select(SELECT + " WHERE LOWER(u.username)=LOWER(#{name}) AND u.status='ACTIVE'")
     User active(String name);
+
+    @Select("SELECT COUNT(*) FROM users WHERE LOWER(username)=LOWER(#{name})")
+    int taken(String name);
+
+    @Select("SELECT COUNT(*) FROM users WHERE LOWER(username)=LOWER(#{name}) AND id<>#{id}")
+    int takenByOther(@Param("name") String name, @Param("id") long id);
 
     @Select("SELECT password_hash FROM users WHERE id=#{id}")
     String hash(long id);
@@ -97,7 +103,7 @@ public interface UserMapper {
     @Update("""
         UPDATE users SET recovery_hash=NULL, recovery_until=NULL, password_hash=#{replacement},
             password_version=password_version+1
-        WHERE username=#{name} AND status='ACTIVE' AND recovery_hash=#{hash} AND recovery_until>#{now}
+        WHERE LOWER(username)=LOWER(#{name}) AND status='ACTIVE' AND recovery_hash=#{hash} AND recovery_until>#{now}
         """)
     int recover(String name, String hash, long now, String replacement);
 

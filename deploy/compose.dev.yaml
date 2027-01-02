@@ -2,7 +2,7 @@ services:
   backend:
     environment:
       SPRING_PROFILES_ACTIVE: dev
-      HK_INITIAL_ADMIN_PASSWORD: ${HK_INITIAL_ADMIN_PASSWORD:-admin}
+      HK_INITIAL_ADMIN_PASSWORD: ${HK_INITIAL_ADMIN_PASSWORD:-Admin#123}
     ports:
       - "127.0.0.1:${HK_API_PORT:-18080}:8080"
   frontend:

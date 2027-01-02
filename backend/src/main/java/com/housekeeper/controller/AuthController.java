@@ -8,10 +8,12 @@ import jakarta.servlet.http.*;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.http.HttpStatus;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@Validated
 @Access(Access.Level.BASIC)
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -33,10 +35,15 @@ public class AuthController {
         return user;
     }
 
+    @GetMapping("/username")
+    java.util.Map<String,Boolean> username(@RequestParam @NotBlank @Size(max=64) String username) {
+        return java.util.Map.of("available", users.available(username));
+    }
+
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    User register(@Valid @RequestBody Credentials input, HttpServletRequest request) {
-        if (input.password().length() < 8 || "admin".equalsIgnoreCase(input.username().strip()))
+    User register(@Valid @RequestBody RegisterInput input, HttpServletRequest request) {
+        if ("admin".equalsIgnoreCase(input.username()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         return establish(request, users.create(new UserInput(input.username(), "ACTIVE", "USER", input.password())));
     }
@@ -48,7 +55,11 @@ public class AuthController {
 
     record Recovery(@NotBlank @Size(max=64) String username,
                     @NotBlank @Size(max=64) String code,
-                    @NotBlank @Size(min=8,max=128) String newPassword) {}
+                    @NotBlank @StrongPassword String newPassword) {
+        Recovery {
+            if (username != null) username = username.strip();
+        }
+    }
 
     @PostMapping(value="/recovery-code/{id}", consumes="application/json")
     java.util.Map<String,String> issue(@PathVariable long id) {

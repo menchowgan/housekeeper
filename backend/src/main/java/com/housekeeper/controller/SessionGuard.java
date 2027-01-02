@@ -21,7 +21,7 @@ public class SessionGuard implements WebMvcConfigurer, HandlerInterceptor {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(this).addPathPatterns("/api/**")
-                .excludePathPatterns("/api/auth/login", "/api/auth/recover", "/api/auth/register", "/api/auth/logout",
+                .excludePathPatterns("/api/auth/login", "/api/auth/recover", "/api/auth/register", "/api/auth/username", "/api/auth/logout",
                          "/api/users", "/api/users/**", "/api/health", "/api/health/**");
     }
 

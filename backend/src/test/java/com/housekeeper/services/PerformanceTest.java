@@ -69,7 +69,7 @@ class PerformanceTest {
     }
 
     @Test void exportUsesTwoPlanQueries() throws Exception {
-        long owner=send("auth/register",Map.of("username","planperf","password","example-test")).path("id").asLong();
+        long owner=send("auth/register",Map.of("username","planperf","password","Example-test1")).path("id").asLong();
         db.update("INSERT INTO floor_plans(owner_id,name) SELECT ?,CONCAT('Plan ',X) FROM SYSTEM_RANGE(1,20)",owner);
         var get=HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/floor-plans/export")).GET().build();
         assertEquals(200,client.send(get,HttpResponse.BodyHandlers.ofString()).statusCode());
@@ -82,7 +82,7 @@ class PerformanceTest {
     }
 
     @Test void measure() throws Exception {
-        long owner=send("auth/register",Map.of("username","perf","password","example-test")).path("id").asLong();
+        long owner=send("auth/register",Map.of("username","perf","password","Example-test1")).path("id").asLong();
         long room=send("rooms",Map.of("name","Kitchen")).path("id").asLong();
         db.update("INSERT INTO items(owner_id,name,quantity) SELECT ?,CONCAT('Item ',X),1 FROM SYSTEM_RANGE(1,5000)",owner);
         long baseline=statements();

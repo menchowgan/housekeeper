@@ -72,7 +72,7 @@ public class FamilyService {
 
     public Person search(String username) {
         permit(account.home().manages());
-        return people(" WHERE u.username=? AND u.status='ACTIVE'",username.strip(),false)
+        return people(" WHERE LOWER(u.username)=LOWER(?) AND u.status='ACTIVE'",username.strip(),false)
             .stream().findFirst().orElseThrow(ResourceNotFoundException::new);
     }
 

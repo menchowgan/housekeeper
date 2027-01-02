@@ -14,6 +14,10 @@ New accounts are always USER. SessionGuard reads the current role for each authe
 
 Roles grant features. Family roles govern shared records. Personal settings stay private. The separate provisioning API at `/api/users` still requires its configured administrator Bearer token. Keep it off the client. The built-in admin recovery rules remain unchanged.
 
+Registration, password change, recovery and provisioning require a new password of 8 to 128 characters that includes an uppercase letter, a lowercase letter, a digit and a special character. Login still accepts existing passwords that predate this rule. Weak new passwords return 400.
+
+Usernames are unique without regard to case. `GET /api/auth/username?username=` reports whether a trimmed name is free; `admin` is reserved. Login, recovery and household search match names case-insensitively. A duplicate registration or rename returns 409.
+
 ## Single household sharing
 
 Open Settings → Family sharing. Each account has one active membership. The first startup backfills families and memberships in two set operations. The original inventory owner key is the stable home key. Joining changes only the active membership. Personal inventory and layouts remain stored and become accessible again on departure. Items created while sharing belong to that home. There is no switcher or automatic merge.
@@ -24,7 +28,7 @@ All routes below require a session. GET returns JSON and successful mutations re
 |---|---|---|
 | root | GET | Name, caller role, members, incoming invitations and authorized outgoing invitations |
 | root | PUT `{"name":"Home"}` | Owner renames the home, 1–48 characters |
-| `/search?username=alex` | GET | Managers and owners can look up an active account by exact username |
+| `/search?username=alex` | GET | Managers and owners can look up an active account by username, ignoring case |
 | `/invitations` | POST `{"username":"alex","role":"MEMBER"}` | Invite a different user for seven days |
 | `/invitations/{id}/accept` | POST | Recipient joins if their home has no other members. Other invitations to or from that personal home expire |
 | `/invitations/{id}/reject` | POST | Recipient declines |
