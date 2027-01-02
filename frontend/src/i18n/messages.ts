@@ -632,9 +632,9 @@ export const messages = {
     en: 'Imported. Review the content and save all changes.',
     fr: 'Import terminé. Vérifiez puis enregistrez les modifications.',
   },
-  '导入预设会新增副本，分组文件会追加到当前预设。': {
-    en: 'Presets are imported as copies. Group files append to this preset.',
-    fr: 'Les profils sont copiés. Les groupes sont ajoutés au profil actuel.',
+  '导入预设会新增副本，保存后使用文件中的默认预设。追加分组不会更改默认预设。': {
+    en: 'Presets are copied. Saving applies the file’s default preset. Appending groups keeps your current default.',
+    fr: 'Les profils sont copiés. L’enregistrement applique le profil par défaut du fichier. Ajouter des groupes ne change pas le profil par défaut.',
   },
   展开分组: { en: 'Expand group', fr: 'Déplier le groupe' },
   收起分组: { en: 'Collapse group', fr: 'Replier le groupe' },

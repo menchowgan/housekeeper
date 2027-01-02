@@ -353,7 +353,7 @@ function finishRow(e: PointerEvent) {
               {{ t('导出全部') }}
             </button>
           </div>
-          <p>{{ t('导入预设会新增副本，分组文件会追加到当前预设。') }}</p>
+          <p>{{ t('导入预设会新增副本，保存后使用文件中的默认预设。追加分组不会更改默认预设。') }}</p>
         </div>
         <aside v-if="deleteTarget" ref="confirmation" role="alert">
           {{ t('确认删除') }} ·

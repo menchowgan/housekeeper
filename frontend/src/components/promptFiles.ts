@@ -122,7 +122,7 @@ export async function importPrompts(file: File, book: Book, current: Preset, app
       if (index === i) selected = item.id
       presets.push(item)
     })
-    next = { ...book, presets }
+    next = { ...book, defaultId: selected, presets }
   }
   if (JSON.stringify({ ...next, revision: next.revision + 1 }).length > 500000)
     throw new Error(t('提示词库容量不足，请减少导入内容。'))
