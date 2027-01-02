@@ -1,4 +1,9 @@
 export const messages = {
+  "分区物品分布": {"en":"Items by room","fr":"Articles par pièce"},
+  "有库存的分区": {"en":"Rooms with items","fr":"Pièces avec articles"},
+  "空分区": {"en":"Empty rooms","fr":"Pièces vides"},
+  "其他物品": {"en":"Other items","fr":"Autres articles"},
+  "到期分布": {"en":"Expiry breakdown","fr":"Répartition des échéances"},
   "无法获取模型列表，请检查服务地址或手动填写模型": {"en": "Cannot list models. Check the address or enter a model manually.", "fr": "Liste indisponible. Vérifiez l’adresse ou saisissez le modèle."},
   "手动填写模型": {"en": "Enter model manually", "fr": "Saisir un modèle"},
   "从列表选择": {"en": "Choose from list", "fr": "Choisir dans la liste"},

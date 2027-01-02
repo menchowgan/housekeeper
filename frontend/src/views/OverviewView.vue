@@ -4,7 +4,8 @@ import { t, locale } from '../i18n'
 import { plans, type Plan } from '../api/floorPlan'
 import { notify } from '../composables/feedback'
 import { computed, ref, watch } from 'vue'
-import { locationRevision, overview, due, rooms, colors } from '../stores/house'
+import { locationRevision, overview, due } from '../stores/house'
+import StockDashboard from '../components/StockDashboard.vue'
 import InventoryPage from '../components/InventoryPage.vue'
 import ItemList from '../components/ItemList.vue'
 import FloorPlan from '../components/FloorPlan.vue'
@@ -28,55 +29,10 @@ const date = computed(() =>
     weekday: 'long',
   }),
 )
-const art = import.meta.glob('../assets/stat*.svg', {
-  eager: true,
-  import: 'default',
-}) as Record<string, string>
-const stats = computed(() => [
-  {
-    title: t('物品总数'),
-    value: overview.value.quantity,
-    path: '/items',
-    bg: colors[0],
-    ink: '#2857bf',
-  },
-  {
-    title: t('房屋分区'),
-    value: rooms.value.length,
-    path: '/rooms',
-    bg: colors[1],
-    ink: '#a76216',
-  },
-  {
-    title: t('即将到期'),
-    value: overview.value.soon,
-    path: '/expiry?status=soon',
-    bg: colors[2],
-    ink: '#197d69',
-  },
-  {
-    title: t('已过期'),
-    value: overview.value.late,
-    path: '/expiry?status=late',
-    bg: colors[4],
-    ink: '#c64c4c',
-  },
-])
 </script>
 <template>
   <InventoryPage exportable :subtitle="date" v-slot="{ edit }">
-    <div class="stats">
-      <button
-        v-for="(s, i) in stats"
-        :key="s.path"
-        :style="{ '--bg': s.bg, '--ink': s.ink }"
-        @click="$router.push(s.path)"
-      >
-        {{ s.title }}
-        <b>{{ s.value }}</b>
-        <img :src="art['../assets/stat' + i + '.svg']" alt="" />
-      </button>
-    </div>
+    <StockDashboard />
     <div class="columns">
       <section class="card vertical">
         <div class="between">
